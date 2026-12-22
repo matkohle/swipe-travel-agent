@@ -1,0 +1,587 @@
+import type {
+  ActivityItem,
+  BookingLink,
+  Currency,
+  FlightSummary,
+  ItineraryCard,
+  StaySummary,
+  TripBrief,
+} from "@/types/travel";
+
+const MS_PER_DAY = 86_400_000;
+const MIN_FLEXIBLE_LEAD_DAYS = 14;
+const DEFAULT_FLEXIBLE_LEAD_DAYS = 21;
+const ISO_DATE_RE = /^(\d{4})-(\d{2})-(\d{2})$/;
+const YEAR_RE = /\b(20\d{2})\b/;
+
+const MONTH_NAME_TO_INDEX: Record<string, number> = {
+  january: 0,
+  jan: 0,
+  february: 1,
+  feb: 1,
+  march: 2,
+  mar: 2,
+  april: 3,
+  apr: 3,
+  may: 4,
+  june: 5,
+  jun: 5,
+  july: 6,
+  jul: 6,
+  august: 7,
+  aug: 7,
+  september: 8,
+  sept: 8,
+  sep: 8,
+  october: 9,
+  oct: 9,
+  november: 10,
+  nov: 10,
+  december: 11,
+  dec: 11,
+};
+
+const BLOCKED_HOST_SUBSTRINGS = [
+  "localhost",
+  "example.com",
+  "example.org",
+  "example.net",
+  "test.com",
+  "placeholder",
+  "yourdomain",
+  "your-domain",
+  "invalid",
+  "fakeurl",
+  "dummy",
+];
+
+function toUtcMidnight(date: Date = new Date()): Date {
+  return new Date(
+    Date.UTC(date.getUTCFullYear(), date.getUTCMonth(), date.getUTCDate())
+  );
+}
+
+function parseIsoDateUtc(value?: string): Date | null {
+  if (!value) return null;
+  const match = ISO_DATE_RE.exec(value.trim());
+  if (!match) return null;
+
+  const year = Number(match[1]);
+  const month = Number(match[2]);
+  const day = Number(match[3]);
+  const parsed = new Date(Date.UTC(year, month - 1, day));
+
+  if (
+    parsed.getUTCFullYear() !== year ||
+    parsed.getUTCMonth() !== month - 1 ||
+    parsed.getUTCDate() !== day
+  ) {
+    return null;
+  }
+
+  return parsed;
+}
+
+function formatIsoDateUtc(date: Date): string {
+  return date.toISOString().slice(0, 10);
+}
+
+function addDaysUtc(date: Date, days: number): Date {
+  return new Date(date.getTime() + days * MS_PER_DAY);
+}
+
+function yymmdd(isoDate: string): string {
+  const parsed = parseIsoDateUtc(isoDate);
+  if (!parsed) {
+    const digits = isoDate.replaceAll(/\D/g, "");
+    return digits.length >= 8 ? digits.slice(2, 8) : digits.slice(0, 6);
+  }
+  const formatted = formatIsoDateUtc(parsed);
+  return `${formatted.slice(2, 4)}${formatted.slice(5, 7)}${formatted.slice(8, 10)}`;
+}
+
+function isBlockedIpHost(hostname: string): boolean {
+  const lower = hostname.toLowerCase();
+  if (lower === "::1" || lower === "[::1]" || lower === "0.0.0.0") {
+    return true;
+  }
+  if (/^127\./.test(lower) || /^10\./.test(lower) || /^192\.168\./.test(lower)) {
+    return true;
+  }
+  const match172 = /^172\.(\d{1,3})\./.exec(lower);
+  if (match172) {
+    const secondOctet = Number(match172[1]);
+    if (secondOctet >= 16 && secondOctet <= 31) {
+      return true;
+    }
+  }
+  return false;
+}
+
+function extractMonthFromWindow(windowText: string): {
+  monthIndex: number | null;
+  explicitYear: number | null;
+} {
+  const lower = windowText.toLowerCase();
+  const yearMatch = YEAR_RE.exec(lower);
+  const explicitYear = yearMatch ? Number(yearMatch[1]) : null;
+
+  const tokens = lower.split(/[^a-z]+/).filter(Boolean);
+  for (const token of tokens) {
+    if (token in MONTH_NAME_TO_INDEX) {
+      return { monthIndex: MONTH_NAME_TO_INDEX[token], explicitYear };
+    }
+  }
+
+  return { monthIndex: null, explicitYear };
+}
+
+function alignToThuOrFriAroundTarget(target: Date, minStart: Date): Date {
+  const day = target.getUTCDay(); // 0=Sun..6=Sat
+  if (day === 4 || day === 5) return target;
+
+  // Map day-of-week to closest Thursday/Friday while keeping lead >= minStart
+  const offsets: Record<number, number> = {
+    0: -2, // Sun -> Fri
+    1: 3, // Mon -> Thu
+    2: 2, // Tue -> Thu
+    3: 1, // Wed -> Thu
+    6: -1, // Sat -> Fri
+  };
+
+  const shifted = addDaysUtc(target, offsets[day] ?? 0);
+  if (shifted >= minStart) {
+    return shifted;
+  }
+
+  // Fallback forward to next Thursday
+  const forwardDays = (4 - day + 7) % 7 || 7;
+  const forwardThu = addDaysUtc(target, forwardDays);
+  return forwardThu >= minStart ? forwardThu : minStart;
+}
+
+function findNextWeekendInMonth(
+  year: number,
+  monthIndex: number,
+  minStart: Date
+): Date | null {
+  const lastDay = new Date(Date.UTC(year, monthIndex + 1, 0));
+  if (lastDay < minStart) return null;
+
+  const firstOfMonth = new Date(Date.UTC(year, monthIndex, 1));
+  const cursorStart = minStart > firstOfMonth ? minStart : firstOfMonth;
+
+  // Prefer the first upcoming Friday or Saturday in the target month
+  for (
+    let cursor = cursorStart;
+    cursor <= lastDay;
+    cursor = addDaysUtc(cursor, 1)
+  ) {
+    const dow = cursor.getUTCDay();
+    if (dow === 5 || dow === 6) {
+      return cursor;
+    }
+  }
+
+  return cursorStart;
+}
+
+/**
+ * Resolves exact or flexible brief dates into concrete YYYY-MM-DD dates and duration.
+ */
+export function resolveTripDates(brief: TripBrief): {
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+} {
+  if (brief.timeframeMode === "exact") {
+    const exactStart = parseIsoDateUtc(brief.startDate);
+    const exactEnd = parseIsoDateUtc(brief.endDate);
+    if (exactStart && exactEnd && exactEnd > exactStart) {
+      const durationDays = Math.max(
+        1,
+        Math.round((exactEnd.getTime() - exactStart.getTime()) / MS_PER_DAY)
+      );
+      return {
+        startDate: formatIsoDateUtc(exactStart),
+        endDate: formatIsoDateUtc(exactEnd),
+        durationDays,
+      };
+    }
+  }
+
+  const durationDays = Math.min(
+    21,
+    Math.max(2, Math.round(brief.flexibleDays || 5))
+  );
+  const today = toUtcMidnight();
+  const minStart = addDaysUtc(today, MIN_FLEXIBLE_LEAD_DAYS);
+
+  const { monthIndex, explicitYear } = extractMonthFromWindow(
+    brief.flexibleWindow || ""
+  );
+
+  let startDateObj: Date;
+
+  if (monthIndex !== null) {
+    let targetYear = explicitYear ?? today.getUTCFullYear();
+    const lastDayOfTargetMonth = new Date(
+      Date.UTC(targetYear, monthIndex + 1, 0)
+    );
+
+    if (explicitYear === null && lastDayOfTargetMonth < minStart) {
+      targetYear += 1;
+    }
+
+    const midMonth = new Date(Date.UTC(targetYear, monthIndex, 15));
+    if (midMonth >= minStart) {
+      startDateObj = midMonth;
+    } else {
+      const nextWeekend = findNextWeekendInMonth(
+        targetYear,
+        monthIndex,
+        minStart
+      );
+      if (nextWeekend) {
+        startDateObj = nextWeekend;
+      } else if (explicitYear === null) {
+        startDateObj = new Date(Date.UTC(targetYear + 1, monthIndex, 15));
+      } else {
+        startDateObj = minStart;
+      }
+    }
+  } else {
+    const baseStart = addDaysUtc(today, DEFAULT_FLEXIBLE_LEAD_DAYS);
+    startDateObj =
+      durationDays <= 5
+        ? alignToThuOrFriAroundTarget(baseStart, minStart)
+        : baseStart;
+  }
+
+  const endDateObj = addDaysUtc(startDateObj, durationDays);
+
+  return {
+    startDate: formatIsoDateUtc(startDateObj),
+    endDate: formatIsoDateUtc(endDateObj),
+    durationDays,
+  };
+}
+
+/**
+ * Validates and normalizes external HTTPS URLs while filtering localhost/placeholder domains.
+ * Allows legitimate Google Search grounding redirect URLs.
+ */
+export function sanitizeExternalUrl(url?: string): string | undefined {
+  if (!url || typeof url !== "string") return undefined;
+  const trimmed = url.trim();
+  if (!trimmed) return undefined;
+
+  let parsed: URL;
+  try {
+    parsed = new URL(trimmed);
+  } catch {
+    return undefined;
+  }
+
+  if (parsed.protocol !== "https:") return undefined;
+
+  const host = parsed.hostname.toLowerCase();
+  if (!host || !host.includes(".")) return undefined;
+  if (isBlockedIpHost(host)) return undefined;
+
+  if (BLOCKED_HOST_SUBSTRINGS.some((token) => host.includes(token))) {
+    return undefined;
+  }
+
+  const fullLower = parsed.toString().toLowerCase();
+  if (fullLower.includes("placeholder")) {
+    return undefined;
+  }
+
+  return parsed.toString();
+}
+
+function appendDirectSourceLink(
+  links: BookingLink[],
+  directUrl?: string
+): BookingLink[] {
+  const sanitized = sanitizeExternalUrl(directUrl);
+  if (!sanitized) return links;
+
+  const alreadyIncluded = links.some((link) => link.url === sanitized);
+  if (alreadyIncluded) return links;
+
+  return [
+    ...links,
+    {
+      provider: "Live Source",
+      label: "Direct Source",
+      url: sanitized,
+      kind: "direct",
+    },
+  ];
+}
+
+/**
+ * Builds deterministic pre-filled flight search deep links plus optional validated direct link.
+ */
+export function buildFlightBookingLinks(params: {
+  originIata: string;
+  destinationIata: string;
+  startDate: string;
+  endDate: string;
+  travelers: number;
+  currency: Currency;
+  directUrl?: string;
+}): BookingLink[] {
+  const originIata = params.originIata.trim().toUpperCase();
+  const destinationIata = params.destinationIata.trim().toUpperCase();
+  const travelers = Math.max(1, Math.round(params.travelers));
+  const { startDate, endDate, currency, directUrl } = params;
+
+  const googleQuery = `Flights to ${destinationIata} from ${originIata} on ${startDate} through ${endDate} ${travelers} adults`;
+  const googleFlightsUrl = `https://www.google.com/travel/flights?q=${encodeURIComponent(
+    googleQuery
+  )}&curr=${currency}`;
+
+  const skyscannerUrl = `https://www.skyscanner.net/transport/flights/${originIata.toLowerCase()}/${destinationIata.toLowerCase()}/${yymmdd(
+    startDate
+  )}/${yymmdd(endDate)}/?adults=${travelers}&currency=${currency}`;
+
+  const links: BookingLink[] = [
+    {
+      provider: "Google Flights",
+      label: "Google Flights",
+      url: googleFlightsUrl,
+      kind: "partner-search",
+    },
+    {
+      provider: "Skyscanner",
+      label: "Skyscanner",
+      url: skyscannerUrl,
+      kind: "partner-search",
+    },
+  ];
+
+  return appendDirectSourceLink(links, directUrl);
+}
+
+/**
+ * Builds deterministic pre-filled stay search deep links plus optional validated direct link.
+ */
+export function buildStayBookingLinks(params: {
+  city: string;
+  country: string;
+  checkIn: string;
+  checkOut: string;
+  travelers: number;
+  maxNightlyBudget: number;
+  currency: Currency;
+  directUrl?: string;
+}): BookingLink[] {
+  const city = params.city.trim();
+  const country = params.country.trim();
+  const travelers = Math.max(1, Math.round(params.travelers));
+  const priceMax = Math.max(50, Math.round(params.maxNightlyBudget));
+  const { checkIn, checkOut, currency, directUrl } = params;
+
+  const bookingUrl = `https://www.booking.com/searchresults.html?ss=${encodeURIComponent(
+    `${city}, ${country}`
+  )}&checkin=${checkIn}&checkout=${checkOut}&group_adults=${travelers}&selected_currency=${currency}`;
+
+  const airbnbUrl = `https://www.airbnb.com/s/${encodeURIComponent(
+    `${city}--${country}`
+  )}/homes?checkin=${checkIn}&checkout=${checkOut}&adults=${travelers}&price_max=${priceMax}&currency=${currency}`;
+
+  const links: BookingLink[] = [
+    {
+      provider: "Booking.com",
+      label: "Booking.com",
+      url: bookingUrl,
+      kind: "partner-search",
+    },
+    {
+      provider: "Airbnb",
+      label: "Airbnb",
+      url: airbnbUrl,
+      kind: "partner-search",
+    },
+  ];
+
+  return appendDirectSourceLink(links, directUrl);
+}
+
+/**
+ * Builds deterministic activity search deep links plus optional validated direct link.
+ */
+export function buildActivityBookingLinks(params: {
+  city: string;
+  activityTitle: string;
+  directUrl?: string;
+}): BookingLink[] {
+  const city = params.city.trim();
+  const activityTitle = params.activityTitle.trim();
+  const query = `${city} ${activityTitle}`.trim();
+
+  const getYourGuideUrl = `https://www.getyourguide.com/s/?q=${encodeURIComponent(
+    query
+  )}`;
+  const viatorUrl = `https://www.viator.com/searchResults/all?text=${encodeURIComponent(
+    query
+  )}`;
+
+  const links: BookingLink[] = [
+    {
+      provider: "GetYourGuide",
+      label: "GetYourGuide",
+      url: getYourGuideUrl,
+      kind: "partner-search",
+    },
+    {
+      provider: "Viator",
+      label: "Viator",
+      url: viatorUrl,
+      kind: "partner-search",
+    },
+  ];
+
+  return appendDirectSourceLink(links, params.directUrl);
+}
+
+function extractDirectUrl(
+  bookingLinks: BookingLink[] | undefined,
+  sourceUrl?: string
+): string | undefined {
+  const directLink = bookingLinks?.find((link) => link.kind === "direct")?.url;
+  return sanitizeExternalUrl(directLink) ?? sanitizeExternalUrl(sourceUrl);
+}
+
+function sanitizeSourceUrlOnPrice<
+  T extends { price: { sourceUrl?: string } }
+>(item: T): T["price"] {
+  const sanitized = sanitizeExternalUrl(item.price.sourceUrl);
+  const price = { ...item.price };
+  if (sanitized) {
+    price.sourceUrl = sanitized;
+  } else {
+    delete price.sourceUrl;
+  }
+  return price;
+}
+
+/**
+ * Attaches verified pre-filled partner booking links across flight, stay, and activities,
+ * and aligns resolved trip dates and duration with the trip brief.
+ */
+export function attachVerifiedBookingLinks(
+  card: ItineraryCard,
+  brief: TripBrief
+): ItineraryCard {
+  const resolved = resolveTripDates(brief);
+  const durationDays = Math.min(30, Math.max(1, resolved.durationDays));
+
+  const flightDirectUrl = extractDirectUrl(
+    card.flight.bookingLinks,
+    card.flight.price.sourceUrl
+  );
+  const updatedFlight: FlightSummary = {
+    ...card.flight,
+    originIata: brief.originIata,
+    destinationIata: card.destinationIata,
+    departureDate: resolved.startDate,
+    returnDate: resolved.endDate,
+    price: sanitizeSourceUrlOnPrice(card.flight),
+    bookingLinks: buildFlightBookingLinks({
+      originIata: brief.originIata,
+      destinationIata: card.destinationIata,
+      startDate: resolved.startDate,
+      endDate: resolved.endDate,
+      travelers: brief.travelers,
+      currency: brief.currency,
+      directUrl: flightDirectUrl,
+    }),
+  };
+
+  const stayDirectUrl = extractDirectUrl(
+    card.stay.bookingLinks,
+    card.stay.price.sourceUrl
+  );
+  const maxNightlyBudget =
+    card.stay.nightlyRate > 0
+      ? Math.max(
+          card.stay.nightlyRate * 1.15,
+          Math.round((brief.totalBudget * 0.45) / durationDays)
+        )
+      : Math.round((brief.totalBudget * 0.5) / durationDays);
+
+  const updatedStay: StaySummary = {
+    ...card.stay,
+    nights: durationDays,
+    checkIn: resolved.startDate,
+    checkOut: resolved.endDate,
+    price: sanitizeSourceUrlOnPrice(card.stay),
+    bookingLinks: buildStayBookingLinks({
+      city: card.destinationCity,
+      country: card.destinationCountry,
+      checkIn: resolved.startDate,
+      checkOut: resolved.endDate,
+      travelers: brief.travelers,
+      maxNightlyBudget,
+      currency: brief.currency,
+      directUrl: stayDirectUrl,
+    }),
+  };
+
+  const updatedActivities: ActivityItem[] =
+    brief.includeActivities === false
+      ? []
+      : card.activities.map((activity) => {
+          const activityDirectUrl = extractDirectUrl(
+            activity.bookingLinks,
+            activity.price.sourceUrl
+          );
+          return {
+            ...activity,
+            day: Math.min(durationDays, Math.max(1, activity.day)),
+            price: sanitizeSourceUrlOnPrice(activity),
+            bookingLinks: buildActivityBookingLinks({
+              city: card.destinationCity,
+              activityTitle: activity.title,
+              directUrl: activityDirectUrl,
+            }),
+          };
+        });
+
+  const updatedDayByDay =
+    brief.includeActivities === false
+      ? card.dayByDay.map((dayPlan) => ({ ...dayPlan, activityIds: [] }))
+      : card.dayByDay;
+
+  const seenSourceUrls = new Set<string>();
+  const sanitizedSources = card.sources.reduce<
+    Array<{ title: string; url: string }>
+  >((acc, source) => {
+    const cleanUrl = sanitizeExternalUrl(source.url);
+    if (!cleanUrl || seenSourceUrls.has(cleanUrl)) return acc;
+    seenSourceUrls.add(cleanUrl);
+    acc.push({
+      title: source.title.trim() || new URL(cleanUrl).hostname,
+      url: cleanUrl,
+    });
+    return acc;
+  }, []);
+
+  return {
+    ...card,
+    durationDays,
+    travelers: brief.travelers,
+    resolvedStartDate: resolved.startDate,
+    resolvedEndDate: resolved.endDate,
+    currency: brief.currency,
+    flight: updatedFlight,
+    stay: updatedStay,
+    activities: updatedActivities,
+    dayByDay: updatedDayByDay,
+    sources: sanitizedSources,
+  };
+}
