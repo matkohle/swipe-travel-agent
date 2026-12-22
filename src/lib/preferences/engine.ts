@@ -15,8 +15,8 @@ import {
   type TravelStyle,
 } from "@/types/travel";
 import {
-  STORAGE_KEYS,
   createInitialTasteProfile,
+  getScopedStorageKey,
   removeStoredKey,
 } from "@/lib/preferences/storage";
 
@@ -470,9 +470,11 @@ export function computeTasteInsights(
 }
 
 /**
- * Clears any persisted taste profile in storage and returns a fresh zeroed profile.
+ * Clears any persisted taste profile in storage for the given user scope and returns a fresh zeroed profile.
  */
-export function resetLearnedTaste(): LearnedTasteProfile {
-  removeStoredKey(STORAGE_KEYS.taste);
+export function resetLearnedTaste(
+  email?: string | null
+): LearnedTasteProfile {
+  removeStoredKey(getScopedStorageKey("taste", email));
   return createInitialTasteProfile();
 }

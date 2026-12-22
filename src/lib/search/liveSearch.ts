@@ -211,7 +211,8 @@ async function runBatchSearch(
  * when DeepSeek Search yields zero results or fails.
  */
 export async function runLiveWebSearch(
-  queries: string[]
+  queries: string[],
+  deepseekKeyOverride?: string
 ): Promise<LiveSearchResult> {
   const checkedAt = new Date().toISOString();
   const normalizedQueries = Array.from(
@@ -222,7 +223,8 @@ export async function runLiveWebSearch(
     return { snippets: [], sourceEngine: "none", checkedAt };
   }
 
-  const deepseekKey = process.env.DEEPSEEK_API_KEY?.trim();
+  const deepseekKey =
+    deepseekKeyOverride?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
   if (deepseekKey) {
     const deepseekSnippets = await runBatchSearch(normalizedQueries, (query) =>
       queryDeepSeekSearch(query, deepseekKey)

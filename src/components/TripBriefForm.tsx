@@ -20,9 +20,11 @@ import {
   formatMoney,
 } from "@/types/travel";
 import { AirportOption, searchAirports } from "@/lib/constants/airports";
+import { DriftLogo } from "@/components/DriftLogo";
 
 interface TripBriefFormProps {
   mode: "onboarding" | "modal";
+  embedded?: boolean;
   initialBrief: TripBrief;
   isSubmitting?: boolean;
   onSubmit: (brief: TripBrief) => void | Promise<void>;
@@ -60,6 +62,7 @@ function getUpcomingMonthLabels(): string[] {
 
 export function TripBriefForm({
   mode,
+  embedded = false,
   initialBrief,
   isSubmitting = false,
   onSubmit,
@@ -250,9 +253,7 @@ export function TripBriefForm({
             onBlur={(e) => {
               if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
                 setIsAirportOpen(false);
-                if (!airportQuery.trim()) {
-                  setAirportQuery(`${draft.originCity} (${draft.originIata})`);
-                }
+                setAirportQuery(`${draft.originCity} (${draft.originIata})`);
               }
             }}
           >
@@ -967,55 +968,30 @@ export function TripBriefForm({
   if (mode === "onboarding") {
     return (
       <div
-        className="min-h-dvh w-full px-4 py-8 sm:py-12"
-        style={{
-          background: "var(--bg-grouped)",
-          color: "var(--label)",
-          paddingTop: "calc(env(safe-area-inset-top) + 28px)",
-          paddingBottom: "calc(env(safe-area-inset-bottom) + 32px)",
-        }}
+        className={
+          embedded
+            ? "mx-auto w-full max-w-[640px] py-2"
+            : "min-h-dvh w-full px-4 py-8 sm:py-12"
+        }
+        style={
+          embedded
+            ? undefined
+            : {
+                background: "var(--bg-grouped)",
+                color: "var(--label)",
+                paddingTop: "calc(env(safe-area-inset-top) + 28px)",
+                paddingBottom: "calc(env(safe-area-inset-bottom) + 32px)",
+              }
+        }
       >
         <div className="mx-auto max-w-[640px]">
           {/* Editorial Apple-style Onboarding Header */}
           <header className="mb-7 px-2 flex flex-col items-start gap-3">
-            <div className="flex items-center gap-3">
-              <div
-                className="flex h-12 w-12 items-center justify-center rounded-[14px] shadow-sm"
-                style={{
-                  background:
-                    "linear-gradient(155deg, #0A84FF 0%, #0071EC 55%, #0055C4 100%)",
-                }}
-                aria-hidden="true"
-              >
-                <svg viewBox="0 0 64 64" className="h-7 w-7">
-                  <circle
-                    cx="32"
-                    cy="32"
-                    r="20"
-                    fill="none"
-                    stroke="#FFFFFF"
-                    strokeOpacity="0.34"
-                    strokeWidth="2.5"
-                  />
-                  <g transform="translate(32 32) rotate(40)">
-                    <polygon points="0,-16 6,0 -6,0" fill="#FFFFFF" />
-                    <polygon
-                      points="0,16 6,0 -6,0"
-                      fill="#FFFFFF"
-                      fillOpacity="0.46"
-                    />
-                    <circle cx="0" cy="0" r="2.2" fill="#0071EC" />
-                  </g>
-                </svg>
-              </div>
-              <div>
-                <h1 className="t-large-title tracking-tight">Drift</h1>
-              </div>
-            </div>
+            <DriftLogo size="md" animated showWordmark />
 
-            <p className="t-title-3 font-medium leading-snug">
+            <h1 className="t-title-2 font-bold leading-snug">
               Swipe into your next trip.
-            </p>
+            </h1>
             <p className="t-subhead t-secondary max-w-[52ch]">
               Set your departure, real budget, and dates once. Drift curates
               grounded flight, stay, and activity itineraries that adapt with

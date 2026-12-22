@@ -3,12 +3,15 @@
 import React, { useMemo, useState } from "react";
 import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
+import { DriftLogo } from "@/components/DriftLogo";
+import { LandingPage } from "@/components/LandingPage";
 import { AppShell } from "@/components/AppShell";
 import { TripBriefForm } from "@/components/TripBriefForm";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { TasteProfileView } from "@/components/TasteProfileView";
+import { KeyVaultView } from "@/components/KeyVaultView";
 import { SettingsSheet } from "@/components/SettingsSheet";
 
 export default function HomePage() {
@@ -16,6 +19,17 @@ export default function HomePage() {
     isHydrated,
     activeTab,
     setActiveTab,
+    authLoading,
+    user,
+    googleOAuthServerReady,
+    serverGoogleClientId,
+    callbackUrl,
+    customGoogleClientId,
+    setCustomGoogleClientId,
+    authError,
+    clearAuthError,
+    signInWithGoogleCredential,
+    signOut,
     brief,
     hasCompletedOnboarding,
     tasteProfile,
@@ -25,6 +39,14 @@ export default function HomePage() {
     selectedProvider,
     setSelectedProvider,
     providerStatus,
+    apiKeys,
+    saveApiKeys,
+    clearApiKeys,
+    testApiKey,
+    hasAnyAiKey,
+    hasLiveTravelEngine,
+    diagnostics,
+    refreshDeckWithCurrentKeys,
     offlineDemo,
     setOfflineDemo,
     isLoading,
@@ -43,6 +65,7 @@ export default function HomePage() {
     resetTaste,
     retryFetch,
     clearError,
+    clearNotice,
   } = useTravelApp();
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
@@ -54,12 +77,23 @@ export default function HomePage() {
 
   const providerLabel = useMemo(() => {
     if (offlineDemo) return "Offline Demo";
-    if (!providerStatus) return "Auto";
-    if (providerStatus.configured.length === 0) return "Demo Mode";
     if (selectedProvider === "gemini") return "Gemini";
     if (selectedProvider === "deepseek") return "DeepSeek";
-    return "Auto";
-  }, [offlineDemo, providerStatus, selectedProvider]);
+    if (apiKeys.geminiApiKey?.trim()) return "Gemini";
+    if (apiKeys.deepseekApiKey?.trim()) return "DeepSeek";
+    if (providerStatus?.configured.length) {
+      return providerStatus.configured.includes("gemini")
+        ? "Gemini"
+        : "DeepSeek";
+    }
+    return "Demo Mode";
+  }, [
+    offlineDemo,
+    selectedProvider,
+    apiKeys.geminiApiKey,
+    apiKeys.deepseekApiKey,
+    providerStatus,
+  ]);
 
   const openBriefEditor = () => {
     setIsSettingsOpen(false);
@@ -89,56 +123,35 @@ export default function HomePage() {
     await loadDemoBrief();
   };
 
-  if (!isHydrated) {
+  // Loading Splash while checking auth session & hydrating local preferences
+  if (!isHydrated || authLoading) {
     return (
       <div
-        className="flex min-h-dvh w-full items-center justify-center px-4"
-        style={{ background: "var(--bg-grouped)", color: "var(--label)" }}
+        className="hero-mesh flex min-h-dvh w-full items-center justify-center px-4"
+        style={{ backgroundColor: "var(--bg-grouped)", color: "var(--label)" }}
       >
-        <div className="flex flex-col items-center gap-3">
-          <div
-            className="flex h-12 w-12 items-center justify-center rounded-[14px] shadow-sm"
-            style={{
-              background:
-                "linear-gradient(155deg, #0A84FF 0%, #0071EC 55%, #0055C4 100%)",
-            }}
-            aria-hidden="true"
-          >
-            <svg viewBox="0 0 64 64" className="h-7 w-7">
-              <circle
-                cx="32"
-                cy="32"
-                r="20"
-                fill="none"
-                stroke="#FFFFFF"
-                strokeOpacity="0.34"
-                strokeWidth="2.5"
-              />
-              <g transform="translate(32 32) rotate(40)">
-                <polygon points="0,-16 6,0 -6,0" fill="#FFFFFF" />
-                <polygon
-                  points="0,16 6,0 -6,0"
-                  fill="#FFFFFF"
-                  fillOpacity="0.46"
-                />
-                <circle cx="0" cy="0" r="2.2" fill="#0071EC" />
-              </g>
-            </svg>
-          </div>
-          <span className="t-footnote t-secondary">Loading Drift…</span>
+        <div className="flex flex-col items-center gap-3.5">
+          <DriftLogo size="lg" pulse showWordmark={false} />
+          <span className="t-footnote t-secondary font-medium">
+            Loading Drift…
+          </span>
         </div>
       </div>
     );
   }
 
-  if (!hasCompletedOnboarding) {
+  // Mandatory Google Mail Sign-In Gate
+  if (!user) {
     return (
-      <TripBriefForm
-        mode="onboarding"
-        initialBrief={brief}
-        isSubmitting={isLoading}
-        onSubmit={submitBrief}
-        onLoadDemo={loadDemoBrief}
+      <LandingPage
+        googleOAuthServerReady={googleOAuthServerReady}
+        serverGoogleClientId={serverGoogleClientId}
+        callbackUrl={callbackUrl}
+        customGoogleClientId={customGoogleClientId}
+        onSetCustomGoogleClientId={setCustomGoogleClientId}
+        authError={authError}
+        onClearAuthError={clearAuthError}
+        onSignInWithGoogleCredential={signInWithGoogleCredential}
       />
     );
   }
@@ -152,32 +165,51 @@ export default function HomePage() {
         savedCount={savedTrips.length}
         isOfflineDemo={offlineDemo}
         apiNotice={notice}
+        diagnostics={diagnostics}
+        hasLiveTravelEngine={hasLiveTravelEngine}
+        hasAnyAiKey={hasAnyAiKey}
         providerLabel={providerLabel}
+        user={user}
         onOpenBriefEditor={openBriefEditor}
         onOpenSettings={openSettings}
+        onSignOut={signOut}
+        onClearNotice={clearNotice}
       >
-        {activeTab === "discover" && (
-          <SwipeDeck
-            deck={deck}
-            isLoadingInitial={isLoading}
-            isPrefetching={isPrefetching}
-            loadingStage={loadingStage}
-            error={error}
-            lastPassPrompt={lastPassPrompt}
-            isInteractive={
-              !isBriefModalOpen && !isSettingsOpen && detailTarget === null
-            }
-            onSwipeRight={swipeRight}
-            onSwipeLeft={swipeLeft}
-            onSelectDislikeReason={attachDislikeReason}
-            onDismissPassPrompt={dismissPassPrompt}
-            onOpenDetails={(card) => openDetail(card, "discover")}
-            onRetry={retryFetch}
-            onClearError={clearError}
-            onOpenBriefEditor={openBriefEditor}
-            onEnableOfflineDemo={() => setOfflineDemo(true)}
-          />
-        )}
+        {activeTab === "discover" &&
+          (!hasCompletedOnboarding ? (
+            <TripBriefForm
+              mode="onboarding"
+              embedded
+              initialBrief={brief}
+              isSubmitting={isLoading}
+              onSubmit={submitBrief}
+              onLoadDemo={loadDemoBrief}
+            />
+          ) : (
+            <SwipeDeck
+              deck={deck}
+              isLoadingInitial={isLoading}
+              isPrefetching={isPrefetching}
+              loadingStage={loadingStage}
+              error={error}
+              diagnostics={diagnostics}
+              hasLiveTravelEngine={hasLiveTravelEngine}
+              lastPassPrompt={lastPassPrompt}
+              isInteractive={
+                !isBriefModalOpen && !isSettingsOpen && detailTarget === null
+              }
+              onSwipeRight={swipeRight}
+              onSwipeLeft={swipeLeft}
+              onSelectDislikeReason={attachDislikeReason}
+              onDismissPassPrompt={dismissPassPrompt}
+              onOpenDetails={(card) => openDetail(card, "discover")}
+              onRetry={retryFetch}
+              onClearError={clearError}
+              onOpenBriefEditor={openBriefEditor}
+              onOpenKeys={() => setActiveTab("keys")}
+              onEnableOfflineDemo={() => setOfflineDemo(true)}
+            />
+          ))}
 
         {activeTab === "saved" && (
           <SavedTripsView
@@ -195,6 +227,20 @@ export default function HomePage() {
             tasteInsights={tasteInsights}
             onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
+          />
+        )}
+
+        {activeTab === "keys" && (
+          <KeyVaultView
+            apiKeys={apiKeys}
+            providerStatus={providerStatus}
+            diagnostics={diagnostics}
+            hasAnyAiKey={hasAnyAiKey}
+            hasLiveTravelEngine={hasLiveTravelEngine}
+            onSaveApiKeys={saveApiKeys}
+            onClearApiKeys={clearApiKeys}
+            onTestApiKey={testApiKey}
+            onRefreshTrips={refreshDeckWithCurrentKeys}
           />
         )}
       </AppShell>
@@ -223,6 +269,10 @@ export default function HomePage() {
       <SettingsSheet
         isOpen={isSettingsOpen}
         onClose={() => setIsSettingsOpen(false)}
+        user={user}
+        onSignOut={signOut}
+        onOpenKeys={() => setActiveTab("keys")}
+        apiKeys={apiKeys}
         providerStatus={providerStatus}
         selectedProvider={selectedProvider}
         onSelectProvider={setSelectedProvider}

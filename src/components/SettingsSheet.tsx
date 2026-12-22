@@ -1,22 +1,35 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
+  ChevronRight,
   Cpu,
+  KeyRound,
+  LogOut,
   Monitor,
   PlusSquare,
   Share,
+  ShieldCheck,
   Smartphone,
   WifiOff,
   X,
 } from "lucide-react";
-import { AIProviderChoice, ProviderStatus } from "@/types/travel";
+import {
+  AIProviderChoice,
+  GoogleUserSession,
+  ProviderStatus,
+  UserApiKeys,
+} from "@/types/travel";
 
 type ThemePreference = "system" | "light" | "dark";
 
 interface SettingsSheetProps {
   isOpen: boolean;
   onClose: () => void;
+  user: GoogleUserSession;
+  onSignOut: () => void;
+  onOpenKeys: () => void;
+  apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
   selectedProvider: AIProviderChoice;
   onSelectProvider: (choice: AIProviderChoice) => void;
@@ -29,9 +42,21 @@ const PROVIDER_LABELS: Record<"gemini" | "deepseek", string> = {
   deepseek: "DeepSeek",
 };
 
+function getInitials(user: GoogleUserSession): string {
+  const parts = user.name.trim().split(/\s+/);
+  if (parts.length >= 2) {
+    return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
+  }
+  return (user.name[0] || user.email[0] || "D").toUpperCase();
+}
+
 export function SettingsSheet({
   isOpen,
   onClose,
+  user,
+  onSignOut,
+  onOpenKeys,
+  apiKeys,
   providerStatus,
   selectedProvider,
   onSelectProvider,
@@ -39,6 +64,7 @@ export function SettingsSheet({
   onToggleOfflineDemo,
 }: SettingsSheetProps) {
   const titleId = useId();
+  const [avatarFailed, setAvatarFailed] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => {
     if (typeof document === "undefined") return "system";
     const current = document.documentElement.getAttribute("data-theme");
@@ -66,13 +92,21 @@ export function SettingsSheet({
     return () => window.removeEventListener("keydown", handleKey);
   }, [isOpen, onClose]);
 
+  const availableProviders = useMemo(() => {
+    const set = new Set<"gemini" | "deepseek">(
+      providerStatus?.configured ?? []
+    );
+    if (apiKeys.geminiApiKey?.trim()) set.add("gemini");
+    if (apiKeys.deepseekApiKey?.trim()) set.add("deepseek");
+    return Array.from(set);
+  }, [providerStatus?.configured, apiKeys.geminiApiKey, apiKeys.deepseekApiKey]);
+
   if (!isOpen) return null;
 
-  const configuredProviders = providerStatus?.configured ?? [];
-  const hasConfiguredProviders = configuredProviders.length > 0;
+  const hasConfiguredProviders = availableProviders.length > 0;
   const activeProviderChoice: AIProviderChoice =
     selectedProvider === "auto" ||
-    configuredProviders.includes(selectedProvider)
+    availableProviders.includes(selectedProvider)
       ? selectedProvider
       : "auto";
 
@@ -80,16 +114,12 @@ export function SettingsSheet({
     hasConfiguredProviders
       ? [
           { value: "auto", label: "Auto" },
-          ...configuredProviders.map((prov) => ({
+          ...availableProviders.map((prov) => ({
             value: prov as AIProviderChoice,
             label: PROVIDER_LABELS[prov],
           })),
         ]
       : [];
-
-  const handleThemeChange = (nextTheme: ThemePreference) => {
-    setThemePref(nextTheme);
-  };
 
   return (
     <div
@@ -144,6 +174,102 @@ export function SettingsSheet({
             paddingBottom: "calc(env(safe-area-inset-bottom) + 24px)",
           }}
         >
+          {/* Signed-in Google Account Card */}
+          <section aria-labelledby={`${titleId}-account`}>
+            <h3
+              id={`${titleId}-account`}
+              className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+            >
+              Google Account
+            </h3>
+            <div className="apple-card p-4 space-y-3">
+              <div className="flex items-center gap-3">
+                {user.picture && !avatarFailed ? (
+                  /* eslint-disable-next-line @next/next/no-img-element -- external Google avatar with fallback */
+                  <img
+                    src={user.picture}
+                    alt={user.name}
+                    onError={() => setAvatarFailed(true)}
+                    referrerPolicy="no-referrer"
+                    className="h-12 w-12 shrink-0 rounded-full object-cover"
+                  />
+                ) : (
+                  <span
+                    className="inline-flex h-12 w-12 shrink-0 items-center justify-center rounded-full t-headline font-bold"
+                    style={{
+                      background: "var(--accent-fill)",
+                      color: "#ffffff",
+                    }}
+                    aria-hidden="true"
+                  >
+                    {getInitials(user)}
+                  </span>
+                )}
+
+                <div className="min-w-0 flex-1">
+                  <div className="t-headline truncate">{user.name}</div>
+                  <div className="t-footnote t-secondary truncate">
+                    {user.email}
+                  </div>
+                  <div
+                    className="mt-0.5 inline-flex items-center gap-1 t-caption-2 font-semibold"
+                    style={{ color: "var(--green-text)" }}
+                  >
+                    <ShieldCheck
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                    <span>Google Mail verified</span>
+                  </div>
+                </div>
+              </div>
+
+              <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5 pt-1">
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onOpenKeys();
+                  }}
+                  className="apple-btn apple-btn--tinted justify-between"
+                  style={{ padding: "0 14px" }}
+                >
+                  <span className="inline-flex items-center gap-2">
+                    <KeyRound
+                      className="h-4 w-4"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>Manage API Keys</span>
+                  </span>
+                  <ChevronRight
+                    className="h-4 w-4 t-secondary"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                </button>
+
+                <button
+                  type="button"
+                  onClick={() => {
+                    onClose();
+                    onSignOut();
+                  }}
+                  className="apple-btn apple-btn--tinted"
+                  style={{ color: "var(--red-text)", padding: "0 14px" }}
+                >
+                  <LogOut
+                    className="h-4 w-4"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <span>Sign out</span>
+                </button>
+              </div>
+            </div>
+          </section>
+
           {/* AI Provider Section */}
           <section aria-labelledby={`${titleId}-ai`}>
             <h3
@@ -152,13 +278,7 @@ export function SettingsSheet({
             >
               AI Curation Engine
             </h3>
-            <div
-              className="rounded-[22px] p-4 space-y-3"
-              style={{
-                background: "var(--bg-cell)",
-                border: "0.5px solid var(--separator)",
-              }}
-            >
+            <div className="apple-card p-4 space-y-3">
               <div className="flex items-start justify-between gap-3">
                 <div className="flex items-center gap-2.5">
                   <Cpu
@@ -190,7 +310,7 @@ export function SettingsSheet({
                       color: "var(--orange-text)",
                     }}
                   >
-                    Preview / Demo Mode
+                    Preview / Demo
                   </span>
                 )}
               </div>
@@ -218,8 +338,9 @@ export function SettingsSheet({
                   className="t-footnote rounded-[12px] p-3 t-secondary"
                   style={{ background: "var(--bg-grouped)" }}
                 >
-                  No live Gemini or DeepSeek API keys are active on this server.
-                  Drift serves realistic curated demo trips automatically.
+                  Add your own Gemini or DeepSeek API key in{" "}
+                  <strong style={{ color: "var(--label)" }}>Keys Vault</strong>{" "}
+                  to unlock live AI curation.
                 </p>
               )}
             </div>
@@ -233,13 +354,7 @@ export function SettingsSheet({
             >
               Demo &amp; Reliability
             </h3>
-            <div
-              className="rounded-[22px] p-4 flex items-center justify-between gap-4"
-              style={{
-                background: "var(--bg-cell)",
-                border: "0.5px solid var(--separator)",
-              }}
-            >
+            <div className="apple-card p-4 flex items-center justify-between gap-4">
               <div className="flex items-start gap-2.5 min-w-0">
                 <WifiOff
                   className="h-5 w-5 shrink-0 mt-0.5"
@@ -280,13 +395,7 @@ export function SettingsSheet({
             >
               Appearance Preview
             </h3>
-            <div
-              className="rounded-[22px] p-4 space-y-3"
-              style={{
-                background: "var(--bg-cell)",
-                border: "0.5px solid var(--separator)",
-              }}
-            >
+            <div className="apple-card p-4 space-y-3">
               <div className="flex items-center gap-2.5">
                 <Monitor
                   className="h-5 w-5 shrink-0 t-secondary"
@@ -317,7 +426,7 @@ export function SettingsSheet({
                     key={item.value}
                     type="button"
                     aria-pressed={themePref === item.value}
-                    onClick={() => handleThemeChange(item.value)}
+                    onClick={() => setThemePref(item.value)}
                     className="apple-segmented-btn flex-1"
                   >
                     {item.label}
@@ -335,13 +444,7 @@ export function SettingsSheet({
             >
               Install on iPhone (Safari)
             </h3>
-            <div
-              className="rounded-[22px] p-4 space-y-3"
-              style={{
-                background: "var(--bg-cell)",
-                border: "0.5px solid var(--separator)",
-              }}
-            >
+            <div className="apple-card p-4 space-y-3">
               <div className="flex items-center gap-2.5">
                 <Smartphone
                   className="h-5 w-5 shrink-0"
@@ -366,7 +469,9 @@ export function SettingsSheet({
                     1
                   </span>
                   <span>
-                    Open this page in <strong style={{ color: "var(--label)" }}>Safari</strong> on iPhone or iPad.
+                    Open this page in{" "}
+                    <strong style={{ color: "var(--label)" }}>Safari</strong> on
+                    iPhone or iPad.
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
@@ -387,7 +492,8 @@ export function SettingsSheet({
                       strokeWidth={2}
                       aria-hidden="true"
                     />{" "}
-                    <strong style={{ color: "var(--label)" }}>Share</strong> button in Safari&apos;s bar.
+                    <strong style={{ color: "var(--label)" }}>Share</strong>{" "}
+                    button in Safari&apos;s bar.
                   </span>
                 </li>
                 <li className="flex items-center gap-2.5">
@@ -408,7 +514,10 @@ export function SettingsSheet({
                       strokeWidth={2}
                       aria-hidden="true"
                     />{" "}
-                    <strong style={{ color: "var(--label)" }}>Add to Home Screen</strong> for full-screen standalone mode.
+                    <strong style={{ color: "var(--label)" }}>
+                      Add to Home Screen
+                    </strong>{" "}
+                    for full-screen standalone mode.
                   </span>
                 </li>
               </ol>

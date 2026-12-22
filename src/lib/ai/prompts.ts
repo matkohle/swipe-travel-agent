@@ -181,12 +181,16 @@ function buildCombinedExclusions(req: GenerateItinerariesRequest): string[] {
 export function buildItineraryPrompt(
   req: GenerateItinerariesRequest,
   resolvedDates: { startDate: string; endDate: string; durationDays: number },
-  webSnippets?: LiveSearchSnippet[]
+  webSnippets?: LiveSearchSnippet[],
+  options?: { requestedCount?: number }
 ): { systemInstruction: string; userPrompt: string } {
-  const { brief, count, batchIndex } = req;
+  const { brief, batchIndex } = req;
+  const targetCount = Math.min(8, Math.max(1, options?.requestedCount ?? req.count));
   const exclusions = buildCombinedExclusions(req);
-  const highConfidenceCount = count > 1 ? count - 1 : 1;
-  const includeWildcard = count > 1;
+  const highConfidenceCount = targetCount > 1 ? targetCount - 1 : 1;
+  const includeWildcard = targetCount > 1;
+  const perPersonBudget = Math.round(brief.totalBudget / Math.max(1, brief.travelers));
+  const nightlyGuidance = Math.round((brief.totalBudget * 0.45) / Math.max(1, resolvedDates.durationDays));
 
   const systemInstruction = `You are Drift's senior travel discovery planner and pricing analyst.
 Your job is to propose realistic, distinctive, bookable trip concepts grounded in real flight corridors, real neighborhoods, and realistic market pricing.
@@ -198,8 +202,9 @@ OUTPUT FORMAT RULES:
 ANTI-HALLUCINATION & PRICING HONESTY RULES:
 1. NEVER invent booking confirmation numbers, PNR codes, exact seat numbers, or guaranteed live ticket prices.
 2. All prices MUST be realistic market estimates in ${brief.currency} for ALL ${brief.travelers} traveler(s) combined over the ${resolvedDates.durationDays}-night trip.
-3. NEVER use placeholder, example.com, or localhost URLs. Only include "sourceUrl" if it comes directly from verified search results; otherwise omit "sourceUrl".
-4. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals).
+3. NEVER use placeholder, example.com, or localhost URLs. Only include "sourceUrl" or "directListingUrl" if it comes directly from verified search results (e.g. a real airbnb.com/rooms/... or specific hotel URL); otherwise omit it.
+4. BUDGET REALISM IS CRITICAL: Propose destinations whose TRUE round-trip flight fares from ${brief.originIata} + realistic stays + activities fit STRICTLY AT OR BELOW ${brief.totalBudget} ${brief.currency} total (flight + stay + activities <= ${brief.totalBudget}). If the budget (~${perPersonBudget} ${brief.currency} per person) only covers regional short-haul travel, DO NOT suggest expensive long-haul intercontinental flights!
+5. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals).
 
 REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
 {
@@ -216,19 +221,26 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
   "whyThisFits": string (1-2 concise sentences),
   "isWildcard": boolean,
   "wildcardReason": string (required when isWildcard is true; omit otherwise),
+  "heroImageUrl"?: string (optional verified HTTPS image URL from search results only),
   "flight": {
     "airline": string (real carrier flying this corridor),
     "routeSummary": string (e.g. "JFK → LIS · Nonstop" or "FRA → KIX · 1 stop via DXB"),
     "stops": number (integer 0..3),
     "durationText": string (e.g. "7h 15m"),
+    "flightNumber"?: string,
+    "departureTime"?: string,
+    "arrivalTime"?: string,
     "price": { "amount": number (total round-trip for ALL travelers in ${brief.currency}), "sourceUrl"?: string }
   },
   "stay": {
-    "name": string (real boutique hotel, design hotel, or specific neighborhood apartment listing concept),
+    "name": string (real boutique hotel, design hotel, or specific neighborhood Airbnb/apartment listing),
     "type": "boutique-hotel" | "airbnb-apartment" | "design-hotel" | "resort-villa",
     "neighborhood": string,
-    "nightlyRate": number (total per night in ${brief.currency}),
+    "nightlyRate": number (total per night in ${brief.currency}, target around <= ${nightlyGuidance} when feasible),
     "highlights": string[] (2 to 4 concise highlights),
+    "rating"?: number (0..5),
+    "reviewCount"?: number,
+    "directListingUrl"?: string (real https://www.airbnb.com/rooms/... or specific property URL from Google Search grounding when found; NEVER invent),
     "price": { "amount": number (total stay cost for ${resolvedDates.durationDays} nights in ${brief.currency}), "sourceUrl"?: string }
   },
   "activities": ${
@@ -267,11 +279,11 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
           .join("\n")}\n`
       : "";
 
-  const userPrompt = `Plan batch #${batchIndex + 1} with exactly ${count} distinct destination itineraries.
+  const userPrompt = `Plan batch #${batchIndex + 1} with exactly ${targetCount} distinct destination itineraries.
 
 S0 HARD CONSTRAINTS (STRICTLY MANDATORY):
 - Origin Hub: ${brief.originCity} (${brief.originIata})
-- Total Budget Ceiling: ${brief.totalBudget} ${brief.currency} for ALL ${brief.travelers} traveler(s) combined (flights + stay${brief.includeActivities ? " + activities" : ""}). Keep estimated totals within budget (or at most slightly within ~5% ONLY if value is compelling and noted in honestTradeOff).
+- Total Budget Ceiling: ${brief.totalBudget} ${brief.currency} for ALL ${brief.travelers} traveler(s) combined (flights + stay${brief.includeActivities ? " + activities" : ""}). EVERY proposed itinerary MUST have estimatedTotal <= ${brief.totalBudget} ${brief.currency}. Never pick long-haul destinations if real round-trip flights + ${resolvedDates.durationDays}-night stay would exceed ${brief.totalBudget} ${brief.currency}!
 - Travelers: ${brief.travelers} adult(s)
 - Dates & Duration: ${resolvedDates.startDate} to ${resolvedDates.endDate} (${resolvedDates.durationDays} nights / days), timeframe mode: ${brief.timeframeMode}, window note: "${brief.flexibleWindow}"
 - Include Activities: ${brief.includeActivities ? "ON (include 3-6 specific experiences and realistic ticket costs)" : "OFF (set activities: [] and allocate budget solely to flights + stay)"}
@@ -280,7 +292,7 @@ S0 HARD CONSTRAINTS (STRICTLY MANDATORY):
 S1 EXPLICIT PREFERENCES:
 - Preferred Region: ${brief.preferredRegion} (${REGION_LABELS[brief.preferredRegion]}) ${
     brief.preferredRegion === "anywhere"
-      ? "— offer geographic variety across regions."
+      ? "— offer geographic variety across regions while staying strictly within budget."
       : `— all ${highConfidenceCount} high-confidence pick(s) MUST be in ${REGION_LABELS[brief.preferredRegion]}.`
   }
 - Travel Styles: ${styleLabels}
@@ -292,7 +304,7 @@ BATCH COMPOSITION:
 - Generate ${highConfidenceCount} high-confidence match(es) with "isWildcard": false.
 ${
   includeWildcard
-    ? `- Generate 1 exploratory wildcard pick with "isWildcard": true and a compelling "wildcardReason" explaining why it stretches discovery in an exciting way while still honoring S0 hard constraints (origin, budget, travelers, dates, exclusions, includeActivities).`
+    ? `- Generate 1 exploratory wildcard pick with "isWildcard": true and a compelling "wildcardReason" explaining why it stretches discovery in an exciting way while still honoring S0 hard constraints (origin, totalBudget <= ${brief.totalBudget} ${brief.currency}, travelers, dates, exclusions, includeActivities).`
     : ""
 }
 - Every destination in this batch must be a different city and distinct from all excluded destinations.
@@ -879,6 +891,33 @@ export function parseRawModelItineraries(
     const rawStops = asNumber(rawFlight.stops) ?? 1;
     const stops = Math.min(3, Math.max(0, Math.round(rawStops)));
 
+    const flightNumber = asCleanString(rawFlight.flightNumber);
+    const departureTime = asCleanString(rawFlight.departureTime);
+    const arrivalTime = asCleanString(rawFlight.arrivalTime);
+    const airlineLogoUrl = sanitizeExternalUrl(
+      asCleanString(rawFlight.airlineLogoUrl)
+    );
+
+    const rawStayRating = asNumber(rawStay.rating);
+    const stayRating =
+      rawStayRating !== undefined
+        ? Math.min(5, Math.max(0, Number(rawStayRating.toFixed(2))))
+        : undefined;
+    const rawStayReviews = asNumber(rawStay.reviewCount);
+    const stayReviewCount =
+      rawStayReviews !== undefined
+        ? Math.max(0, Math.round(rawStayReviews))
+        : undefined;
+    const directListingUrl = sanitizeExternalUrl(
+      asCleanString(rawStay.directListingUrl)
+    );
+    const resolvedStayDirectUrl =
+      directListingUrl ??
+      (staySourceUrl &&
+      /airbnb\.[^/]+\/rooms\/\d+|booking\.com\/hotel\//i.test(staySourceUrl)
+        ? staySourceUrl
+        : undefined);
+
     const stayHighlights = Array.isArray(rawStay.highlights)
       ? rawStay.highlights
           .map(asCleanString)
@@ -929,6 +968,10 @@ export function parseRawModelItineraries(
         destinationIata,
         departureDate: resolvedDates.startDate,
         returnDate: resolvedDates.endDate,
+        ...(flightNumber ? { flightNumber } : {}),
+        ...(departureTime ? { departureTime } : {}),
+        ...(arrivalTime ? { arrivalTime } : {}),
+        ...(airlineLogoUrl ? { airlineLogoUrl } : {}),
         price: {
           amount: flightAmount,
           currency: brief.currency,
@@ -960,6 +1003,13 @@ export function parseRawModelItineraries(
           stayHighlights.length > 0
             ? stayHighlights
             : [`Walkable ${stayNeighborhood} base`],
+        ...(stayRating !== undefined ? { rating: stayRating } : {}),
+        ...(stayReviewCount !== undefined
+          ? { reviewCount: stayReviewCount }
+          : {}),
+        ...(resolvedStayDirectUrl
+          ? { directListingUrl: resolvedStayDirectUrl, isDirectListing: true }
+          : {}),
         price: {
           amount: stayAmount,
           currency: brief.currency,

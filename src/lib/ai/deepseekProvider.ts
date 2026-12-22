@@ -17,6 +17,16 @@ import {
 
 const DEEPSEEK_TIMEOUT_MS = 40_000;
 
+export interface DeepSeekProviderOptions {
+  apiKeyOverride?: string;
+  modelOverride?: string;
+  candidateCount?: number;
+}
+
+export type DeepSeekGenerateResult = GenerateItinerariesResponse & {
+  modelUsed: string;
+};
+
 function buildSearchQueries(
   brief: TripBrief,
   resolvedDates: { startDate: string; endDate: string; durationDays: number }
@@ -35,7 +45,7 @@ function buildSearchQueries(
       : "city culture food";
 
   const flightQuery = `round trip flights from ${brief.originCity} ${brief.originIata} to ${regionLabel} ${resolvedDates.startDate} to ${resolvedDates.endDate} average fare ${brief.currency}`;
-  const stayQuery = `best boutique hotels neighborhood nightly rates ${regionLabel} ${resolvedDates.startDate.slice(0, 7)} ${brief.currency}`;
+  const stayQuery = `best boutique hotels airbnb neighborhood nightly rates ${regionLabel} ${resolvedDates.startDate.slice(0, 7)} ${brief.currency}`;
   const activityQuery = brief.includeActivities
     ? `top ${stylesLabel} experiences tours ticket prices ${regionLabel} ${brief.currency}`
     : `best ${stylesLabel} walkable neighborhoods architecture cafes ${regionLabel}`;
@@ -47,23 +57,29 @@ function buildSearchQueries(
  * Generates travel itineraries using DeepSeek Chat Completions grounded by live web search snippets.
  */
 export async function generateWithDeepSeek(
-  req: GenerateItinerariesRequest
-): Promise<GenerateItinerariesResponse> {
-  const apiKey = process.env.DEEPSEEK_API_KEY?.trim();
+  req: GenerateItinerariesRequest,
+  options: DeepSeekProviderOptions = {}
+): Promise<DeepSeekGenerateResult> {
+  const apiKey =
+    options.apiKeyOverride?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
   if (!apiKey) {
     throw new Error("DEEPSEEK_API_KEY is not configured.");
   }
 
-  const model = process.env.DEEPSEEK_MODEL?.trim() || "deepseek-chat";
+  const model =
+    options.modelOverride?.trim() ||
+    process.env.DEEPSEEK_MODEL?.trim() ||
+    "deepseek-chat";
   const resolvedDates = resolveTripDates(req.brief);
 
   const queries = buildSearchQueries(req.brief, resolvedDates);
-  const searchResult = await runLiveWebSearch(queries);
+  const searchResult = await runLiveWebSearch(queries, apiKey);
 
   const { systemInstruction, userPrompt } = buildItineraryPrompt(
     req,
     resolvedDates,
-    searchResult.snippets
+    searchResult.snippets,
+    { requestedCount: options.candidateCount }
   );
 
   const client = new OpenAI({
@@ -120,6 +136,7 @@ export async function generateWithDeepSeek(
     providerUsed: "deepseek",
     groundingMode,
     generatedAt: searchResult.checkedAt,
+    modelUsed: model,
     ...(hasGroundedPricing
       ? {}
       : {

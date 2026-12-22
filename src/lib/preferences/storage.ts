@@ -3,16 +3,18 @@ import {
   AccommodationTypeSchema,
   AIProviderChoiceSchema,
   ClimateSchema,
+  DislikeReasonSchema,
   ItineraryCardSchema,
   LearnedTasteProfileSchema,
   PaceSchema,
-  DislikeReasonSchema,
   TravelStyleSchema,
   TripBriefSchema,
+  UserApiKeysSchema,
   type AIProviderChoice,
   type ItineraryCard,
   type LearnedTasteProfile,
   type TripBrief,
+  type UserApiKeys,
 } from "@/types/travel";
 
 export const STORAGE_KEYS = {
@@ -21,7 +23,26 @@ export const STORAGE_KEYS = {
   saved: "drift:saved:v1",
   provider: "drift:provider:v1",
   onboarded: "drift:onboarded:v1",
+  apiKeys: "drift:api-keys:v1",
+  googleClientId: "drift:google-client-id:v1",
 } as const;
+
+export type UserStorageSlot =
+  | "brief"
+  | "taste"
+  | "saved"
+  | "provider"
+  | "onboarded"
+  | "apiKeys";
+
+const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
+  brief: "brief:v1",
+  taste: "taste:v1",
+  saved: "saved:v1",
+  provider: "provider:v1",
+  onboarded: "onboarded:v1",
+  apiKeys: "api-keys:v1",
+};
 
 export const DEFAULT_TRIP_BRIEF: TripBrief = {
   originCity: "Munich",
@@ -78,6 +99,28 @@ export function createInitialTasteProfile(): LearnedTasteProfile {
 }
 
 /**
+ * Derives a deterministic, account-isolated storage prefix from a Google email.
+ * Falls back to `"drift"` when unauthenticated.
+ */
+export function getUserScope(email?: string | null): string {
+  const normalized = email?.trim().toLowerCase();
+  if (!normalized) {
+    return "drift";
+  }
+  return `drift:u:${encodeURIComponent(normalized)}`;
+}
+
+/**
+ * Resolves the full localStorage key for a given per-user slot and optional Google email.
+ */
+export function getScopedStorageKey(
+  slot: UserStorageSlot,
+  email?: string | null
+): string {
+  return `${getUserScope(email)}:${SLOT_SUFFIXES[slot]}`;
+}
+
+/**
  * Safely reads and JSON-parses a value from localStorage on the client.
  * Returns `fallback` (or `null` when omitted) during SSR or on parse/storage errors.
  */
@@ -130,73 +173,189 @@ export function removeStoredKey(key: string): void {
 
 const BooleanFlagSchema = z.boolean();
 const SavedTripsArraySchema = ItineraryCardSchema.array();
+const GoogleClientIdSchema = z.string().trim().max(300);
 
-export function loadTripBrief(): TripBrief {
-  const raw = readStoredJson(STORAGE_KEYS.brief);
+export function hasStoredTripBrief(email?: string | null): boolean {
+  return readStoredJson(getScopedStorageKey("brief", email)) !== null;
+}
+
+export function loadTripBrief(email?: string | null): TripBrief {
+  const raw = readStoredJson(getScopedStorageKey("brief", email));
   const parsed = TripBriefSchema.safeParse(raw);
   return parsed.success ? parsed.data : DEFAULT_TRIP_BRIEF;
 }
 
-export function saveTripBrief(brief: TripBrief): boolean {
+export function saveTripBrief(
+  brief: TripBrief,
+  email?: string | null
+): boolean {
   const parsed = TripBriefSchema.safeParse(brief);
   if (!parsed.success) {
     return false;
   }
-  return writeStoredJson(STORAGE_KEYS.brief, parsed.data);
+  return writeStoredJson(getScopedStorageKey("brief", email), parsed.data);
 }
 
-export function loadTasteProfile(): LearnedTasteProfile {
-  const raw = readStoredJson(STORAGE_KEYS.taste);
+export function loadTasteProfile(email?: string | null): LearnedTasteProfile {
+  const raw = readStoredJson(getScopedStorageKey("taste", email));
   const parsed = LearnedTasteProfileSchema.safeParse(raw);
   return parsed.success ? parsed.data : createInitialTasteProfile();
 }
 
-export function saveTasteProfile(profile: LearnedTasteProfile): boolean {
+export function saveTasteProfile(
+  profile: LearnedTasteProfile,
+  email?: string | null
+): boolean {
   const parsed = LearnedTasteProfileSchema.safeParse(profile);
   if (!parsed.success) {
     return false;
   }
-  return writeStoredJson(STORAGE_KEYS.taste, parsed.data);
+  return writeStoredJson(getScopedStorageKey("taste", email), parsed.data);
 }
 
-export function loadSavedTrips(): ItineraryCard[] {
-  const raw = readStoredJson(STORAGE_KEYS.saved);
+export function loadSavedTrips(email?: string | null): ItineraryCard[] {
+  const raw = readStoredJson(getScopedStorageKey("saved", email));
   const parsed = SavedTripsArraySchema.safeParse(raw);
   return parsed.success ? parsed.data : [];
 }
 
-export function saveSavedTrips(trips: ItineraryCard[]): boolean {
+export function saveSavedTrips(
+  trips: ItineraryCard[],
+  email?: string | null
+): boolean {
   const parsed = SavedTripsArraySchema.safeParse(trips);
   if (!parsed.success) {
     return false;
   }
-  return writeStoredJson(STORAGE_KEYS.saved, parsed.data);
+  return writeStoredJson(getScopedStorageKey("saved", email), parsed.data);
 }
 
-export function loadPreferredProvider(): AIProviderChoice {
-  const raw = readStoredJson(STORAGE_KEYS.provider);
+export function loadPreferredProvider(
+  email?: string | null
+): AIProviderChoice {
+  const raw = readStoredJson(getScopedStorageKey("provider", email));
   const parsed = AIProviderChoiceSchema.safeParse(raw);
   return parsed.success ? parsed.data : "auto";
 }
 
-export function savePreferredProvider(provider: AIProviderChoice): boolean {
+export function savePreferredProvider(
+  provider: AIProviderChoice,
+  email?: string | null
+): boolean {
   const parsed = AIProviderChoiceSchema.safeParse(provider);
   if (!parsed.success) {
     return false;
   }
-  return writeStoredJson(STORAGE_KEYS.provider, parsed.data);
+  return writeStoredJson(getScopedStorageKey("provider", email), parsed.data);
 }
 
-export function loadOnboarded(): boolean {
-  const raw = readStoredJson(STORAGE_KEYS.onboarded);
+export function loadOnboarded(email?: string | null): boolean {
+  const raw = readStoredJson(getScopedStorageKey("onboarded", email));
   const parsed = BooleanFlagSchema.safeParse(raw);
   return parsed.success ? parsed.data : false;
 }
 
-export function saveOnboarded(onboarded: boolean): boolean {
+export function saveOnboarded(
+  onboarded: boolean,
+  email?: string | null
+): boolean {
   const parsed = BooleanFlagSchema.safeParse(onboarded);
   if (!parsed.success) {
     return false;
   }
-  return writeStoredJson(STORAGE_KEYS.onboarded, parsed.data);
+  return writeStoredJson(getScopedStorageKey("onboarded", email), parsed.data);
+}
+
+/**
+ * Normalizes a UserApiKeys object by trimming values and omitting blank entries.
+ */
+export function normalizeUserApiKeys(keys: UserApiKeys): UserApiKeys {
+  const parsed = UserApiKeysSchema.safeParse(keys);
+  if (!parsed.success) {
+    return {};
+  }
+
+  const clean: UserApiKeys = {};
+  const data = parsed.data;
+  if (data.geminiApiKey) clean.geminiApiKey = data.geminiApiKey;
+  if (data.geminiModel) clean.geminiModel = data.geminiModel;
+  if (data.deepseekApiKey) clean.deepseekApiKey = data.deepseekApiKey;
+  if (data.serpApiKey) clean.serpApiKey = data.serpApiKey;
+  if (data.searchApiKey) clean.searchApiKey = data.searchApiKey;
+  if (data.apifyApiToken) clean.apifyApiToken = data.apifyApiToken;
+  return clean;
+}
+
+export function loadApiKeys(email?: string | null): UserApiKeys {
+  const raw = readStoredJson(getScopedStorageKey("apiKeys", email));
+  const parsed = UserApiKeysSchema.safeParse(raw);
+  return parsed.success ? normalizeUserApiKeys(parsed.data) : {};
+}
+
+export function saveApiKeys(
+  keys: UserApiKeys,
+  email?: string | null
+): boolean {
+  const parsed = UserApiKeysSchema.safeParse(keys);
+  if (!parsed.success) {
+    return false;
+  }
+  const normalized = normalizeUserApiKeys(parsed.data);
+  const key = getScopedStorageKey("apiKeys", email);
+  if (Object.keys(normalized).length === 0) {
+    removeStoredKey(key);
+    return true;
+  }
+  return writeStoredJson(key, normalized);
+}
+
+export function clearApiKeys(email?: string | null): void {
+  removeStoredKey(getScopedStorageKey("apiKeys", email));
+}
+
+/**
+ * Reads the pre-auth global Google Web Client ID stored on this browser.
+ */
+export function loadCustomGoogleClientId(): string {
+  const rawJson = readStoredJson(STORAGE_KEYS.googleClientId);
+  const parsed = GoogleClientIdSchema.safeParse(rawJson);
+  if (parsed.success) {
+    return parsed.data;
+  }
+  if (typeof window !== "undefined") {
+    try {
+      const rawText = window.localStorage.getItem(STORAGE_KEYS.googleClientId);
+      if (rawText) {
+        const plainParsed = GoogleClientIdSchema.safeParse(rawText);
+        if (plainParsed.success && !rawText.startsWith("{")) {
+          return plainParsed.data;
+        }
+      }
+    } catch {
+      // Ignore storage access errors
+    }
+  }
+  return "";
+}
+
+/**
+ * Persists a custom Google Web Client ID globally across refreshes before sign-in.
+ */
+export function saveCustomGoogleClientId(
+  clientId: string | null | undefined
+): boolean {
+  const normalized = (clientId ?? "").trim();
+  if (!normalized) {
+    removeStoredKey(STORAGE_KEYS.googleClientId);
+    return true;
+  }
+  const parsed = GoogleClientIdSchema.safeParse(normalized);
+  if (!parsed.success) {
+    return false;
+  }
+  return writeStoredJson(STORAGE_KEYS.googleClientId, parsed.data);
+}
+
+export function clearCustomGoogleClientId(): void {
+  removeStoredKey(STORAGE_KEYS.googleClientId);
 }

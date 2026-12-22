@@ -1,8 +1,9 @@
 "use client";
 
-import React, { useEffect, useId, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
   AlertCircle,
+  Award,
   BedDouble,
   Calendar,
   Check,
@@ -12,9 +13,11 @@ import {
   Heart,
   MapPin,
   Plane,
+  Radio,
   Scale,
   ShieldAlert,
   Sparkles,
+  Star,
   Ticket,
   Trash2,
   X,
@@ -28,9 +31,12 @@ import {
 } from "@/types/travel";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
+  formatCheckedTime,
   formatDateRange,
+  formatFlightStopsLabel,
   formatItinerarySummaryText,
   getBudgetStatus,
+  getLiveGroundingBadge,
 } from "@/components/cardHelpers";
 
 interface ItineraryDetailSheetProps {
@@ -40,6 +46,16 @@ interface ItineraryDetailSheetProps {
   onPass?: (card: ItineraryCard) => void;
   onSave?: (card: ItineraryCard) => void;
   onRemove?: (card: ItineraryCard) => void;
+}
+
+function parsePostDataEntries(postData?: string): Array<[string, string]> {
+  if (!postData) return [];
+  const trimmed = postData.trim();
+  if (!trimmed) return [];
+  if (!trimmed.includes("=")) {
+    return [["u", trimmed]];
+  }
+  return Array.from(new URLSearchParams(trimmed).entries());
 }
 
 export function ItineraryDetailSheet({
@@ -52,6 +68,10 @@ export function ItineraryDetailSheet({
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
+  const [failedStayPhotos, setFailedStayPhotos] = useState<
+    Record<string, boolean>
+  >({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
 
   useEffect(() => {
@@ -66,6 +86,11 @@ export function ItineraryDetailSheet({
     return () => window.removeEventListener("keydown", handleKey);
   }, [card, onClose]);
 
+  const bookingPostEntries = useMemo(
+    () => parsePostDataEntries(card?.flight.bookingRequest?.postData),
+    [card?.flight.bookingRequest?.postData]
+  );
+
   if (!card) return null;
 
   const fallbackSrc =
@@ -79,16 +104,39 @@ export function ItineraryDetailSheet({
     failedImageUrl === card.heroImageUrl ? fallbackSrc : card.heroImageUrl;
 
   const budgetStatus = getBudgetStatus(card);
+  const groundingBadge = getLiveGroundingBadge(card);
   const isCopied = copiedId === card.id;
   const guestLabel =
     card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
+  const stopsLabel = formatFlightStopsLabel(card.flight.stops);
 
-  const stopsLabel =
-    card.flight.stops === 0
-      ? "Direct"
-      : card.flight.stops === 1
-      ? "1 stop"
-      : `${card.flight.stops} stops`;
+  const visibleStayPhotos = (card.stay.photos ?? []).filter(
+    (url) => !failedStayPhotos[url]
+  );
+
+  const directStayLink =
+    card.stay.bookingLinks.find((l) => l.kind === "direct") ??
+    (card.stay.isDirectListing && card.stay.directListingUrl
+      ? {
+          provider: card.stay.directListingUrl.includes("airbnb")
+            ? "Airbnb"
+            : "Property",
+          label: "Book This Property",
+          url: card.stay.directListingUrl,
+          kind: "direct" as const,
+        }
+      : undefined);
+
+  const secondaryStayLinks = card.stay.bookingLinks.filter(
+    (l) => !directStayLink || l.url !== directStayLink.url
+  );
+
+  const isAirbnbDirect = Boolean(
+    directStayLink &&
+      (directStayLink.url.includes("airbnb") ||
+        directStayLink.provider.toLowerCase().includes("airbnb") ||
+        card.stay.type === "airbnb-apartment")
+  );
 
   const handleCopySummary = async () => {
     const text = formatItinerarySummaryText(card);
@@ -186,9 +234,24 @@ export function ItineraryDetailSheet({
               />
               <div className="absolute inset-x-4 bottom-3.5 text-white">
                 <div className="flex flex-wrap items-center gap-2 mb-1">
+                  <span className="glass--clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold">
+                    <Radio
+                      className="h-3.5 w-3.5"
+                      style={{
+                        color: groundingBadge.isLive ? "#5CE686" : "#FFFFFF",
+                      }}
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                    {groundingBadge.label}
+                  </span>
                   {card.isWildcard && (
                     <span className="glass--clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold">
-                      <Sparkles className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                      <Sparkles
+                        className="h-3.5 w-3.5"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
                       Wildcard Pick
                     </span>
                   )}
@@ -205,9 +268,16 @@ export function ItineraryDetailSheet({
             <div className="p-4 flex flex-wrap items-center justify-between gap-3">
               <div>
                 <div className="flex items-center gap-1.5 t-caption-1 t-secondary">
-                  <Calendar className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  <Calendar
+                    className="h-3.5 w-3.5"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
                   <span>
-                    {card.resolvedStartDate} → {card.resolvedEndDate}
+                    {formatDateRange(
+                      card.resolvedStartDate,
+                      card.resolvedEndDate
+                    )}
                   </span>
                 </div>
                 <div className="mt-1 flex items-baseline gap-2">
@@ -228,9 +298,17 @@ export function ItineraryDetailSheet({
                 }}
               >
                 {budgetStatus.isOver ? (
-                  <AlertCircle className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                  <AlertCircle
+                    className="h-4 w-4"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
                 ) : (
-                  <CheckCircle2 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                  <CheckCircle2
+                    className="h-4 w-4"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
                 )}
                 {budgetStatus.label}
               </span>
@@ -270,22 +348,66 @@ export function ItineraryDetailSheet({
           </div>
 
           {/* Bookable Flight Card */}
-          <section aria-labelledby={`${titleId}-flight`} className="apple-card p-4 space-y-3">
+          <section
+            aria-labelledby={`${titleId}-flight`}
+            className="apple-card p-4 space-y-3"
+          >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
-                <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]"
-                  style={{
-                    background: "var(--fill-2)",
-                    color: "var(--accent-text)",
-                  }}
-                >
-                  <Plane className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-                </span>
-                <div>
-                  <h3 id={`${titleId}-flight`} className="t-headline">
-                    Flight · {card.flight.airline}
-                  </h3>
+              <div className="flex items-center gap-2.5 min-w-0">
+                {card.flight.airlineLogoUrl &&
+                failedLogoUrl !== card.flight.airlineLogoUrl ? (
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] p-1"
+                    style={{
+                      background: "#ffffff",
+                      border: "0.5px solid var(--separator)",
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- airline logo with fallback */}
+                    <img
+                      src={card.flight.airlineLogoUrl}
+                      alt={card.flight.airline}
+                      onError={() =>
+                        setFailedLogoUrl(card.flight.airlineLogoUrl ?? null)
+                      }
+                      className="h-full w-full object-contain"
+                    />
+                  </span>
+                ) : (
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
+                    style={{
+                      background: "var(--fill-2)",
+                      color: "var(--accent-text)",
+                    }}
+                  >
+                    <Plane
+                      className="h-4.5 w-4.5"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  </span>
+                )}
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 id={`${titleId}-flight`} className="t-headline truncate">
+                      {card.flight.airline}
+                      {card.flight.flightNumber
+                        ? ` · ${card.flight.flightNumber}`
+                        : ""}
+                    </h3>
+                    {card.flight.isLivePrice && (
+                      <span
+                        className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
+                        style={{
+                          background: "var(--fill-2)",
+                          color: "var(--green-text)",
+                        }}
+                      >
+                        Live fare
+                      </span>
+                    )}
+                  </div>
                   <p className="t-footnote t-secondary">
                     {card.flight.originIata} → {card.flight.destinationIata} ·{" "}
                     {stopsLabel} · {card.flight.durationText}
@@ -299,18 +421,70 @@ export function ItineraryDetailSheet({
                     card.flight.price.currency
                   )}
                 </div>
-                <div className="t-caption-2 t-secondary">round-trip est.</div>
+                <div className="t-caption-2 t-secondary">
+                  {card.flight.isLivePrice ? "live round-trip" : "round-trip est."}
+                </div>
               </div>
             </div>
+
+            {(card.flight.departureTime || card.flight.arrivalTime) && (
+              <div
+                className="rounded-[12px] px-3 py-2 flex flex-wrap items-center justify-between gap-2 t-subhead font-semibold tabular-nums"
+                style={{ background: "var(--bg-grouped)" }}
+              >
+                <span>
+                  {card.flight.departureTime || "—"}{" "}
+                  {card.flight.originIata} → {card.flight.arrivalTime || "—"}{" "}
+                  {card.flight.destinationIata}
+                </span>
+                <span className="t-caption-1 font-normal t-secondary">
+                  {card.flight.departureDate} – {card.flight.returnDate}
+                </span>
+              </div>
+            )}
 
             <p className="t-subhead">{card.flight.routeSummary}</p>
 
             <div className="t-caption-1 t-secondary">
-              {card.flight.departureDate} → {card.flight.returnDate} · Est. via{" "}
-              {card.flight.price.sourceLabel} ({card.flight.price.checkedAt})
+              {card.flight.departureDate} → {card.flight.returnDate} ·{" "}
+              {card.flight.price.sourceLabel} ·{" "}
+              {formatCheckedTime(card.flight.price.checkedAt)}
             </div>
 
+            {/* Direct Google Flights / Airline POST Checkout + Search Links */}
             <div className="flex flex-wrap gap-2 pt-1">
+              {card.flight.bookingRequest && (
+                <form
+                  method="POST"
+                  action={card.flight.bookingRequest.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                >
+                  {bookingPostEntries.map(([name, value], idx) => (
+                    <input
+                      key={`${name}-${idx}`}
+                      type="hidden"
+                      name={name}
+                      value={value}
+                    />
+                  ))}
+                  <button
+                    type="submit"
+                    className="apple-btn apple-btn--prominent text-[0.9375rem]"
+                    style={{ padding: "0 16px" }}
+                  >
+                    <span>
+                      Book with {card.flight.bookingRequest.bookWith}
+                    </span>
+                    <ExternalLink
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                  </button>
+                </form>
+              )}
+
               {card.flight.bookingLinks.map((link) => (
                 <a
                   key={`${link.provider}-${link.url}`}
@@ -320,30 +494,54 @@ export function ItineraryDetailSheet({
                   className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
                   style={{ padding: "0 14px" }}
                 >
-                  <span>Book Flight · {link.provider}</span>
-                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  <span>{link.provider}</span>
+                  <ExternalLink
+                    className="h-3.5 w-3.5"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
                 </a>
               ))}
             </div>
           </section>
 
           {/* Bookable Stay Card */}
-          <section aria-labelledby={`${titleId}-stay`} className="apple-card p-4 space-y-3">
+          <section
+            aria-labelledby={`${titleId}-stay`}
+            className="apple-card p-4 space-y-3"
+          >
             <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5">
+              <div className="flex items-center gap-2.5 min-w-0">
                 <span
-                  className="flex h-9 w-9 shrink-0 items-center justify-center rounded-[10px]"
+                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
                   style={{
                     background: "var(--fill-2)",
                     color: "var(--accent-text)",
                   }}
                 >
-                  <BedDouble className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+                  <BedDouble
+                    className="h-4.5 w-4.5"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
                 </span>
-                <div>
-                  <h3 id={`${titleId}-stay`} className="t-headline">
-                    {card.stay.name}
-                  </h3>
+                <div className="min-w-0">
+                  <div className="flex flex-wrap items-center gap-2">
+                    <h3 id={`${titleId}-stay`} className="t-headline">
+                      {card.stay.name}
+                    </h3>
+                    {card.stay.isLivePrice && (
+                      <span
+                        className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
+                        style={{
+                          background: "var(--fill-2)",
+                          color: "var(--green-text)",
+                        }}
+                      >
+                        Live rate
+                      </span>
+                    )}
+                  </div>
                   <p className="t-footnote t-secondary">
                     {ACCOMMODATION_LABELS[card.stay.type]} ·{" "}
                     {card.stay.neighborhood}
@@ -361,6 +559,86 @@ export function ItineraryDetailSheet({
                 </div>
               </div>
             </div>
+
+            {/* Stay Rating & Badges */}
+            {(typeof card.stay.rating === "number" ||
+              (card.stay.badges && card.stay.badges.length > 0)) && (
+              <div className="flex flex-wrap items-center gap-2">
+                {typeof card.stay.rating === "number" && card.stay.rating > 0 && (
+                  <span
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 t-caption-1 font-semibold tabular-nums"
+                    style={{
+                      background: "var(--bg-grouped)",
+                      border: "0.5px solid var(--separator)",
+                    }}
+                  >
+                    <Star
+                      className="h-3.5 w-3.5 fill-current"
+                      style={{ color: "var(--orange-text)" }}
+                      aria-hidden="true"
+                    />
+                    <span>{card.stay.rating.toFixed(2)}</span>
+                    {typeof card.stay.reviewCount === "number" &&
+                      card.stay.reviewCount > 0 && (
+                        <span className="t-secondary font-normal">
+                          ({card.stay.reviewCount.toLocaleString("en-US")}{" "}
+                          reviews)
+                        </span>
+                      )}
+                  </span>
+                )}
+
+                {card.stay.badges?.map((badge) => (
+                  <span
+                    key={badge}
+                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 t-caption-1 font-semibold"
+                    style={{
+                      background: "var(--fill-2)",
+                      color: "var(--accent-text)",
+                    }}
+                  >
+                    <Award
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                    <span>{badge}</span>
+                  </span>
+                ))}
+              </div>
+            )}
+
+            {/* Horizontal Scrollable Stay Photo Gallery */}
+            {visibleStayPhotos.length > 0 && (
+              <div
+                className="flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory"
+                aria-label={`${card.stay.name} photos`}
+              >
+                {visibleStayPhotos.map((photoUrl, index) => (
+                  <div
+                    key={photoUrl}
+                    className="relative h-36 w-52 shrink-0 snap-start overflow-hidden rounded-[14px]"
+                    style={{
+                      background: "var(--fill-2)",
+                      border: "0.5px solid var(--separator)",
+                    }}
+                  >
+                    {/* eslint-disable-next-line @next/next/no-img-element -- external stay gallery photo */}
+                    <img
+                      src={photoUrl}
+                      alt={`${card.stay.name} photo ${index + 1}`}
+                      onError={() =>
+                        setFailedStayPhotos((prev) => ({
+                          ...prev,
+                          [photoUrl]: true,
+                        }))
+                      }
+                      className="h-full w-full object-cover"
+                    />
+                  </div>
+                ))}
+              </div>
+            )}
 
             {card.stay.highlights.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
@@ -381,12 +659,34 @@ export function ItineraryDetailSheet({
             )}
 
             <div className="t-caption-1 t-secondary">
-              Check-in {card.stay.checkIn} · Check-out {card.stay.checkOut} ·
-              Est. via {card.stay.price.sourceLabel} ({card.stay.price.checkedAt})
+              Check-in {card.stay.checkIn} · Check-out {card.stay.checkOut} ·{" "}
+              {card.stay.price.sourceLabel} ·{" "}
+              {formatCheckedTime(card.stay.price.checkedAt)}
             </div>
 
             <div className="flex flex-wrap gap-2 pt-1">
-              {card.stay.bookingLinks.map((link) => (
+              {directStayLink && (
+                <a
+                  href={directStayLink.url}
+                  target="_blank"
+                  rel="noopener noreferrer"
+                  className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
+                  style={{ padding: "0 16px" }}
+                >
+                  <span>
+                    {isAirbnbDirect
+                      ? "Open Exact Airbnb Listing"
+                      : "Book This Property"}
+                  </span>
+                  <ExternalLink
+                    className="h-3.5 w-3.5"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                </a>
+              )}
+
+              {secondaryStayLinks.map((link) => (
                 <a
                   key={`${link.provider}-${link.url}`}
                   href={link.url}
@@ -395,8 +695,12 @@ export function ItineraryDetailSheet({
                   className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
                   style={{ padding: "0 14px" }}
                 >
-                  <span>Book Stay · {link.provider}</span>
-                  <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                  <span>{link.provider}</span>
+                  <ExternalLink
+                    className="h-3.5 w-3.5"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
                 </a>
               ))}
             </div>
@@ -424,7 +728,11 @@ export function ItineraryDetailSheet({
                   border: "0.5px solid var(--separator)",
                 }}
               >
-                <Ticket className="h-4 w-4 shrink-0 t-secondary" strokeWidth={2} aria-hidden="true" />
+                <Ticket
+                  className="h-4 w-4 shrink-0 t-secondary"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
                 <span className="t-footnote t-secondary">
                   Bookable activities were excluded per your trip brief.
                 </span>
@@ -451,7 +759,11 @@ export function ItineraryDetailSheet({
 
                     {day.neighborhoods.length > 0 && (
                       <div className="flex flex-wrap items-center gap-1.5 t-caption-1 t-secondary">
-                        <MapPin className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                        <MapPin
+                          className="h-3.5 w-3.5 shrink-0"
+                          strokeWidth={2}
+                          aria-hidden="true"
+                        />
                         <span>{day.neighborhoods.join(" · ")}</span>
                       </div>
                     )}
@@ -495,8 +807,8 @@ export function ItineraryDetailSheet({
                             </p>
 
                             <div className="t-caption-2 t-secondary">
-                              Est. via {act.price.sourceLabel} ·{" "}
-                              {act.price.checkedAt}
+                              {act.price.sourceLabel} ·{" "}
+                              {formatCheckedTime(act.price.checkedAt)}
                             </div>
 
                             <div className="flex flex-wrap gap-2">
@@ -567,8 +879,9 @@ export function ItineraryDetailSheet({
                 aria-hidden="true"
               />
               <p className="t-caption-1 t-secondary leading-relaxed">
-                Live price estimates only — no reservations or fares are held.
-                Verify final totals on partner booking pages.
+                {formatCheckedTime(card.checkedAt)} — No reservations or fares
+                are held. Verify final totals on partner booking pages before
+                checkout.
               </p>
             </div>
           </section>
@@ -605,7 +918,11 @@ export function ItineraryDetailSheet({
                 }}
                 className="apple-btn apple-btn--prominent flex-1"
               >
-                <Heart className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
+                <Heart
+                  className="h-4.5 w-4.5"
+                  strokeWidth={2.2}
+                  aria-hidden="true"
+                />
                 <span>Save Trip</span>
               </button>
             </>
@@ -618,12 +935,20 @@ export function ItineraryDetailSheet({
               >
                 {isCopied ? (
                   <>
-                    <Check className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
+                    <Check
+                      className="h-4.5 w-4.5"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
                     <span>Copied</span>
                   </>
                 ) : (
                   <>
-                    <Copy className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+                    <Copy
+                      className="h-4.5 w-4.5"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
                     <span>Copy Summary</span>
                   </>
                 )}
@@ -637,7 +962,11 @@ export function ItineraryDetailSheet({
                 className="apple-btn apple-btn--tinted flex-1"
                 style={{ color: "var(--red-text)" }}
               >
-                <Trash2 className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+                <Trash2
+                  className="h-4.5 w-4.5"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
                 <span>Remove</span>
               </button>
             </>

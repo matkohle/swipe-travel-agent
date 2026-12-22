@@ -3,17 +3,26 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AIProviderChoiceSchema,
+  AuthSessionResponseSchema,
   GenerateItinerariesResponseSchema,
+  GoogleUserSessionSchema,
+  KeyTestRequestSchema,
+  KeyTestResponseSchema,
   ProviderStatusSchema,
   TripBriefSchema,
   type AIProviderChoice,
   type DislikeReason,
   type GenerateItinerariesRequest,
+  type GoogleUserSession,
   type GroundingMode,
   type ItineraryCard,
+  type ItineraryDiagnostics,
+  type KeyTestProvider,
+  type KeyTestResponse,
   type LearnedTasteProfile,
   type ProviderStatus,
   type TripBrief,
+  type UserApiKeys,
 } from "@/types/travel";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import {
@@ -26,14 +35,19 @@ import {
 import {
   DEFAULT_TRIP_BRIEF,
   DEMO_TRIP_BRIEF,
-  STORAGE_KEYS,
+  clearApiKeys as clearStoredApiKeys,
   createInitialTasteProfile,
+  hasStoredTripBrief,
+  loadApiKeys,
+  loadCustomGoogleClientId,
   loadOnboarded,
   loadPreferredProvider,
   loadSavedTrips,
   loadTasteProfile,
   loadTripBrief,
-  readStoredJson,
+  normalizeUserApiKeys,
+  saveApiKeys as saveStoredApiKeys,
+  saveCustomGoogleClientId,
   saveOnboarded,
   savePreferredProvider,
   saveSavedTrips,
@@ -41,18 +55,42 @@ import {
   saveTripBrief,
 } from "@/lib/preferences/storage";
 
-export type AppTab = "discover" | "saved" | "taste";
+export type AppTab = "discover" | "saved" | "taste" | "keys";
 
 export interface PassPromptState {
   card: ItineraryCard;
   expiresAt: number;
 }
 
-const LOADING_STAGES = [
-  "Searching routes...",
-  "Checking stays...",
+const LIVE_ENGINE_LOADING_STAGES = [
+  "Querying live flights...",
+  "Fetching exact stays & photos...",
+  "Calibrating to your budget...",
+] as const;
+
+const AI_LOADING_STAGES = [
+  "Searching routes with AI...",
+  "Checking stays & budgets...",
   "Curating itineraries...",
 ] as const;
+
+const AUTH_ERROR_MESSAGES: Record<string, string> = {
+  oauth_not_configured:
+    "Server Google OAuth is not configured on this deployment. Paste your Google Web Client ID below or configure GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET.",
+  oauth_denied: "Google sign-in was cancelled before completion.",
+  oauth_invalid_state:
+    "Google sign-in state verification expired. Please try signing in again.",
+  oauth_token_exchange_failed:
+    "Google token exchange failed. Check that your Authorized Redirect URI matches the callback URL.",
+  oauth_missing_access_token:
+    "Google did not return an access token. Please try again.",
+  oauth_userinfo_failed:
+    "Could not verify your Google profile details. Please try again.",
+  oauth_email_not_verified:
+    "Your Google account email must be verified to sign in to Drift.",
+  oauth_callback_error:
+    "Unexpected error while completing Google sign-in. Please try again.",
+};
 
 const PASS_PROMPT_DURATION_MS = 2500;
 const PREFETCH_THRESHOLD = 2;
@@ -123,9 +161,70 @@ function syncOfflineQueryParam(enabled: boolean): void {
   }
 }
 
+function clearAuthErrorQueryParam(): void {
+  if (typeof window === "undefined") return;
+  try {
+    const url = new URL(window.location.href);
+    if (!url.searchParams.has("authError")) return;
+    url.searchParams.delete("authError");
+    window.history.replaceState(
+      {},
+      "",
+      `${url.pathname}${url.search}${url.hash}`
+    );
+  } catch {
+    // Ignore history API errors
+  }
+}
+
+function mapAuthErrorMessage(rawCode: string): string {
+  const trimmed = rawCode.trim();
+  if (!trimmed) return "";
+  return AUTH_ERROR_MESSAGES[trimmed] ?? trimmed;
+}
+
+function buildByokHeaders(keys: UserApiKeys): Record<string, string> {
+  const headers: Record<string, string> = {
+    "Content-Type": "application/json",
+  };
+  const geminiKey = keys.geminiApiKey?.trim();
+  const geminiModel = keys.geminiModel?.trim();
+  const deepseekKey = keys.deepseekApiKey?.trim();
+  const serpApiKey = keys.serpApiKey?.trim();
+  const searchApiKey = keys.searchApiKey?.trim();
+  const apifyToken = keys.apifyApiToken?.trim();
+
+  if (geminiKey) headers["x-gemini-key"] = geminiKey;
+  if (geminiModel) headers["x-gemini-model"] = geminiModel;
+  if (deepseekKey) headers["x-deepseek-key"] = deepseekKey;
+  if (serpApiKey) headers["x-serpapi-key"] = serpApiKey;
+  if (searchApiKey) headers["x-searchapi-key"] = searchApiKey;
+  if (apifyToken) headers["x-apify-key"] = apifyToken;
+
+  return headers;
+}
+
+/**
+ * Primary state, Google-account isolation, BYOK key vault, and preference-learning hook for Drift.
+ */
 export function useTravelApp() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>("discover");
+
+  // Google Auth session state
+  const [authLoading, setAuthLoading] = useState(true);
+  const [user, setUser] = useState<GoogleUserSession | null>(null);
+  const [googleOAuthServerReady, setGoogleOAuthServerReady] = useState(false);
+  const [serverGoogleClientId, setServerGoogleClientId] = useState<
+    string | null
+  >(null);
+  const [callbackUrl, setCallbackUrl] = useState(
+    "/api/auth/callback/google"
+  );
+  const [customGoogleClientId, setCustomGoogleClientIdState] = useState("");
+  const [authError, setAuthError] = useState<string | null>(null);
+
+  // Scoped user workspace state
   const [brief, setBrief] = useState<TripBrief>(DEFAULT_TRIP_BRIEF);
   const [hasCompletedOnboarding, setHasCompletedOnboarding] = useState(false);
   const [tasteProfile, setTasteProfile] = useState<LearnedTasteProfile>(() =>
@@ -135,6 +234,7 @@ export function useTravelApp() {
   const [deck, setDeck] = useState<ItineraryCard[]>([]);
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
+  const [apiKeys, setApiKeysState] = useState<UserApiKeys>({});
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(
     null
   );
@@ -144,6 +244,9 @@ export function useTravelApp() {
   const [loadingStageIndex, setLoadingStageIndex] = useState(0);
   const [error, setError] = useState<string | null>(null);
   const [notice, setNotice] = useState<string | null>(null);
+  const [diagnostics, setDiagnostics] = useState<ItineraryDiagnostics | null>(
+    null
+  );
   const [lastProviderUsed, setLastProviderUsed] = useState<
     "gemini" | "deepseek" | "demo" | null
   >(null);
@@ -153,19 +256,23 @@ export function useTravelApp() {
     null
   );
 
-  // Refs prevent stale closures across rapid swipes and background prefetches
+  // Refs prevent stale closures across rapid swipes, auth transitions, and background prefetches
+  const userRef = useRef<GoogleUserSession | null>(null);
+  const customGoogleClientIdRef = useRef("");
   const briefRef = useRef<TripBrief>(DEFAULT_TRIP_BRIEF);
   const hasCompletedOnboardingRef = useRef(false);
   const tasteProfileRef = useRef<LearnedTasteProfile>(tasteProfile);
   const savedTripsRef = useRef<ItineraryCard[]>([]);
   const deckRef = useRef<ItineraryCard[]>([]);
   const selectedProviderRef = useRef<AIProviderChoice>("auto");
+  const apiKeysRef = useRef<UserApiKeys>({});
   const offlineDemoRef = useRef(false);
 
   const isLoadingRef = useRef(false);
   const prefetchInFlightRef = useRef(false);
   const batchIndexRef = useRef(0);
   const requestEpochRef = useRef(0);
+  const authEpochRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const passPromptTimerRef = useRef<number | null>(null);
   const lastPassPromptRef = useRef<PassPromptState | null>(null);
@@ -190,6 +297,7 @@ export function useTravelApp() {
       targetSaved: ItineraryCard[];
       targetDeck: ItineraryCard[];
       targetProvider: AIProviderChoice;
+      targetApiKeys: UserApiKeys;
       useOfflineDemo: boolean;
       mode: "replace" | "append";
     }) => {
@@ -199,9 +307,15 @@ export function useTravelApp() {
         targetSaved,
         targetDeck,
         targetProvider,
+        targetApiKeys,
         useOfflineDemo,
         mode,
       } = options;
+
+      // Landing Page gates the app: never hit /api/itineraries while unauthenticated
+      if (!useOfflineDemo && !userRef.current) {
+        return;
+      }
 
       if (mode === "append") {
         if (prefetchInFlightRef.current || isLoadingRef.current) {
@@ -251,7 +365,7 @@ export function useTravelApp() {
         } else {
           const response = await fetch("/api/itineraries", {
             method: "POST",
-            headers: { "Content-Type": "application/json" },
+            headers: buildByokHeaders(targetApiKeys),
             body: JSON.stringify(payload),
             signal,
           });
@@ -264,7 +378,8 @@ export function useTravelApp() {
                 message?: string;
               };
               if (errorBody?.error || errorBody?.message) {
-                errorMessage = errorBody.error ?? errorBody.message ?? errorMessage;
+                errorMessage =
+                  errorBody.error ?? errorBody.message ?? errorMessage;
               }
             } catch {
               // Ignore non-JSON error body
@@ -298,6 +413,7 @@ export function useTravelApp() {
         setDeck(nextDeck);
         setLastProviderUsed(parsedResponse.providerUsed);
         setLastGroundingMode(parsedResponse.groundingMode);
+        setDiagnostics(parsedResponse.diagnostics ?? null);
         if (parsedResponse.notice) {
           setNotice(parsedResponse.notice);
         } else if (mode === "replace") {
@@ -332,43 +448,63 @@ export function useTravelApp() {
     []
   );
 
-  // Cycle loading stage copy every 1.6s while loading
-  useEffect(() => {
-    if (!isLoading) return;
-    const intervalId = window.setInterval(() => {
-      setLoadingStageIndex((prev) => (prev + 1) % LOADING_STAGES.length);
-    }, 1600);
-    return () => window.clearInterval(intervalId);
-  }, [isLoading]);
+  const resetInMemoryWorkspace = useCallback(() => {
+    requestEpochRef.current += 1;
+    abortControllerRef.current?.abort();
+    abortControllerRef.current = null;
+    prefetchInFlightRef.current = false;
+    isLoadingRef.current = false;
+    batchIndexRef.current = 0;
 
-  // Hydrate client-only state, ?demo=offline flag, and provider capabilities on mount
-  useEffect(() => {
-    let cancelled = false;
+    dismissPassPrompt();
 
-    async function hydrateOnMount() {
-      // Microtask yield avoids synchronous setState inside effect and prevents hydration mismatch
-      await Promise.resolve();
-      if (cancelled) return;
+    const freshTaste = createInitialTasteProfile();
+    briefRef.current = DEFAULT_TRIP_BRIEF;
+    hasCompletedOnboardingRef.current = false;
+    tasteProfileRef.current = freshTaste;
+    savedTripsRef.current = [];
+    deckRef.current = [];
+    selectedProviderRef.current = "auto";
+    apiKeysRef.current = {};
 
-      const params = new URLSearchParams(window.location.search);
-      const urlOffline = params.get("demo") === "offline";
-      const hasStoredBrief = readStoredJson(STORAGE_KEYS.brief) !== null;
+    setIsLoading(false);
+    setIsPrefetching(false);
+    setActiveTab("discover");
+    setBrief(DEFAULT_TRIP_BRIEF);
+    setHasCompletedOnboarding(false);
+    setTasteProfile(freshTaste);
+    setSavedTrips([]);
+    setDeck([]);
+    setSelectedProviderState("auto");
+    setApiKeysState({});
+    setError(null);
+    setNotice(null);
+    setDiagnostics(null);
+    setLastProviderUsed(null);
+    setLastGroundingMode(null);
+  }, [dismissPassPrompt]);
 
-      const storedBrief = loadTripBrief();
-      const storedOnboarded = loadOnboarded();
-      const storedTaste = loadTasteProfile();
-      const storedSaved = loadSavedTrips();
-      const storedProvider = loadPreferredProvider();
+  const hydrateScopedStateForUser = useCallback(
+    (account: GoogleUserSession, useOfflineDemo: boolean) => {
+      const email = account.email;
+      const hasStoredBrief = hasStoredTripBrief(email);
+
+      const storedBrief = loadTripBrief(email);
+      const storedOnboarded = loadOnboarded(email);
+      const storedTaste = loadTasteProfile(email);
+      const storedSaved = loadSavedTrips(email);
+      const storedProvider = loadPreferredProvider(email);
+      const storedApiKeys = loadApiKeys(email);
 
       const effectiveBrief =
-        urlOffline && !hasStoredBrief ? DEMO_TRIP_BRIEF : storedBrief;
-      const effectiveOnboarded = storedOnboarded || urlOffline;
+        useOfflineDemo && !hasStoredBrief ? DEMO_TRIP_BRIEF : storedBrief;
+      const effectiveOnboarded = storedOnboarded || useOfflineDemo;
 
-      if (urlOffline && !hasStoredBrief) {
-        saveTripBrief(effectiveBrief);
+      if (useOfflineDemo && !hasStoredBrief) {
+        saveTripBrief(effectiveBrief, email);
       }
-      if (urlOffline && !storedOnboarded) {
-        saveOnboarded(true);
+      if (useOfflineDemo && !storedOnboarded) {
+        saveOnboarded(true, email);
       }
 
       briefRef.current = effectiveBrief;
@@ -376,40 +512,140 @@ export function useTravelApp() {
       tasteProfileRef.current = storedTaste;
       savedTripsRef.current = storedSaved;
       selectedProviderRef.current = storedProvider;
-      offlineDemoRef.current = urlOffline;
+      apiKeysRef.current = storedApiKeys;
+      deckRef.current = [];
+      batchIndexRef.current = 0;
 
-      setOfflineDemoState(urlOffline);
       setBrief(effectiveBrief);
       setHasCompletedOnboarding(effectiveOnboarded);
       setTasteProfile(storedTaste);
       setSavedTrips(storedSaved);
       setSelectedProviderState(storedProvider);
-      setIsHydrated(true);
+      setApiKeysState(storedApiKeys);
+      setDeck([]);
+      setError(null);
+      setNotice(null);
+      setDiagnostics(null);
 
-      // Fetch configured server AI providers in background
-      void fetch("/api/providers")
-        .then(async (res) => {
-          if (!res.ok) return;
-          const json: unknown = await res.json();
-          const parsed = ProviderStatusSchema.safeParse(json);
-          if (parsed.success && !cancelled) {
-            setProviderStatus(parsed.data);
+      return {
+        effectiveBrief,
+        effectiveOnboarded,
+        storedTaste,
+        storedSaved,
+        storedProvider,
+        storedApiKeys,
+      };
+    },
+    []
+  );
+
+  // Cycle loading stage copy every 1.6s while loading
+  useEffect(() => {
+    if (!isLoading) return;
+    const intervalId = window.setInterval(() => {
+      setLoadingStageIndex((prev) => (prev + 1) % 3);
+    }, 1600);
+    return () => window.clearInterval(intervalId);
+  }, [isLoading]);
+
+  // Hydrate URL query params, global Google Client ID, Google Auth session, and server provider status on mount
+  useEffect(() => {
+    let cancelled = false;
+
+    async function hydrateOnMount() {
+      await Promise.resolve();
+      if (cancelled) return;
+
+      const mountAuthEpoch = authEpochRef.current;
+
+      const params = new URLSearchParams(window.location.search);
+      const urlOffline = params.get("demo") === "offline";
+      const rawAuthError = params.get("authError");
+      if (rawAuthError) {
+        setAuthError(mapAuthErrorMessage(rawAuthError));
+        clearAuthErrorQueryParam();
+      }
+
+      const storedClientId = loadCustomGoogleClientId();
+      customGoogleClientIdRef.current = storedClientId;
+      setCustomGoogleClientIdState(storedClientId);
+
+      offlineDemoRef.current = urlOffline;
+      setOfflineDemoState(urlOffline);
+
+      const [sessionResult, providersResult] = await Promise.allSettled([
+        fetch("/api/auth/session", { cache: "no-store" }),
+        fetch("/api/providers", { cache: "no-store" }),
+      ]);
+
+      if (cancelled) return;
+
+      if (providersResult.status === "fulfilled" && providersResult.value.ok) {
+        try {
+          const providerJson: unknown = await providersResult.value.json();
+          const parsedProviderStatus =
+            ProviderStatusSchema.safeParse(providerJson);
+          if (parsedProviderStatus.success && !cancelled) {
+            setProviderStatus(parsedProviderStatus.data);
+            if (parsedProviderStatus.data.googleClientId) {
+              setServerGoogleClientId((prev) =>
+                prev ?? parsedProviderStatus.data.googleClientId ?? null
+              );
+            }
           }
-        })
-        .catch(() => {
-          // Non-fatal: app functions via demo fallback or offline mode
-        });
+        } catch {
+          // Non-fatal: app functions via BYOK or offline demo mode
+        }
+      }
 
-      if (effectiveOnboarded) {
-        await executeFetch({
-          targetBrief: effectiveBrief,
-          targetTaste: storedTaste,
-          targetSaved: storedSaved,
-          targetDeck: [],
-          targetProvider: storedProvider,
-          useOfflineDemo: urlOffline,
-          mode: "replace",
-        });
+      let resolvedUser: GoogleUserSession | null = null;
+      if (sessionResult.status === "fulfilled" && sessionResult.value.ok) {
+        try {
+          const sessionJson: unknown = await sessionResult.value.json();
+          const parsedSession = AuthSessionResponseSchema.safeParse(sessionJson);
+          if (
+            parsedSession.success &&
+            !cancelled &&
+            mountAuthEpoch === authEpochRef.current
+          ) {
+            setGoogleOAuthServerReady(
+              parsedSession.data.googleOAuthServerReady
+            );
+            setServerGoogleClientId(parsedSession.data.googleClientId);
+            setCallbackUrl(parsedSession.data.callbackUrl);
+            resolvedUser =
+              parsedSession.data.authenticated && parsedSession.data.user
+                ? parsedSession.data.user
+                : null;
+          }
+        } catch {
+          // Treat malformed session response as unauthenticated
+        }
+      }
+
+      if (cancelled) return;
+
+      if (mountAuthEpoch === authEpochRef.current) {
+        userRef.current = resolvedUser;
+        setUser(resolvedUser);
+        setAuthLoading(false);
+        setIsHydrated(true);
+
+        if (resolvedUser) {
+          const hydrated = hydrateScopedStateForUser(resolvedUser, urlOffline);
+          if (hydrated.effectiveOnboarded) {
+            await executeFetch({
+              targetBrief: hydrated.effectiveBrief,
+              targetTaste: hydrated.storedTaste,
+              targetSaved: hydrated.storedSaved,
+              targetDeck: [],
+              targetProvider: hydrated.storedProvider,
+              targetApiKeys: hydrated.storedApiKeys,
+              useOfflineDemo: urlOffline,
+              mode: "replace",
+            });
+          }
+        }
       }
     }
 
@@ -420,38 +656,351 @@ export function useTravelApp() {
       clearPassPromptTimer();
       abortControllerRef.current?.abort();
     };
-  }, [clearPassPromptTimer, executeFetch]);
+  }, [clearPassPromptTimer, executeFetch, hydrateScopedStateForUser]);
+
+  const setCustomGoogleClientId = useCallback((clientId: string) => {
+    const trimmed = clientId.trim();
+    customGoogleClientIdRef.current = trimmed;
+    setCustomGoogleClientIdState(trimmed);
+    saveCustomGoogleClientId(trimmed);
+  }, []);
+
+  const clearAuthError = useCallback(() => {
+    setAuthError(null);
+  }, []);
+
+  const refreshSession = useCallback(async (): Promise<GoogleUserSession | null> => {
+    const epoch = authEpochRef.current;
+    setAuthLoading(true);
+    try {
+      const res = await fetch("/api/auth/session", { cache: "no-store" });
+      if (!res.ok) {
+        return userRef.current;
+      }
+      const rawJson: unknown = await res.json();
+      const parsed = AuthSessionResponseSchema.safeParse(rawJson);
+      if (!parsed.success || epoch !== authEpochRef.current) {
+        return userRef.current;
+      }
+
+      setGoogleOAuthServerReady(parsed.data.googleOAuthServerReady);
+      setServerGoogleClientId(parsed.data.googleClientId);
+      setCallbackUrl(parsed.data.callbackUrl);
+
+      const nextUser =
+        parsed.data.authenticated && parsed.data.user
+          ? parsed.data.user
+          : null;
+
+      const prevEmail = userRef.current?.email.toLowerCase() ?? null;
+      const nextEmail = nextUser?.email.toLowerCase() ?? null;
+
+      userRef.current = nextUser;
+      setUser(nextUser);
+
+      if (!nextUser) {
+        resetInMemoryWorkspace();
+        return null;
+      }
+
+      if (prevEmail !== nextEmail) {
+        const hydrated = hydrateScopedStateForUser(
+          nextUser,
+          offlineDemoRef.current
+        );
+        if (hydrated.effectiveOnboarded) {
+          void executeFetch({
+            targetBrief: hydrated.effectiveBrief,
+            targetTaste: hydrated.storedTaste,
+            targetSaved: hydrated.storedSaved,
+            targetDeck: [],
+            targetProvider: hydrated.storedProvider,
+            targetApiKeys: hydrated.storedApiKeys,
+            useOfflineDemo: offlineDemoRef.current,
+            mode: "replace",
+          });
+        }
+      }
+
+      return nextUser;
+    } catch {
+      return userRef.current;
+    } finally {
+      if (epoch === authEpochRef.current) {
+        setAuthLoading(false);
+      }
+    }
+  }, [executeFetch, hydrateScopedStateForUser, resetInMemoryWorkspace]);
+
+  const signInWithGoogleCredential = useCallback(
+    async (credential: string, clientId?: string): Promise<boolean> => {
+      const cleanCredential = credential.trim();
+      if (!cleanCredential) {
+        setAuthError("Missing Google credential token.");
+        return false;
+      }
+
+      authEpochRef.current += 1;
+      const epoch = authEpochRef.current;
+      setAuthLoading(true);
+      setAuthError(null);
+
+      const resolvedClientId =
+        clientId?.trim() || customGoogleClientIdRef.current || undefined;
+
+      try {
+        const response = await fetch("/api/auth/google/verify", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify({
+            credential: cleanCredential,
+            ...(resolvedClientId ? { clientId: resolvedClientId } : {}),
+          }),
+        });
+
+        const rawJson: unknown = await response.json().catch(() => null);
+        if (!response.ok) {
+          const errMessage =
+            rawJson &&
+            typeof rawJson === "object" &&
+            "error" in rawJson &&
+            typeof (rawJson as { error?: unknown }).error === "string"
+              ? (rawJson as { error: string }).error
+              : `Google sign-in failed (${response.status}).`;
+          if (epoch === authEpochRef.current) {
+            setAuthError(errMessage);
+          }
+          return false;
+        }
+
+        const verifiedUser =
+          rawJson && typeof rawJson === "object" && "user" in rawJson
+            ? GoogleUserSessionSchema.safeParse(
+                (rawJson as { user: unknown }).user
+              )
+            : null;
+
+        if (!verifiedUser?.success) {
+          if (epoch === authEpochRef.current) {
+            setAuthError("Received an unexpected Google session response.");
+          }
+          return false;
+        }
+
+        if (epoch !== authEpochRef.current) {
+          return false;
+        }
+
+        userRef.current = verifiedUser.data;
+        setUser(verifiedUser.data);
+        setAuthError(null);
+
+        const hydrated = hydrateScopedStateForUser(
+          verifiedUser.data,
+          offlineDemoRef.current
+        );
+        if (hydrated.effectiveOnboarded) {
+          void executeFetch({
+            targetBrief: hydrated.effectiveBrief,
+            targetTaste: hydrated.storedTaste,
+            targetSaved: hydrated.storedSaved,
+            targetDeck: [],
+            targetProvider: hydrated.storedProvider,
+            targetApiKeys: hydrated.storedApiKeys,
+            useOfflineDemo: offlineDemoRef.current,
+            mode: "replace",
+          });
+        }
+
+        return true;
+      } catch (err) {
+        if (epoch === authEpochRef.current) {
+          setAuthError(
+            err instanceof Error
+              ? err.message
+              : "Network error while verifying Google sign-in."
+          );
+        }
+        return false;
+      } finally {
+        if (epoch === authEpochRef.current) {
+          setAuthLoading(false);
+        }
+      }
+    },
+    [executeFetch, hydrateScopedStateForUser]
+  );
+
+  const signOut = useCallback(async () => {
+    authEpochRef.current += 1;
+    try {
+      await fetch("/api/auth/logout", { method: "POST" });
+    } catch {
+      // Clear local session state cleanly even if network fails
+    }
+    userRef.current = null;
+    setUser(null);
+    setAuthError(null);
+    resetInMemoryWorkspace();
+  }, [resetInMemoryWorkspace]);
 
   const setSelectedProvider = useCallback((provider: AIProviderChoice) => {
     const parsed = AIProviderChoiceSchema.safeParse(provider);
     if (!parsed.success) return;
     selectedProviderRef.current = parsed.data;
     setSelectedProviderState(parsed.data);
-    savePreferredProvider(parsed.data);
+    savePreferredProvider(parsed.data, userRef.current?.email);
   }, []);
+
+  const saveApiKeys = useCallback((next: UserApiKeys): UserApiKeys => {
+    const normalized = normalizeUserApiKeys(next);
+    apiKeysRef.current = normalized;
+    setApiKeysState(normalized);
+    saveStoredApiKeys(normalized, userRef.current?.email);
+    return normalized;
+  }, []);
+
+  const clearApiKeys = useCallback(() => {
+    apiKeysRef.current = {};
+    setApiKeysState({});
+    clearStoredApiKeys(userRef.current?.email);
+  }, []);
+
+  const testApiKey = useCallback(
+    async (
+      provider: KeyTestProvider,
+      apiKey: string,
+      model?: string
+    ): Promise<KeyTestResponse> => {
+      const parsedReq = KeyTestRequestSchema.safeParse({
+        provider,
+        apiKey,
+        model: model?.trim() || undefined,
+      });
+
+      if (!parsedReq.success) {
+        return {
+          ok: false,
+          provider,
+          detail: "Enter a valid API key (at least 6 characters).",
+          latencyMs: 0,
+        };
+      }
+
+      const started = performance.now();
+      try {
+        const res = await fetch("/api/keys/test", {
+          method: "POST",
+          headers: { "Content-Type": "application/json" },
+          body: JSON.stringify(parsedReq.data),
+        });
+
+        const rawJson: unknown = await res.json().catch(() => null);
+        const parsedRes = KeyTestResponseSchema.safeParse(rawJson);
+        if (parsedRes.success) {
+          return parsedRes.data;
+        }
+
+        const fallbackDetail =
+          rawJson &&
+          typeof rawJson === "object" &&
+          ("detail" in rawJson || "error" in rawJson)
+            ? String(
+                (rawJson as { detail?: unknown; error?: unknown }).detail ??
+                  (rawJson as { error?: unknown }).error ??
+                  "Key validation failed."
+              )
+            : `Key check failed (${res.status}).`;
+
+        return {
+          ok: false,
+          provider,
+          detail: fallbackDetail,
+          latencyMs: Math.round(performance.now() - started),
+        };
+      } catch (err) {
+        return {
+          ok: false,
+          provider,
+          detail:
+            err instanceof Error
+              ? err.message
+              : "Network error while testing key.",
+          latencyMs: Math.round(performance.now() - started),
+        };
+      }
+    },
+    []
+  );
+
+  const refreshDeckWithCurrentKeys = useCallback(async () => {
+    if (!userRef.current || !hasCompletedOnboardingRef.current) {
+      return;
+    }
+    const keys = apiKeysRef.current;
+    const hasCustomLiveKey = Boolean(
+      keys.geminiApiKey ||
+        keys.deepseekApiKey ||
+        keys.serpApiKey ||
+        keys.searchApiKey ||
+        keys.apifyApiToken
+    );
+    if (hasCustomLiveKey && offlineDemoRef.current) {
+      offlineDemoRef.current = false;
+      setOfflineDemoState(false);
+      syncOfflineQueryParam(false);
+    }
+    setError(null);
+    batchIndexRef.current = 0;
+    await executeFetch({
+      targetBrief: briefRef.current,
+      targetTaste: tasteProfileRef.current,
+      targetSaved: savedTripsRef.current,
+      targetDeck: [],
+      targetProvider: selectedProviderRef.current,
+      targetApiKeys: keys,
+      useOfflineDemo: offlineDemoRef.current,
+      mode: "replace",
+    });
+  }, [executeFetch]);
 
   const setOfflineDemo = useCallback(
     (enabled: boolean) => {
+      const changed = offlineDemoRef.current !== enabled;
       offlineDemoRef.current = enabled;
       setOfflineDemoState(enabled);
       syncOfflineQueryParam(enabled);
 
-      if (enabled) {
+      if (!userRef.current || !hasCompletedOnboardingRef.current) {
+        return;
+      }
+
+      if (enabled && (changed || deckRef.current.length === 0)) {
         setError(null);
-        if (
-          hasCompletedOnboardingRef.current &&
-          deckRef.current.length === 0
-        ) {
-          void executeFetch({
-            targetBrief: briefRef.current,
-            targetTaste: tasteProfileRef.current,
-            targetSaved: savedTripsRef.current,
-            targetDeck: [],
-            targetProvider: selectedProviderRef.current,
-            useOfflineDemo: true,
-            mode: "replace",
-          });
-        }
+        batchIndexRef.current = 0;
+        void executeFetch({
+          targetBrief: briefRef.current,
+          targetTaste: tasteProfileRef.current,
+          targetSaved: savedTripsRef.current,
+          targetDeck: [],
+          targetProvider: selectedProviderRef.current,
+          targetApiKeys: apiKeysRef.current,
+          useOfflineDemo: true,
+          mode: "replace",
+        });
+      } else if (!enabled && changed) {
+        setError(null);
+        batchIndexRef.current = 0;
+        void executeFetch({
+          targetBrief: briefRef.current,
+          targetTaste: tasteProfileRef.current,
+          targetSaved: savedTripsRef.current,
+          targetDeck: [],
+          targetProvider: selectedProviderRef.current,
+          targetApiKeys: apiKeysRef.current,
+          useOfflineDemo: false,
+          mode: "replace",
+        });
       }
     },
     [executeFetch]
@@ -466,6 +1015,7 @@ export function useTravelApp() {
       }
 
       const validBrief = parsed.data;
+      const email = userRef.current?.email;
       briefRef.current = validBrief;
       hasCompletedOnboardingRef.current = true;
       deckRef.current = [];
@@ -477,8 +1027,8 @@ export function useTravelApp() {
       setActiveTab("discover");
       dismissPassPrompt();
 
-      saveTripBrief(validBrief);
-      saveOnboarded(true);
+      saveTripBrief(validBrief, email);
+      saveOnboarded(true, email);
 
       await executeFetch({
         targetBrief: validBrief,
@@ -486,6 +1036,7 @@ export function useTravelApp() {
         targetSaved: savedTripsRef.current,
         targetDeck: [],
         targetProvider: selectedProviderRef.current,
+        targetApiKeys: apiKeysRef.current,
         useOfflineDemo: offlineDemoRef.current,
         mode: "replace",
       });
@@ -510,6 +1061,7 @@ export function useTravelApp() {
           targetSaved: nextSaved,
           targetDeck: nextDeck,
           targetProvider: selectedProviderRef.current,
+          targetApiKeys: apiKeysRef.current,
           useOfflineDemo: offlineDemoRef.current,
           mode: "append",
         });
@@ -525,6 +1077,7 @@ export function useTravelApp() {
       }
 
       dismissPassPrompt();
+      const email = userRef.current?.email;
 
       const nextDeck = deckRef.current.filter((item) => item.id !== card.id);
       deckRef.current = nextDeck;
@@ -533,7 +1086,7 @@ export function useTravelApp() {
       const nextTaste = recordSwipe(tasteProfileRef.current, card, "save");
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
-      saveTasteProfile(nextTaste);
+      saveTasteProfile(nextTaste, email);
 
       const alreadySaved = savedTripsRef.current.some(
         (saved) =>
@@ -551,7 +1104,7 @@ export function useTravelApp() {
       if (!alreadySaved) {
         savedTripsRef.current = nextSaved;
         setSavedTrips(nextSaved);
-        saveSavedTrips(nextSaved);
+        saveSavedTrips(nextSaved, email);
       }
 
       maybePrefetch(nextDeck, nextTaste, nextSaved);
@@ -566,6 +1119,7 @@ export function useTravelApp() {
       }
 
       clearPassPromptTimer();
+      const email = userRef.current?.email;
 
       const nextDeck = deckRef.current.filter((item) => item.id !== card.id);
       deckRef.current = nextDeck;
@@ -574,7 +1128,7 @@ export function useTravelApp() {
       const nextTaste = recordSwipe(tasteProfileRef.current, card, "pass");
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
-      saveTasteProfile(nextTaste);
+      saveTasteProfile(nextTaste, email);
 
       const expiresAt = Date.now() + PASS_PROMPT_DURATION_MS;
       const promptState: PassPromptState = { card, expiresAt };
@@ -609,16 +1163,17 @@ export function useTravelApp() {
       );
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
-      saveTasteProfile(nextTaste);
+      saveTasteProfile(nextTaste, userRef.current?.email);
     },
     [clearPassPromptTimer]
   );
 
   const removeSavedTrip = useCallback((id: string) => {
+    const email = userRef.current?.email;
     const nextSaved = savedTripsRef.current.filter((trip) => trip.id !== id);
     savedTripsRef.current = nextSaved;
     setSavedTrips(nextSaved);
-    saveSavedTrips(nextSaved);
+    saveSavedTrips(nextSaved, email);
 
     if (tasteProfileRef.current.savedDestinationIds.includes(id)) {
       const nextTaste: LearnedTasteProfile = {
@@ -629,25 +1184,31 @@ export function useTravelApp() {
       };
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
-      saveTasteProfile(nextTaste);
+      saveTasteProfile(nextTaste, email);
     }
   }, []);
 
   const resetTaste = useCallback(() => {
     dismissPassPrompt();
-    const fresh = resetLearnedTaste();
+    const email = userRef.current?.email;
+    const fresh = resetLearnedTaste(email);
     tasteProfileRef.current = fresh;
     setTasteProfile(fresh);
-    saveTasteProfile(fresh);
+    saveTasteProfile(fresh, email);
     batchIndexRef.current = 0;
 
-    if (hasCompletedOnboardingRef.current && deckRef.current.length === 0) {
+    if (
+      userRef.current &&
+      hasCompletedOnboardingRef.current &&
+      deckRef.current.length === 0
+    ) {
       void executeFetch({
         targetBrief: briefRef.current,
         targetTaste: fresh,
         targetSaved: savedTripsRef.current,
         targetDeck: [],
         targetProvider: selectedProviderRef.current,
+        targetApiKeys: apiKeysRef.current,
         useOfflineDemo: offlineDemoRef.current,
         mode: "replace",
       });
@@ -662,6 +1223,7 @@ export function useTravelApp() {
       targetSaved: savedTripsRef.current,
       targetDeck: [],
       targetProvider: selectedProviderRef.current,
+      targetApiKeys: apiKeysRef.current,
       useOfflineDemo: offlineDemoRef.current,
       mode: "replace",
     });
@@ -678,7 +1240,7 @@ export function useTravelApp() {
   const updateOnboardingStatus = useCallback((completed: boolean) => {
     hasCompletedOnboardingRef.current = completed;
     setHasCompletedOnboarding(completed);
-    saveOnboarded(completed);
+    saveOnboarded(completed, userRef.current?.email);
   }, []);
 
   const tasteInsights: TasteInsights = useMemo(
@@ -686,12 +1248,46 @@ export function useTravelApp() {
     [tasteProfile]
   );
 
-  const loadingStage = LOADING_STAGES[loadingStageIndex];
+  const hasAnyAiKey = Boolean(
+    apiKeys.geminiApiKey ||
+      apiKeys.deepseekApiKey ||
+      providerStatus?.liveModeAvailable
+  );
+
+  const hasLiveTravelEngine = Boolean(
+    apiKeys.serpApiKey ||
+      apiKeys.searchApiKey ||
+      apiKeys.apifyApiToken ||
+      (providerStatus?.liveTravelEngines?.length ?? 0) > 0
+  );
+
+  const activeLoadingStages =
+    hasLiveTravelEngine && !offlineDemo
+      ? LIVE_ENGINE_LOADING_STAGES
+      : AI_LOADING_STAGES;
+  const loadingStage =
+    activeLoadingStages[loadingStageIndex % activeLoadingStages.length];
 
   return {
     isHydrated,
     activeTab,
     setActiveTab,
+
+    // Google Auth session
+    authLoading,
+    user,
+    googleOAuthServerReady,
+    serverGoogleClientId,
+    callbackUrl,
+    customGoogleClientId,
+    setCustomGoogleClientId,
+    authError,
+    clearAuthError,
+    signInWithGoogleCredential,
+    signOut,
+    refreshSession,
+
+    // Scoped Trip Brief, Taste, Saved, Deck & BYOK Vault
     brief,
     hasCompletedOnboarding,
     setHasCompletedOnboarding: updateOnboardingStatus,
@@ -702,6 +1298,14 @@ export function useTravelApp() {
     selectedProvider,
     setSelectedProvider,
     providerStatus,
+    apiKeys,
+    saveApiKeys,
+    clearApiKeys,
+    testApiKey,
+    hasAnyAiKey,
+    hasLiveTravelEngine,
+    diagnostics,
+    refreshDeckWithCurrentKeys,
     offlineDemo,
     setOfflineDemo,
     isLoading,

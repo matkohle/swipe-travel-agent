@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Apple HIG + Liquid Glass semantic design tokens
- * Derived directly from .agents/skills/apple-design/assets/apple-style.css & references/tokens.md
+ * Apple HIG + iOS 26 Liquid Glass semantic design tokens
+ * Grounded in .agents/skills/apple-design/assets/apple-style.css & references/tokens.md
  * Light & dark text pairs maintain >= 4.5:1 WCAG AA contrast.
  */
 
@@ -47,8 +47,16 @@
 
   /* Liquid Glass functional layer tokens */
   --glass-bg: rgba(255, 255, 255, 0.68);
-  --glass-border: rgba(255, 255, 255, 0.65);
-  --glass-highlight: rgba(255, 255, 255, 0.75);
+  --glass-bar-bg: rgba(255, 255, 255, 0.72);
+  --glass-pill-bg: rgba(255, 255, 255, 0.88);
+  --glass-border: rgba(255, 255, 255, 0.72);
+  --glass-border-outer: rgba(0, 0, 0, 0.06);
+  --glass-highlight: rgba(255, 255, 255, 0.85);
+
+  /* Subtle Apple daylight landing mesh */
+  --hero-mesh-1: rgba(0, 113, 236, 0.11);
+  --hero-mesh-2: rgba(52, 199, 89, 0.08);
+  --hero-mesh-3: rgba(142, 142, 147, 0.12);
 
   /* Radii & spacing */
   --radius-sm: 10px;
@@ -116,9 +124,15 @@
     --orange: #ff9f0a;
     --orange-text: #ffb340;
     --gray: #8e8e93;
-    --glass-bg: rgba(30, 30, 32, 0.7);
-    --glass-border: rgba(255, 255, 255, 0.12);
-    --glass-highlight: rgba(255, 255, 255, 0.12);
+    --glass-bg: rgba(28, 28, 30, 0.72);
+    --glass-bar-bg: rgba(28, 28, 32, 0.74);
+    --glass-pill-bg: rgba(99, 99, 102, 0.42);
+    --glass-border: rgba(255, 255, 255, 0.16);
+    --glass-border-outer: rgba(255, 255, 255, 0.08);
+    --glass-highlight: rgba(255, 255, 255, 0.18);
+    --hero-mesh-1: rgba(10, 132, 255, 0.16);
+    --hero-mesh-2: rgba(48, 209, 88, 0.09);
+    --hero-mesh-3: rgba(142, 142, 147, 0.1);
   }
 }
 
@@ -150,9 +164,15 @@
   --green-text: #3dd668;
   --orange: #ff9f0a;
   --orange-text: #ffb340;
-  --glass-bg: rgba(30, 30, 32, 0.7);
-  --glass-border: rgba(255, 255, 255, 0.12);
-  --glass-highlight: rgba(255, 255, 255, 0.12);
+  --glass-bg: rgba(28, 28, 30, 0.72);
+  --glass-bar-bg: rgba(28, 28, 32, 0.74);
+  --glass-pill-bg: rgba(99, 99, 102, 0.42);
+  --glass-border: rgba(255, 255, 255, 0.16);
+  --glass-border-outer: rgba(255, 255, 255, 0.08);
+  --glass-highlight: rgba(255, 255, 255, 0.18);
+  --hero-mesh-1: rgba(10, 132, 255, 0.16);
+  --hero-mesh-2: rgba(48, 209, 88, 0.09);
+  --hero-mesh-3: rgba(142, 142, 147, 0.1);
 }
 
 @layer base {
@@ -199,18 +219,48 @@
   /* ---------- Liquid Glass (strictly for floating navigation & control layers) ---------- */
   .glass {
     background: var(--glass-bg);
-    -webkit-backdrop-filter: blur(24px) saturate(180%);
-    backdrop-filter: blur(24px) saturate(180%);
+    -webkit-backdrop-filter: blur(26px) saturate(190%);
+    backdrop-filter: blur(26px) saturate(190%);
     border: 0.5px solid var(--glass-border);
-    box-shadow: inset 0 1px 0 var(--glass-highlight), 0 4px 20px rgba(0, 0, 0, 0.08);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 8px 28px rgba(0, 0, 0, 0.08),
+      0 1px 3px rgba(0, 0, 0, 0.05);
+  }
+
+  .glass-bar {
+    background: var(--glass-bar-bg);
+    -webkit-backdrop-filter: blur(34px) saturate(210%);
+    backdrop-filter: blur(34px) saturate(210%);
+    border: 0.5px solid var(--glass-border);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      inset 0 -0.5px 0 var(--glass-border-outer),
+      0 12px 36px rgba(0, 0, 0, 0.1),
+      0 2px 6px rgba(0, 0, 0, 0.04);
+  }
+
+  .glass-pill-active {
+    background: var(--glass-pill-bg);
+    box-shadow:
+      inset 0 1px 0 var(--glass-highlight),
+      0 2px 8px rgba(0, 0, 0, 0.09);
   }
 
   .glass--clear {
-    background: rgba(20, 20, 22, 0.4);
+    background: rgba(20, 20, 22, 0.42);
     color: #ffffff;
-    -webkit-backdrop-filter: blur(10px) saturate(160%);
-    backdrop-filter: blur(10px) saturate(160%);
-    border: 0.5px solid rgba(255, 255, 255, 0.28);
+    -webkit-backdrop-filter: blur(12px) saturate(170%);
+    backdrop-filter: blur(12px) saturate(170%);
+    border: 0.5px solid rgba(255, 255, 255, 0.32);
+    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
+  }
+
+  .hero-mesh {
+    background-image:
+      radial-gradient(ellipse 75% 55% at 15% 10%, var(--hero-mesh-1), transparent 70%),
+      radial-gradient(ellipse 65% 50% at 88% 20%, var(--hero-mesh-2), transparent 65%),
+      radial-gradient(ellipse 70% 55% at 50% 95%, var(--hero-mesh-3), transparent 70%);
   }
 
   /* ---------- Core Apple System Controls ---------- */
@@ -330,7 +380,6 @@
     background: var(--label-4);
   }
 
-  /* Safe area helpers */
   .pt-safe {
     padding-top: env(safe-area-inset-top);
   }
@@ -351,7 +400,6 @@
   }
 }
 
-/* Focus ring */
 :focus-visible {
   outline: 3px solid var(--accent);
   outline-offset: 2px;
@@ -368,7 +416,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass--clear {
+  .glass, .glass-bar, .glass--clear {
     background: var(--bg-elevated);
     color: var(--label);
     -webkit-backdrop-filter: none;

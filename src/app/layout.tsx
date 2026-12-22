@@ -2,9 +2,9 @@ import type { Metadata, Viewport } from "next";
 import "./globals.css";
 
 export const metadata: Metadata = {
-  title: "Drift — AI Travel Discovery",
+  title: "Drift — Travel, Distilled",
   description:
-    "Discover, swipe, and book grounded travel itineraries tailored to your budget and evolving taste.",
+    "Real flights. Exact Airbnb & hotel listings. Strictly under your budget.",
   applicationName: "Drift",
   appleWebApp: {
     capable: true,
@@ -18,6 +18,7 @@ export const metadata: Metadata = {
     icon: [
       { url: "/icon.svg", type: "image/svg+xml" },
       { url: "/icon-192.png", sizes: "192x192", type: "image/png" },
+      { url: "/icon-512.png", sizes: "512x512", type: "image/png" },
     ],
     apple: [
       { url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" },

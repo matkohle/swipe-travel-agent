@@ -116,6 +116,64 @@ export const ACCOMMODATION_LABELS: Record<AccommodationType, string> = {
   "resort-villa": "Resort & Villa",
 };
 
+/* ---------- Google Auth & BYOK Vault Schemas ---------- */
+
+export const GoogleUserSessionSchema = z.object({
+  id: z.string().min(1),
+  email: z.string().email(),
+  name: z.string().min(1),
+  picture: z.string().url().optional(),
+  emailVerified: z.boolean().default(true),
+  authMethod: z.enum(["oauth", "gis"]).default("gis"),
+});
+export type GoogleUserSession = z.infer<typeof GoogleUserSessionSchema>;
+
+export const AuthSessionResponseSchema = z.object({
+  authenticated: z.boolean(),
+  user: GoogleUserSessionSchema.nullable(),
+  googleOAuthServerReady: z.boolean(),
+  googleClientId: z.string().nullable(),
+  callbackUrl: z.string(),
+});
+export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
+
+export const UserApiKeysSchema = z.object({
+  geminiApiKey: z.string().trim().optional(),
+  geminiModel: z.string().trim().optional(),
+  deepseekApiKey: z.string().trim().optional(),
+  serpApiKey: z.string().trim().optional(),
+  searchApiKey: z.string().trim().optional(),
+  apifyApiToken: z.string().trim().optional(),
+});
+export type UserApiKeys = z.infer<typeof UserApiKeysSchema>;
+
+export const KeyTestProviderSchema = z.enum([
+  "gemini",
+  "deepseek",
+  "serpapi",
+  "searchapi",
+  "apify",
+]);
+export type KeyTestProvider = z.infer<typeof KeyTestProviderSchema>;
+
+export const KeyTestRequestSchema = z.object({
+  provider: KeyTestProviderSchema,
+  apiKey: z.string().trim().min(6),
+  model: z.string().trim().optional(),
+});
+export type KeyTestRequest = z.infer<typeof KeyTestRequestSchema>;
+
+export const KeyTestResponseSchema = z.object({
+  ok: z.boolean(),
+  provider: KeyTestProviderSchema,
+  modelUsed: z.string().optional(),
+  detail: z.string(),
+  latencyMs: z.number().nonnegative(),
+});
+export type KeyTestResponse = z.infer<typeof KeyTestResponseSchema>;
+
+/* ---------- Trip Brief & Taste Profile ---------- */
+
 export const TripBriefSchema = z.object({
   originCity: z.string().trim().min(2).max(100),
   originIata: z
@@ -172,6 +230,8 @@ export const LearnedTasteProfileSchema = z.object({
 });
 export type LearnedTasteProfile = z.infer<typeof LearnedTasteProfileSchema>;
 
+/* ---------- Itineraries & Live Travel Entities ---------- */
+
 export const BookingLinkSchema = z.object({
   provider: z.string().min(1),
   label: z.string().min(1),
@@ -190,6 +250,15 @@ export const PriceEstimateSchema = z.object({
 });
 export type PriceEstimate = z.infer<typeof PriceEstimateSchema>;
 
+export const FlightBookingRequestSchema = z.object({
+  url: z.string().url(),
+  postData: z.string().optional(),
+  bookWith: z.string().min(1),
+  price: z.number().nonnegative().optional(),
+  isAirlineDirect: z.boolean().optional(),
+});
+export type FlightBookingRequest = z.infer<typeof FlightBookingRequestSchema>;
+
 export const FlightSummarySchema = z.object({
   airline: z.string().min(1),
   routeSummary: z.string().min(1),
@@ -199,6 +268,12 @@ export const FlightSummarySchema = z.object({
   destinationIata: z.string().min(3).max(4),
   departureDate: z.string(),
   returnDate: z.string(),
+  flightNumber: z.string().optional(),
+  departureTime: z.string().optional(),
+  arrivalTime: z.string().optional(),
+  airlineLogoUrl: z.string().url().optional(),
+  bookingRequest: FlightBookingRequestSchema.optional(),
+  isLivePrice: z.boolean().optional(),
   price: PriceEstimateSchema,
   bookingLinks: z.array(BookingLinkSchema).min(1),
 });
@@ -213,6 +288,13 @@ export const StaySummarySchema = z.object({
   checkIn: z.string(),
   checkOut: z.string(),
   highlights: z.array(z.string()).default([]),
+  rating: z.number().min(0).max(5).optional(),
+  reviewCount: z.number().int().nonnegative().optional(),
+  badges: z.array(z.string()).optional(),
+  photos: z.array(z.string().url()).optional(),
+  directListingUrl: z.string().url().optional(),
+  isDirectListing: z.boolean().optional(),
+  isLivePrice: z.boolean().optional(),
   price: PriceEstimateSchema,
   bookingLinks: z.array(BookingLinkSchema).min(1),
 });
@@ -240,6 +322,9 @@ export const DayPlanSchema = z.object({
 export type DayPlan = z.infer<typeof DayPlanSchema>;
 
 export const GroundingModeSchema = z.enum([
+  "live-serpapi",
+  "live-searchapi",
+  "live-apify",
   "live-google-search",
   "live-deepseek-search",
   "live-tavily-search",
@@ -294,14 +379,30 @@ export type ItineraryCard = z.infer<typeof ItineraryCardSchema>;
 export const AIProviderChoiceSchema = z.enum(["auto", "gemini", "deepseek"]);
 export type AIProviderChoice = z.infer<typeof AIProviderChoiceSchema>;
 
+export const LiveTravelEngineSchema = z.enum(["serpapi", "searchapi", "apify"]);
+export type LiveTravelEngine = z.infer<typeof LiveTravelEngineSchema>;
+
 export const ProviderStatusSchema = z.object({
   configured: z.array(z.enum(["gemini", "deepseek"])),
   defaultProvider: z.enum(["gemini", "deepseek", "demo"]),
   envProvider: AIProviderChoiceSchema,
   hasTavily: z.boolean(),
   liveModeAvailable: z.boolean(),
+  liveTravelEngines: z.array(LiveTravelEngineSchema).default([]),
+  googleOAuthConfigured: z.boolean().default(false),
+  googleClientId: z.string().optional(),
+  defaultGeminiModel: z.string().default("gemini-3.5-flash-lite"),
 });
 export type ProviderStatus = z.infer<typeof ProviderStatusSchema>;
+
+export const ItineraryDiagnosticsSchema = z.object({
+  aiProvider: z.string(),
+  travelDataEngine: z.string(),
+  livePriceCount: z.number().int().nonnegative(),
+  directListingCount: z.number().int().nonnegative(),
+  warningDetail: z.string().optional(),
+});
+export type ItineraryDiagnostics = z.infer<typeof ItineraryDiagnosticsSchema>;
 
 export const GenerateItinerariesRequestSchema = z.object({
   brief: TripBriefSchema,
@@ -321,6 +422,7 @@ export const GenerateItinerariesResponseSchema = z.object({
   groundingMode: GroundingModeSchema,
   generatedAt: z.string(),
   notice: z.string().optional(),
+  diagnostics: ItineraryDiagnosticsSchema.optional(),
 });
 export type GenerateItinerariesResponse = z.infer<
   typeof GenerateItinerariesResponseSchema

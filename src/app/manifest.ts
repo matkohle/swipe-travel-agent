@@ -2,10 +2,10 @@ import type { MetadataRoute } from "next";
 
 export default function manifest(): MetadataRoute.Manifest {
   return {
-    name: "Drift — AI Travel Discovery",
+    name: "Drift — Travel, Distilled",
     short_name: "Drift",
     description:
-      "Tactile AI travel discovery with real-world route and stay grounding and adaptive taste learning.",
+      "Real flights, exact Airbnb & hotel listings, and adaptive taste discovery strictly under your budget.",
     start_url: "/",
     display: "standalone",
     background_color: "#f2f2f7",

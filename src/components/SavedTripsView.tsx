@@ -3,18 +3,22 @@
 import React, { useMemo, useState } from "react";
 import {
   AlertCircle,
+  BedDouble,
   Bookmark,
   Check,
   CheckCircle2,
   Compass,
   Copy,
   ExternalLink,
+  Plane,
   Trash2,
 } from "lucide-react";
 import { ItineraryCard, formatMoney } from "@/types/travel";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
+  formatCheckedTime,
   formatDateRange,
+  formatFlightStopsLabel,
   formatItinerarySummaryText,
   getBudgetStatus,
 } from "@/components/cardHelpers";
@@ -237,6 +241,20 @@ export function SavedTripsView({
                       <p className="t-subhead t-secondary line-clamp-2">
                         {card.tagline}
                       </p>
+
+                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 t-caption-1 t-secondary">
+                        <span className="inline-flex items-center gap-1">
+                          <Plane className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                          <span>
+                            {card.flight.airline} · {formatFlightStopsLabel(card.flight.stops)}
+                          </span>
+                        </span>
+                        <span className="inline-flex items-center gap-1 truncate max-w-full">
+                          <BedDouble className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                          <span className="truncate">{card.stay.name}</span>
+                        </span>
+                        <span>· {formatCheckedTime(card.checkedAt)}</span>
+                      </div>
 
                       {/* Actions */}
                       <div className="flex flex-wrap gap-2 pt-1">

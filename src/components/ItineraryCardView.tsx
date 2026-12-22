@@ -2,22 +2,31 @@
 
 import React, { useState } from "react";
 import {
+  AlertCircle,
   BedDouble,
   CheckCircle2,
+  ChevronRight,
   Compass,
   Plane,
+  Radio,
   Scale,
   Sparkles,
+  Star,
   Ticket,
-  AlertCircle,
-  ChevronRight,
 } from "lucide-react";
 import {
+  ACCOMMODATION_LABELS,
   ItineraryCard,
   formatMoney,
 } from "@/types/travel";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
-import { getActivitiesTotal, getBudgetStatus } from "@/components/cardHelpers";
+import {
+  formatCheckedTime,
+  formatFlightStopsLabel,
+  getActivitiesTotal,
+  getBudgetStatus,
+  getLiveGroundingBadge,
+} from "@/components/cardHelpers";
 
 interface ItineraryCardViewProps {
   card: ItineraryCard;
@@ -44,9 +53,34 @@ export function ItineraryCardView({
     failedImageUrl === card.heroImageUrl ? fallbackSrc : card.heroImageUrl;
 
   const budgetStatus = getBudgetStatus(card);
+  const groundingBadge = getLiveGroundingBadge(card);
   const activitiesTotal = getActivitiesTotal(card);
   const hasActivities = card.activities.length > 0;
   const guestLabel = card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
+  const stopsLabel = formatFlightStopsLabel(card.flight.stops);
+
+  const flightTimeSegment =
+    card.flight.departureTime && card.flight.arrivalTime
+      ? `${card.flight.departureTime} → ${card.flight.arrivalTime}`
+      : card.flight.durationText;
+
+  const flightPreviewLine = [
+    card.flight.airline,
+    flightTimeSegment,
+    stopsLabel,
+  ]
+    .filter(Boolean)
+    .join(" · ");
+
+  const isAirbnbDirect =
+    Boolean(card.stay.isDirectListing) &&
+    (card.stay.type === "airbnb-apartment" ||
+      card.stay.directListingUrl?.includes("airbnb") ||
+      card.stay.name.toLowerCase().includes("airbnb"));
+
+  const stayTypeLabel = isAirbnbDirect
+    ? "Exact Airbnb"
+    : ACCOMMODATION_LABELS[card.stay.type];
 
   return (
     <article
@@ -72,12 +106,12 @@ export function ItineraryCardView({
           draggable={false}
         />
 
-        {/* Top dimming scrim so clear Liquid Glass badges keep >= 4.5:1 over bright skies */}
+        {/* Strengthened top dimming scrim so clear Liquid Glass badges keep >= 4.5:1 over bright skies */}
         <div
-          className="pointer-events-none absolute inset-x-0 top-0 h-24"
+          className="pointer-events-none absolute inset-x-0 top-0 h-28"
           style={{
             background:
-              "linear-gradient(to bottom, rgba(0,0,0,0.52) 0%, rgba(0,0,0,0.36) 55%, transparent 100%)",
+              "linear-gradient(to bottom, rgba(0,0,0,0.62) 0%, rgba(0,0,0,0.38) 55%, transparent 100%)",
           }}
           aria-hidden="true"
         />
@@ -87,23 +121,44 @@ export function ItineraryCardView({
           className="pointer-events-none absolute inset-x-0 bottom-0 h-32"
           style={{
             background:
-              "linear-gradient(to top, rgba(0,0,0,0.84) 0%, rgba(0,0,0,0.44) 56%, transparent 100%)",
+              "linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.46) 58%, transparent 100%)",
           }}
           aria-hidden="true"
         />
 
         {/* Top Corner Floating Clear Liquid Glass Badges (only over rich media) */}
         <div className="absolute inset-x-3 top-3 flex items-start justify-between gap-2">
-          <div>
+          <div className="flex flex-wrap items-center gap-1.5">
+            <span className="glass--clear inline-flex items-center gap-1.5 rounded-full px-3 py-1 t-caption-1 font-semibold">
+              <Radio
+                className="h-3.5 w-3.5 shrink-0"
+                style={{
+                  color: groundingBadge.isLive ? "#5CE686" : "#FFFFFF",
+                }}
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
+              <span>{groundingBadge.label}</span>
+            </span>
+
             {card.isWildcard && (
               <span className="glass--clear inline-flex items-center gap-1.5 rounded-full px-3 py-1 t-caption-1 font-semibold">
-                <Sparkles className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+                <Sparkles
+                  className="h-3.5 w-3.5 shrink-0"
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
                 <span>Wildcard Pick</span>
               </span>
             )}
           </div>
-          <span className="glass--clear inline-flex items-center gap-1.5 rounded-full px-3 py-1 t-caption-1 font-semibold tabular-nums">
-            <Compass className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
+
+          <span className="glass--clear inline-flex shrink-0 items-center gap-1.5 rounded-full px-3 py-1 t-caption-1 font-semibold tabular-nums">
+            <Compass
+              className="h-3.5 w-3.5 shrink-0"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
             <span>
               {card.durationDays}d · {guestLabel}
             </span>
@@ -147,9 +202,17 @@ export function ItineraryCardView({
             }}
           >
             {budgetStatus.isOver ? (
-              <AlertCircle className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+              <AlertCircle
+                className="h-3.5 w-3.5 shrink-0"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
             ) : (
-              <CheckCircle2 className="h-3.5 w-3.5 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+              <CheckCircle2
+                className="h-3.5 w-3.5 shrink-0"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
             )}
             <span>{budgetStatus.label}</span>
           </span>
@@ -161,9 +224,14 @@ export function ItineraryCardView({
             className="inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 t-caption-1 font-medium tabular-nums"
             style={{ background: "var(--fill-2)", color: "var(--label)" }}
           >
-            <Plane className="h-3.5 w-3.5 t-secondary" strokeWidth={2} aria-hidden="true" />
+            <Plane
+              className="h-3.5 w-3.5 t-secondary"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
             <span>
-              Flight {formatMoney(card.flight.price.amount, card.flight.price.currency)}
+              Flight{" "}
+              {formatMoney(card.flight.price.amount, card.flight.price.currency)}
             </span>
           </span>
 
@@ -171,9 +239,14 @@ export function ItineraryCardView({
             className="inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 t-caption-1 font-medium tabular-nums"
             style={{ background: "var(--fill-2)", color: "var(--label)" }}
           >
-            <BedDouble className="h-3.5 w-3.5 t-secondary" strokeWidth={2} aria-hidden="true" />
+            <BedDouble
+              className="h-3.5 w-3.5 t-secondary"
+              strokeWidth={2}
+              aria-hidden="true"
+            />
             <span>
-              Stay {formatMoney(card.stay.price.amount, card.stay.price.currency)}
+              Stay{" "}
+              {formatMoney(card.stay.price.amount, card.stay.price.currency)}
             </span>
           </span>
 
@@ -182,12 +255,74 @@ export function ItineraryCardView({
               className="inline-flex items-center gap-1.5 rounded-[10px] px-2.5 py-1.5 t-caption-1 font-medium tabular-nums"
               style={{ background: "var(--fill-2)", color: "var(--label)" }}
             >
-              <Ticket className="h-3.5 w-3.5 t-secondary" strokeWidth={2} aria-hidden="true" />
+              <Ticket
+                className="h-3.5 w-3.5 t-secondary"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
               <span>
                 Activities {formatMoney(activitiesTotal, card.currency)}
               </span>
             </span>
           )}
+        </div>
+
+        {/* Crisp Flight & Stay Live Preview Strip */}
+        <div
+          className="rounded-[14px] overflow-hidden"
+          style={{
+            background: "var(--bg-grouped)",
+            border: "0.5px solid var(--separator)",
+          }}
+        >
+          <div className="px-3 py-2 flex items-center justify-between gap-2">
+            <div className="flex min-w-0 items-center gap-2">
+              <Plane
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: "var(--accent-text)" }}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span className="t-caption-1 font-medium truncate">
+                {flightPreviewLine}
+              </span>
+            </div>
+            {card.flight.isLivePrice && (
+              <span
+                className="t-caption-2 font-semibold shrink-0"
+                style={{ color: "var(--green-text)" }}
+              >
+                Live
+              </span>
+            )}
+          </div>
+
+          <div
+            className="px-3 py-2 flex items-center justify-between gap-2"
+            style={{ borderTop: "0.5px solid var(--separator)" }}
+          >
+            <div className="flex min-w-0 items-center gap-2">
+              <BedDouble
+                className="h-3.5 w-3.5 shrink-0"
+                style={{ color: "var(--accent-text)" }}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span className="t-caption-1 font-medium truncate">
+                {stayTypeLabel} · {card.stay.name}
+              </span>
+            </div>
+            {typeof card.stay.rating === "number" && card.stay.rating > 0 && (
+              <span className="inline-flex items-center gap-1 t-caption-1 font-semibold tabular-nums shrink-0">
+                <Star
+                  className="h-3 w-3 fill-current"
+                  style={{ color: "var(--orange-text)" }}
+                  aria-hidden="true"
+                />
+                <span>{card.stay.rating.toFixed(2)}</span>
+              </span>
+            )}
+          </div>
         </div>
 
         {/* 3–4 Crisp Vibe Tags */}
@@ -233,7 +368,7 @@ export function ItineraryCardView({
           style={{ borderTop: "0.5px solid var(--separator)" }}
         >
           <span className="t-caption-1 t-secondary truncate">
-            Est. via {card.flight.price.sourceLabel} · checked {card.checkedAt}
+            {card.flight.price.sourceLabel} · {formatCheckedTime(card.checkedAt)}
           </span>
 
           {showTapHint && (
@@ -243,8 +378,12 @@ export function ItineraryCardView({
               className="inline-flex min-h-[44px] items-center gap-1 rounded-[10px] px-2 -my-2 t-footnote font-semibold cursor-pointer"
               style={{ color: "var(--accent-text)" }}
             >
-              <span>Tap for full breakdown &amp; booking links</span>
-              <ChevronRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+              <span>Full breakdown &amp; booking</span>
+              <ChevronRight
+                className="h-4 w-4"
+                strokeWidth={2.2}
+                aria-hidden="true"
+              />
             </button>
           )}
         </div>

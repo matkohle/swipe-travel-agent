@@ -46,6 +46,50 @@ export function getActivitiesTotal(card: ItineraryCard): number {
   );
 }
 
+/**
+ * Formats an ISO timestamp cleanly as "Checked 14:55" without dumping raw ISO strings.
+ */
+export function formatCheckedTime(iso: string): string {
+  const trimmed = iso?.trim();
+  if (!trimmed) return "Checked recently";
+  const parsed = new Date(trimmed);
+  if (Number.isNaN(parsed.getTime())) {
+    return "Checked recently";
+  }
+  const timeText = new Intl.DateTimeFormat("en-GB", {
+    hour: "2-digit",
+    minute: "2-digit",
+    hour12: false,
+    hourCycle: "h23",
+  }).format(parsed);
+  return `Checked ${timeText}`;
+}
+
+export function getLiveGroundingBadge(card: ItineraryCard): {
+  label: "Live Fare" | "Search Grounded" | "Demo Preview";
+  isLive: boolean;
+} {
+  if (
+    card.flight.isLivePrice ||
+    card.stay.isLivePrice ||
+    card.groundingMode === "live-serpapi" ||
+    card.groundingMode === "live-searchapi" ||
+    card.groundingMode === "live-apify"
+  ) {
+    return { label: "Live Fare", isLive: true };
+  }
+  if (card.groundingMode !== "offline-demo" && card.providerUsed !== "demo") {
+    return { label: "Search Grounded", isLive: true };
+  }
+  return { label: "Demo Preview", isLive: false };
+}
+
+export function formatFlightStopsLabel(stops: number): string {
+  if (stops === 0) return "Nonstop";
+  if (stops === 1) return "1 stop";
+  return `${stops} stops`;
+}
+
 export function formatDateRange(startIso: string, endIso: string): string {
   const start = new Date(`${startIso}T00:00:00`);
   const end = new Date(`${endIso}T00:00:00`);

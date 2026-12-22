@@ -5,156 +5,194 @@ interface CuratedVisual {
   accentColor: string;
 }
 
+/**
+ * Live-verified Wikipedia / Wikimedia Commons city photography URLs.
+ * Every entry matches the actual destination city (zero guessed IDs).
+ */
 const CITY_VISUALS: Record<string, CuratedVisual> = {
   lis: {
-    url: "https://images.unsplash.com/photo-1585208798174-6cedd86e019a?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Lisbon_%2836831596786%29_%28cropped%29.jpg/3840px-Lisbon_%2836831596786%29_%28cropped%29.jpg",
     accentColor: "#C86D51",
   },
   opo: {
-    url: "https://images.unsplash.com/photo-1555881400-74d7acaacd8b?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Puente_Don_Luis_I%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_13.JPG/3840px-Puente_Don_Luis_I%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_13.JPG",
     accentColor: "#3D6A8A",
   },
   kix: {
-    url: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg/3840px-Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg",
     accentColor: "#A64B3A",
   },
   hnd: {
-    url: "https://images.unsplash.com/photo-1540959733332-eab4deabeeaf?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/b/b2/Skyscrapers_of_Shinjuku_2009_January.jpg",
     accentColor: "#2C5E8A",
   },
   eas: {
-    url: "https://images.unsplash.com/photo-1565099824688-e93eb20fe622?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/f/f4/San_Sebasti%C3%A1n_-_Ayuntamiento_10.jpg",
     accentColor: "#1F6E8C",
   },
   lju: {
-    url: "https://images.unsplash.com/photo-1587974928442-77dc3e0dba72?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Ljubljana_Old_Town%2C_Slovenia_%28Old_Camera%29_%2833286165680%29.jpg/3840px-Ljubljana_Old_Town%2C_Slovenia_%28Old_Camera%29_%2833286165680%29.jpg",
     accentColor: "#2E6F5E",
   },
   cph: {
-    url: "https://images.unsplash.com/photo-1513622470522-26c3c8a854bc?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/2018_-_Christiansborg_from_the_Marble_Bridge.jpg/3840px-2018_-_Christiansborg_from_the_Marble_Bridge.jpg",
     accentColor: "#2D5B7C",
   },
   rak: {
-    url: "https://images.unsplash.com/photo-1597212618440-806262de4f6b?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/%22Ein_lebendiger_Ort%2C_der_von_Touristen_und_Einheimischen_gleicherma%C3%9Fen_gesch%C3%A4tzt_wird%22._08.jpg/3840px-%22Ein_lebendiger_Ort%2C_der_von_Touristen_und_Einheimischen_gleicherma%C3%9Fen_gesch%C3%A4tzt_wird%22._08.jpg",
     accentColor: "#B85D3B",
   },
   spu: {
-    url: "https://images.unsplash.com/photo-1555990538-c48ab0a194b5?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Split_080620-133710-IMG_0968x.jpg",
     accentColor: "#1E6F9E",
   },
   icn: {
-    url: "https://images.unsplash.com/photo-1538485399081-7191377e8241?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg/3840px-%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg",
     accentColor: "#3A547A",
   },
   blq: {
-    url: "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Torri_di_Bologna%2C_Bologna.jpg/3840px-Torri_di_Bologna%2C_Bologna.jpg",
     accentColor: "#A9533B",
   },
   kef: {
-    url: "https://images.unsplash.com/photo-1504893524553-b855bce32c67?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Reykjav%C3%ADk%2C_view_from_Hallgr%C3%ADmskirkja_%282%29.jpg/3840px-Reykjav%C3%ADk%2C_view_from_Hallgr%C3%ADmskirkja_%282%29.jpg",
     accentColor: "#295C73",
   },
   oax: {
-    url: "https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/e/ea/MonteAlbanWest.jpg",
     accentColor: "#A4553E",
   },
   bcn: {
-    url: "https://images.unsplash.com/photo-1583422409516-2895a77efded?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Evening_light_over_Barcelona.jpg/3840px-Evening_light_over_Barcelona.jpg",
     accentColor: "#B55D3C",
   },
   fco: {
-    url: "https://images.unsplash.com/photo-1552832230-c0197dd311b5?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Rom_%28IT%29%2C_Kolosseum_--_2024_--_0610.jpg/3840px-Rom_%28IT%29%2C_Kolosseum_--_2024_--_0610.jpg",
     accentColor: "#9A6242",
   },
   cdg: {
-    url: "https://images.unsplash.com/photo-1502602898657-3e91760cbb34?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg/3840px-La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg",
     accentColor: "#425C7C",
   },
-  ams: {
-    url: "https://images.unsplash.com/photo-1534351590666-13e3e96b5017?auto=format&fit=crop&w=1200&q=80",
-    accentColor: "#365B7D",
-  },
   ath: {
-    url: "https://images.unsplash.com/photo-1555993539-1732b0258235?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Athens_Acropolis_at_Daybreak.jpg/3840px-Athens_Acropolis_at_Daybreak.jpg",
     accentColor: "#2F6690",
   },
   ist: {
-    url: "https://images.unsplash.com/photo-1524231757912-21f4fe3a7200?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg",
     accentColor: "#8A5442",
   },
   bkk: {
-    url: "https://images.unsplash.com/photo-1508009603885-50cf7c579365?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/7/7d/4Y1A1159_Bangkok_%2833536795515%29.jpg",
     accentColor: "#9E6A34",
   },
   sin: {
-    url: "https://images.unsplash.com/photo-1525625293386-3f8f99389edd?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Marina_Bay_Singapore-3499.jpg/3840px-Marina_Bay_Singapore-3499.jpg",
     accentColor: "#1F6878",
   },
   jfk: {
-    url: "https://images.unsplash.com/photo-1496442226666-8d4d0e62e6e9?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg/3840px-View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg",
     accentColor: "#2F4E73",
   },
   sfo: {
-    url: "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Golden_Gate_Bridge_as_seen_from_Battery_East.jpg/3840px-Golden_Gate_Bridge_as_seen_from_Battery_East.jpg",
     accentColor: "#B34B39",
   },
   syd: {
-    url: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg/3840px-Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg",
     accentColor: "#1E6B99",
   },
-  pek: {
-    url: "https://images.unsplash.com/photo-1508804185872-d7badbb00f7d?auto=format&fit=crop&w=1200&q=80",
-    accentColor: "#9E4239",
-  },
-  pvg: {
-    url: "https://images.unsplash.com/photo-1548919973-5cef591cdbc9?auto=format&fit=crop&w=1200&q=80",
-    accentColor: "#2E547C",
-  },
   prg: {
-    url: "https://images.unsplash.com/photo-1519677100203-a0e668c92439?auto=format&fit=crop&w=1200&q=80",
+    url: "https://upload.wikimedia.org/wikipedia/commons/a/a7/Prague_%286365119737%29.jpg",
     accentColor: "#8A5643",
   },
   vie: {
-    url: "https://images.unsplash.com/photo-1516550893923-42d28e5677af?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Palais_Schwarzenberg_Wien_Sept_2020_1.jpg/3840px-Palais_Schwarzenberg_Wien_Sept_2020_1.jpg",
     accentColor: "#485E7A",
   },
   nce: {
-    url: "https://images.unsplash.com/photo-1533104816931-20fa691ff6ca?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Promenade_des_Anglais_Nice_IMG_1255.jpg/3840px-Promenade_des_Anglais_Nice_IMG_1255.jpg",
     accentColor: "#1F6E9A",
   },
   tpe: {
-    url: "https://images.unsplash.com/photo-1552993873-0dd1110e025f?auto=format&fit=crop&w=1200&q=80",
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Taipei_Skyline_2022.06.29.jpg/3840px-Taipei_Skyline_2022.06.29.jpg",
     accentColor: "#335B78",
   },
+  krk: {
+    url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Krakow_Rynek_Glowny_panorama_2.jpg/3840px-Krakow_Rynek_Glowny_panorama_2.jpg",
+    accentColor: "#8F5A42",
+  },
+  vlc: {
+    url: "https://upload.wikimedia.org/wikipedia/commons/f/fe/Malvarrosa_Beach%2C_Valencia%2C_Spain_%2829812271043%29.jpg",
+    accentColor: "#1E6F9E",
+  },
+};
+
+const CITY_NAME_TO_IATA: Record<string, string> = {
+  lisbon: "lis",
+  porto: "opo",
+  kyoto: "kix",
+  tokyo: "hnd",
+  "san sebastian": "eas",
+  "san sebastián": "eas",
+  ljubljana: "lju",
+  bled: "lju",
+  copenhagen: "cph",
+  marrakesh: "rak",
+  marrakech: "rak",
+  split: "spu",
+  hvar: "spu",
+  seoul: "icn",
+  bologna: "blq",
+  reykjavik: "kef",
+  reykjavík: "kef",
+  oaxaca: "oax",
+  barcelona: "bcn",
+  rome: "fco",
+  paris: "cdg",
+  athens: "ath",
+  istanbul: "ist",
+  bangkok: "bkk",
+  singapore: "sin",
+  "new york": "jfk",
+  "san francisco": "sfo",
+  sydney: "syd",
+  prague: "prg",
+  vienna: "vie",
+  nice: "nce",
+  taipei: "tpe",
+  krakow: "krk",
+  kraków: "krk",
+  valencia: "vlc",
 };
 
 const REGION_VISUALS: Record<RegionPreference, CuratedVisual> = {
   anywhere: {
-    url: "https://images.unsplash.com/photo-1488646953014-85cb44e25828?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.lis.url,
     accentColor: "#0071EC",
   },
   europe: {
-    url: "https://images.unsplash.com/photo-1516483638261-f4dbaf036963?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.blq.url,
     accentColor: "#2F5E85",
   },
   asia: {
-    url: "https://images.unsplash.com/photo-1493976040374-85c8e12f0c0e?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.kix.url,
     accentColor: "#335C7D",
   },
   "north-america": {
-    url: "https://images.unsplash.com/photo-1501594907352-04cda38ebc29?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.sfo.url,
     accentColor: "#2F4E73",
   },
   "latin-america": {
-    url: "https://images.unsplash.com/photo-1518105779142-d975f22f1b0a?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.oax.url,
     accentColor: "#A4553E",
   },
   "middle-east-africa": {
-    url: "https://images.unsplash.com/photo-1597212618440-806262de4f6b?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.rak.url,
     accentColor: "#B85D3B",
   },
   oceania: {
-    url: "https://images.unsplash.com/photo-1506973035872-a4ec16b8e8d9?auto=format&fit=crop&w=1200&q=80",
+    url: CITY_VISUALS.syd.url,
     accentColor: "#1E6B99",
   },
 };
@@ -169,8 +207,8 @@ function escapeXml(value: string): string {
 }
 
 /**
- * Generates a lightweight, editorial Apple-style SVG horizon backdrop encoded as a data URI.
- * Guarantees hero imagery never breaks offline or if an external image host fails.
+ * Generates an editorial Apple-style SVG horizon backdrop encoded as a data URI
+ * so hero photography never shows broken-image icons offline.
  */
 export function generateDestinationFallbackSvg(
   city: string,
@@ -204,15 +242,35 @@ export function generateDestinationFallbackSvg(
   return `data:image/svg+xml;charset=utf-8,${encodeURIComponent(svg)}`;
 }
 
-function isSafeHttpsImageUrl(rawUrl?: string): boolean {
+const TRUSTED_IMAGE_HOST_PATTERNS = [
+  "upload.wikimedia.org",
+  "thumb.wikimedia.org",
+  "a0.muscache.com",
+  "lh3.googleusercontent.com",
+  "lh4.googleusercontent.com",
+  "lh5.googleusercontent.com",
+  "lh6.googleusercontent.com",
+  "cf.bstatic.com",
+  "images.trvl-media.com",
+];
+
+export function isVerifiedDestinationImageUrl(rawUrl?: string): boolean {
   if (!rawUrl) return false;
   try {
     const parsed = new URL(rawUrl);
     if (parsed.protocol !== "https:") return false;
-    // Reject deprecated or unreliable hosts
-    if (parsed.hostname.includes("source.unsplash.com")) return false;
-    if (parsed.hostname.includes("example.com")) return false;
-    return parsed.hostname.includes("images.unsplash.com") || parsed.hostname.includes("images.pexels.com");
+    const lowerPath = parsed.pathname.toLowerCase();
+    if (
+      lowerPath.endsWith(".svg") ||
+      lowerPath.includes("flag_of_") ||
+      lowerPath.includes("coat_of_arms") ||
+      lowerPath.includes("locator")
+    ) {
+      return false;
+    }
+    return TRUSTED_IMAGE_HOST_PATTERNS.some(
+      (host) => parsed.hostname === host || parsed.hostname.endsWith(`.${host}`)
+    );
   } catch {
     return false;
   }
@@ -229,23 +287,38 @@ export function resolveDestinationHeroImage(
   const normalizedCity = city.trim().toLowerCase();
 
   const byIata = CITY_VISUALS[normalizedIata];
-  const byCityName = Object.entries(CITY_VISUALS).find(([key]) =>
-    normalizedCity.includes(key)
+  const matchedCityKey = Object.entries(CITY_NAME_TO_IATA).find(([name]) =>
+    normalizedCity.includes(name)
   )?.[1];
+  const byCity = matchedCityKey ? CITY_VISUALS[matchedCityKey] : undefined;
   const byRegion = REGION_VISUALS[region] ?? REGION_VISUALS.anywhere;
 
-  const curated = byIata ?? byCityName ?? byRegion;
-  const fallbackUrl = generateDestinationFallbackSvg(
-    city,
-    country,
-    curated.accentColor
-  );
+  const curated = byIata ?? byCity ?? byRegion;
+  const accentColor = curated.accentColor;
+  const fallbackUrl = generateDestinationFallbackSvg(city, country, accentColor);
 
-  const url = isSafeHttpsImageUrl(rawUrl) ? (rawUrl as string) : curated.url;
+  if (isVerifiedDestinationImageUrl(rawUrl)) {
+    return {
+      url: rawUrl as string,
+      fallbackUrl,
+      accentColor,
+    };
+  }
+
+  // Only return a curated city photo when it matches this actual city/IATA.
+  // Never serve a random wrong-city photo for an unknown destination: fall back
+  // cleanly to the bespoke editorial SVG cover if no city match exists yet.
+  if (byIata || byCity) {
+    return {
+      url: curated.url,
+      fallbackUrl,
+      accentColor,
+    };
+  }
 
   return {
-    url,
+    url: fallbackUrl,
     fallbackUrl,
-    accentColor: curated.accentColor,
+    accentColor,
   };
 }

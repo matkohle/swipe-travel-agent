@@ -13,6 +13,7 @@ import {
   Compass,
   Eye,
   Heart,
+  KeyRound,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -23,20 +24,18 @@ import {
   DISLIKE_REASON_LABELS,
   DislikeReason,
   ItineraryCard,
+  ItineraryDiagnostics,
 } from "@/types/travel";
 import { ItineraryCardView } from "@/components/ItineraryCardView";
-
-type LoadingStage =
-  | "Searching routes..."
-  | "Checking stays..."
-  | "Curating itineraries...";
 
 interface SwipeDeckProps {
   deck: ItineraryCard[];
   isLoadingInitial: boolean;
   isPrefetching: boolean;
-  loadingStage: LoadingStage;
+  loadingStage: string;
   error: string | null;
+  diagnostics?: ItineraryDiagnostics | null;
+  hasLiveTravelEngine?: boolean;
   lastPassPrompt: { card: ItineraryCard } | null;
   isInteractive: boolean;
   onSwipeRight: (card: ItineraryCard) => void;
@@ -47,6 +46,7 @@ interface SwipeDeckProps {
   onRetry: () => void;
   onClearError: () => void;
   onOpenBriefEditor: () => void;
+  onOpenKeys?: () => void;
   onEnableOfflineDemo: () => void;
 }
 
@@ -57,9 +57,15 @@ const DISLIKE_REASONS: DislikeReason[] = [
   "not-my-vibe",
 ];
 
-const LOADING_STAGES: LoadingStage[] = [
-  "Searching routes...",
-  "Checking stays...",
+const LIVE_LOADING_STAGES = [
+  "Querying live flights...",
+  "Fetching exact stays & photos...",
+  "Calibrating to your budget...",
+];
+
+const AI_LOADING_STAGES = [
+  "Searching routes with AI...",
+  "Checking stays & budgets...",
   "Curating itineraries...",
 ];
 
@@ -150,7 +156,9 @@ function DraggableTopCard({
       onDragEnd={handleDragEnd}
       custom={{ dir: custom ?? null, prefersReducedMotion }}
       variants={cardVariants}
-      initial={prefersReducedMotion ? { opacity: 0 } : { scale: 0.97, y: 10, opacity: 0 }}
+      initial={
+        prefersReducedMotion ? { opacity: 0 } : { scale: 0.97, y: 10, opacity: 0 }
+      }
       animate="center"
       exit="exit"
       className="relative z-10 w-full cursor-grab active:cursor-grabbing"
@@ -211,6 +219,8 @@ export function SwipeDeck({
   isPrefetching,
   loadingStage,
   error,
+  diagnostics,
+  hasLiveTravelEngine,
   lastPassPrompt,
   isInteractive,
   onSwipeRight,
@@ -221,6 +231,7 @@ export function SwipeDeck({
   onRetry,
   onClearError,
   onOpenBriefEditor,
+  onOpenKeys,
   onEnableOfflineDemo,
 }: SwipeDeckProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -282,10 +293,17 @@ export function SwipeDeck({
 
   // Loading Skeleton Screen
   if (isLoadingInitial && deck.length === 0) {
-    const activeStageIndex = Math.max(0, LOADING_STAGES.indexOf(loadingStage));
+    const stages = LIVE_LOADING_STAGES.includes(loadingStage)
+      ? LIVE_LOADING_STAGES
+      : AI_LOADING_STAGES;
+    const activeStageIndex = Math.max(0, stages.indexOf(loadingStage));
 
     return (
-      <section aria-busy="true" aria-label="Loading curated trips" className="mx-auto max-w-[540px]">
+      <section
+        aria-busy="true"
+        aria-label="Loading curated trips"
+        className="mx-auto max-w-[540px]"
+      >
         <div className="apple-card overflow-hidden">
           <div
             className="aspect-[16/10] w-full animate-pulse relative flex flex-col justify-end p-5"
@@ -304,7 +322,6 @@ export function SwipeDeck({
           </div>
 
           <div className="p-5 space-y-4">
-            {/* Staged Progress Status */}
             <div
               className="rounded-[16px] p-4 space-y-3"
               style={{ background: "var(--bg-grouped)" }}
@@ -320,16 +337,14 @@ export function SwipeDeck({
               </div>
 
               <div className="grid grid-cols-3 gap-2">
-                {LOADING_STAGES.map((stage, idx) => {
+                {stages.map((stage, idx) => {
                   const done = idx <= activeStageIndex;
                   return (
                     <div key={stage} className="space-y-1.5">
                       <div
                         className="h-1.5 w-full rounded-full transition-colors"
                         style={{
-                          background: done
-                            ? "var(--accent-fill)"
-                            : "var(--fill)",
+                          background: done ? "var(--accent-fill)" : "var(--fill)",
                         }}
                       />
                       <span
@@ -443,7 +458,11 @@ export function SwipeDeck({
               onClick={onOpenBriefEditor}
               className="apple-btn apple-btn--tinted"
             >
-              <SlidersHorizontal className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              <SlidersHorizontal
+                className="h-4 w-4"
+                strokeWidth={2}
+                aria-hidden="true"
+              />
               <span>Edit Trip Brief</span>
             </button>
           </div>
@@ -461,11 +480,7 @@ export function SwipeDeck({
       {error && (
         <div
           role="alert"
-          className="rounded-[16px] px-4 py-3 flex items-center justify-between gap-3"
-          style={{
-            background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
-          }}
+          className="apple-card px-4 py-3 flex items-center justify-between gap-3"
         >
           <span className="t-footnote" style={{ color: "var(--orange-text)" }}>
             {error}
@@ -486,7 +501,6 @@ export function SwipeDeck({
 
       {/* Card Stack */}
       <div className="relative">
-        {/* Background Peeking Card */}
         {nextCard && (
           <div
             aria-hidden="true"
@@ -503,7 +517,6 @@ export function SwipeDeck({
           </div>
         )}
 
-        {/* Active Draggable Top Card */}
         <AnimatePresence mode="popLayout" custom={exitDirection}>
           <DraggableTopCard
             key={topCard.id}
@@ -518,7 +531,7 @@ export function SwipeDeck({
         </AnimatePresence>
       </div>
 
-      {/* Tactile Action Dock */}
+      {/* Tactile Liquid Glass Action Dock (Floating Control Layer) */}
       <div
         className="flex items-center justify-center gap-5 pt-2"
         role="group"
@@ -528,12 +541,8 @@ export function SwipeDeck({
           type="button"
           onClick={handleActionPass}
           aria-label={`Pass on ${topCard.destinationCity}`}
-          className="flex h-[56px] w-[56px] items-center justify-center rounded-full shadow-sm transition-transform active:scale-95 cursor-pointer"
-          style={{
-            background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
-            color: "var(--red-text)",
-          }}
+          className="glass flex h-[56px] w-[56px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
+          style={{ color: "var(--red-text)" }}
         >
           <X className="h-6 w-6" strokeWidth={2.4} aria-hidden="true" />
         </button>
@@ -542,12 +551,8 @@ export function SwipeDeck({
           type="button"
           onClick={() => onOpenDetails(topCard)}
           aria-label={`View full details for ${topCard.destinationCity}`}
-          className="flex h-[48px] w-[48px] items-center justify-center rounded-full shadow-sm transition-transform active:scale-95 cursor-pointer"
-          style={{
-            background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
-            color: "var(--accent-text)",
-          }}
+          className="glass flex h-[48px] w-[48px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
+          style={{ color: "var(--accent-text)" }}
         >
           <Eye className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
         </button>
@@ -556,16 +561,62 @@ export function SwipeDeck({
           type="button"
           onClick={handleActionSave}
           aria-label={`Save ${topCard.destinationCity}`}
-          className="flex h-[56px] w-[56px] items-center justify-center rounded-full shadow-sm transition-transform active:scale-95 cursor-pointer"
-          style={{
-            background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
-            color: "var(--green-text)",
-          }}
+          className="glass flex h-[56px] w-[56px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
+          style={{ color: "var(--green-text)" }}
         >
           <Heart className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
         </button>
       </div>
+
+      {/* Desktop Keyboard Hints */}
+      <div className="hidden min-[900px]:flex items-center justify-center gap-5 t-caption-1 t-secondary">
+        <span>
+          <kbd className="font-semibold" style={{ color: "var(--label)" }}>
+            ←
+          </kbd>{" "}
+          Pass
+        </span>
+        <span>
+          <kbd className="font-semibold" style={{ color: "var(--label)" }}>
+            ↑
+          </kbd>{" "}
+          Details
+        </span>
+        <span>
+          <kbd className="font-semibold" style={{ color: "var(--label)" }}>
+            →
+          </kbd>{" "}
+          Save
+        </span>
+      </div>
+
+      {/* Helpful Inline CTA if No Live Travel Keys are Configured Yet */}
+      {onOpenKeys &&
+        (hasLiveTravelEngine === false || Boolean(diagnostics?.warningDetail)) && (
+          <div className="apple-card px-4 py-3 flex items-center justify-between gap-3">
+            <div className="flex min-w-0 items-center gap-2.5">
+              <KeyRound
+                className="h-4 w-4 shrink-0"
+                style={{ color: "var(--accent-text)" }}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span className="t-caption-1 t-secondary leading-snug">
+                {diagnostics?.warningDetail
+                  ? diagnostics.warningDetail
+                  : "Showing preview trips — add free SerpApi or SearchApi keys for live airline fares & exact Airbnb rooms."}
+              </span>
+            </div>
+            <button
+              type="button"
+              onClick={onOpenKeys}
+              className="apple-btn apple-btn--tinted shrink-0"
+              style={{ padding: "0 14px", fontSize: "0.875rem" }}
+            >
+              Keys Vault
+            </button>
+          </div>
+        )}
 
       {/* Subtle Prefetch Indicator */}
       {isPrefetching && (
@@ -593,7 +644,7 @@ export function SwipeDeck({
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
             transition={{ duration: 0.2 }}
-            className="glass fixed left-1/2 -translate-x-1/2 min-[900px]:left-[calc(50%+136px)] bottom-[calc(env(safe-area-inset-bottom)+84px)] min-[900px]:bottom-6 z-25 w-[min(92vw,460px)] rounded-[22px] px-3.5 py-2.5 shadow-xl"
+            className="glass fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+88px)] min-[900px]:bottom-6 z-[25] w-[min(92vw,460px)] rounded-[22px] px-3.5 py-2.5 shadow-xl"
             role="region"
             aria-label={`Optional pass reason for ${lastPassPrompt.card.destinationCity}`}
           >

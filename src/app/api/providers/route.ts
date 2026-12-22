@@ -2,7 +2,7 @@ import { connection } from "next/server";
 import { getProviderStatus } from "@/lib/ai/providerRouter";
 
 /**
- * Returns live AI provider availability per request.
+ * Returns live AI provider, travel engine, and Google OAuth availability per request.
  */
 export async function GET() {
   await connection();

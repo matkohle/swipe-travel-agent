@@ -1,25 +1,25 @@
-# Drift — AI Travel Discovery & Booking-Prep PWA
+# Drift — Travel, Distilled
 
-**Drift** is a swipe-based AI travel agent web application built for the *"AI-Native Learning"* university project. Users enter a concise trip brief, swipe right (Save) or left (Pass) on complete, bookable itineraries researched against live travel web sources, watch their client-side taste profile adapt in real time, and open directly bookable partner links for flights, stays, and optional activities.
+**Drift** is an Apple HIG & iOS 26 Liquid Glass swipe-based AI travel discovery app built for personal use and the *"AI-Native Learning"* project. Sign in with Google Mail, bring your own API keys (Gemini 3.5, DeepSeek, SerpApi, SearchApi, Apify), swipe through itineraries strictly within your budget, and open live airline booking handoffs and exact Airbnb/hotel listings.
 
 ---
 
-## Key Features
+## What's New in Drift v2
 
-- **Trip Brief Onboarding & Live Pill Bar**: Departure city/IATA autocomplete (60+ airports), total budget slider + numeric input (`EUR`, `USD`, `GBP`, `CNY`), Flexible vs. Exact Dates timeframe, 1–10 travelers, optional region & travel-style chips, an ON/OFF toggle for bookable activities, and a 1-click **Load Demo Brief** button.
-- **Dual-Provider AI & Live Web Grounding**:
-  - **Google Gemini (`@google/genai`)**: Native Grounding with Google Search (`google_search` tool) capturing real web chunks, source URLs, and check timestamps.
-  - **DeepSeek (`openai` SDK)**: Live web retrieval via DeepSeek Search API (`POST /v1/tools/search`, with optional Tavily fallback) followed by structured JSON itinerary synthesis.
-  - Unobtrusive **Settings** provider switcher allowing switching only between providers configured on the server, plus automatic safe fallback when keys are absent.
-- **Deterministic Partner Deep Links**: Every flight, stay, and optional activity includes pre-filled outbound booking links (Google Flights, Skyscanner, Booking.com, Airbnb, GetYourGuide, Viator) plus verified direct search URLs when returned by grounding.
-- **Anti-Hallucination & Honest Trade-Offs**: Every itinerary displays a 1-sentence **Honest Trade-Off**, price estimate source labels with check timestamps, and a clear disclaimer that no fares or reservations are held.
-- **Real-Time Client Preference Learning (`localStorage`)**:
-  - Tracks **S0 Hard Constraints** (never violated), **S1 Explicit Preferences**, and **S2 Learned Swipe Signals** (style, climate, pace, accommodation type, EMA budget split, pass feedback reasons, and excluded destinations).
-  - Auto-prefetches the next batch of 4 trips (3 high-confidence matches + 1 labeled **Wildcard Pick**) when 2 cards remain.
-  - **Taste Tab** displays swipe count, learning stage (`Warming up` → `Learning your taste` → `Tuned to you`), live strength bars, avoided traits, and a **Reset Learned Taste** control.
-- **Apple HIG + Liquid Glass UI & iOS Safari PWA**:
-  - Follows `dickwu/apple-design-skill` two-layer Liquid Glass model (translucency exclusively on floating chrome/navigation/controls; opaque semantic grouped surfaces on content cards), `>= 44×44 px` mobile touch targets, `>= 4.5:1` Light & Dark mode contrast, iOS safe areas, Framer Motion spring swipe gestures, and keyboard shortcuts (`←` Pass, `→` Save, `↑`/`Enter` Details).
-- **Expo Offline Safety Mode (`?demo=offline`)**: Curated 12-destination fallback engine with dynamic date/currency/traveler scaling, full preference-learning adaptation, and live partner booking deep links if venue Wi-Fi or API quotas fail.
+- **Animated Apple-Style Landing Gate & Google Mail Login**:
+  - Bespoke animated `DriftLogo` compass emblem and restrained `.hero-mesh` landing page before entering the app.
+  - Mandatory Google Mail authentication verified cryptographically with `google-auth-library` (`HttpOnly`, `SameSite=Lax` signed `drift_session` cookie).
+  - Supports either server-side OAuth (`GOOGLE_CLIENT_ID` + `GOOGLE_CLIENT_SECRET`) or pasting your own Google Cloud Web Client ID directly in the Landing Page Sign-In sheet.
+  - All saved trips, learned taste signals, trip briefs, and BYOK keys are scoped per Google email in `localStorage`.
+- **Bring Your Own API Key (BYOK) Vault (`Keys` Tab)**:
+  - **AI Brains**: Gemini API Key (`gemini-3.5-flash-lite` with automatic model cascade fallback, resolving the legacy `gemini-2.5-flash` 404 for new users) and DeepSeek API Key.
+  - **Live Flights & Exact Airbnb/Hotel Listings**: SerpApi (`google_flights` + `booking_token` checkout handoff, `airbnb`, `google_hotels`), SearchApi (`google_flights` + direct `airbnb.com/rooms/<id>` listings & photos), and optional Apify token — each with an instant **Test** verification button.
+- **Verified City Photography**:
+  - Replaced static placeholder URLs with live Wikipedia/Wikimedia Commons REST API city photography (`fetchVerifiedCityPhoto`) plus real Airbnb/Google Hotels property photo galleries and editorial SVG fallbacks.
+- **Strict S0 Budget Gate**:
+  - Flight, stay, and optional activity caps enforce `estimatedTotal <= totalBudget` (`budgetDelta >= 0`) across both live search enrichment and offline demo mode.
+- **True iOS 26 Liquid Glass Navigation**:
+  - Floating morphing Liquid Glass top navigation dock on desktop and bottom floating Liquid Glass dock on mobile, strictly following `dickwu/apple-design-skill` two-layer Liquid Glass rules and `>= 4.5:1` WCAG AA contrast in Light & Dark modes.
 
 ---
 
@@ -31,7 +31,7 @@
 npm install
 ```
 
-### 2. Configure Environment Variables
+### 2. Configure Environment Variables (Optional Server Defaults)
 
 Copy `.env.example` to `.env.local` (never commit `.env.local`):
 
@@ -39,35 +39,35 @@ Copy `.env.example` to `.env.local` (never commit `.env.local`):
 cp .env.example .env.local
 ```
 
-Set at least one AI provider key in `.env.local`:
-
 ```env
-# "auto" | "gemini" | "deepseek" (auto prefers Gemini if both keys exist)
 AI_PROVIDER=auto
 
-# Google Gemini API (recommended default: gemini-2.5-flash)
-GEMINI_API_KEY=your_gemini_api_key
-GEMINI_MODEL=gemini-2.5-flash
-
-# DeepSeek API (optional or primary)
-DEEPSEEK_API_KEY=your_deepseek_api_key
+# AI Models (or enter per-user in the in-app Keys tab)
+GEMINI_API_KEY=
+GEMINI_MODEL=gemini-3.5-flash-lite
+DEEPSEEK_API_KEY=
 DEEPSEEK_MODEL=deepseek-chat
-
-# Optional Tavily fallback for DeepSeek web search
 TAVILY_API_KEY=
+
+# Live Fares & Exact Listings (or enter per-user in the in-app Keys tab)
+SERPAPI_API_KEY=
+SEARCHAPI_API_KEY=
+APIFY_API_TOKEN=
+
+# Google Mail Sign-In
+GOOGLE_CLIENT_ID=
+GOOGLE_CLIENT_SECRET=
+NEXT_PUBLIC_GOOGLE_CLIENT_ID=
+AUTH_SECRET=
 ```
 
-> **Preview without API keys:** Even with empty keys, Drift starts cleanly and serves curated offline-ready itineraries with live partner booking links so UI and taste-learning flows remain testable.
-
-### 3. Run Locally
+### 3. Run & Verify Locally
 
 ```bash
 npm run dev
 ```
 
-Open [http://localhost:3000](http://localhost:3000) in your browser.
-
-### 4. Verification Commands
+Verification checks:
 
 ```bash
 npx tsc --noEmit
@@ -78,61 +78,22 @@ node .agents/skills/apple-design/scripts/contrast.mjs src/app/globals.css --toke
 
 ---
 
-## Deploying & Configuring Environment Variables on Vercel
+## Google Cloud Sign-In & Vercel Setup
 
-1. Connect the GitHub repository in Vercel (pushes to `main` deploy to production; PRs generate preview deployments).
-2. Add your secret API keys in **Vercel Dashboard → Project → Settings → Environment Variables** or via CLI:
+### Setting Up Google Mail Sign-In (30 seconds)
+1. Open [Google Cloud Console → Credentials](https://console.cloud.google.com/apis/credentials) and create an **OAuth 2.0 Client ID** (Web application).
+2. Add your deployment origin (e.g., `https://swipe-travel-agent.vercel.app`) to **Authorized JavaScript origins**.
+3. If using full server OAuth redirect, also add `https://swipe-travel-agent.vercel.app/api/auth/callback/google` to **Authorized redirect URIs** and set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `AUTH_SECRET` in Vercel Environment Variables.
+4. Otherwise, simply paste your `...apps.googleusercontent.com` Client ID directly inside the **Sign in with Google** setup drawer on the Drift landing page!
 
-```bash
-vercel env add GEMINI_API_KEY production
-vercel env add DEEPSEEK_API_KEY production
-vercel env add AI_PROVIDER production
-```
-
-3. Trigger a redeploy (`vercel --prod` or push to `main`) so serverless functions pick up the updated environment variables.
-
----
-
-## Expo & iOS Safari PWA Guide
-
-### Offline Expo Safety Mode (`?demo=offline`)
-If live expo Wi-Fi drops or an API quota is hit, open:
-
-```text
-https://<your-deployment-url>/?demo=offline
-```
-
-You can also toggle **Offline Expo Mode** at any time inside the in-app **Settings** sheet. Partner booking links remain fully functional with exact dates, airport codes, and guest counts.
-
-### Installing on iPhone (Safari PWA)
-1. Open the deployed URL in **Safari** on iOS.
-2. Tap the **Share** button in the Safari toolbar.
-3. Scroll down and tap **Add to Home Screen**.
-4. Launch **Drift** from the Home Screen for standalone full-screen mode with `black-translucent` status bar and safe-area insets.
-
-### Creation Land Embedding
-`next.config.ts` sets `Content-Security-Policy: frame-ancestors *` without `X-Frame-Options` restrictions so the deployed app can be embedded or linked directly inside the university's Creation Land workspace.
+### Adding API Keys (In-App BYOK or Vercel)
+- **Fastest (In-App)**: Sign in with Google, open the **Keys** tab, paste your **Gemini**, **SerpApi**, or **SearchApi** key, click **Test**, then **Save Keys & Refresh Trips**.
+- **Server-Wide (Vercel)**: Add `GEMINI_API_KEY`, `SERPAPI_API_KEY`, or `SEARCHAPI_API_KEY` in **Vercel Dashboard → Project → Settings → Environment Variables** and redeploy.
 
 ---
 
-## Architecture Overview
+## Expo, Offline Mode & Creation Land
 
-```text
-src/
-├── app/
-│   ├── api/itineraries/route.ts   # POST Zod-validated itinerary generation
-│   ├── api/providers/route.ts     # GET configured server AI providers
-│   ├── globals.css                # Apple HIG tokens, Liquid Glass, contrast & motion rules
-│   ├── layout.tsx                 # iOS PWA metadata & viewport-fit=cover
-│   ├── manifest.ts                # Web App Manifest
-│   └── page.tsx                   # Client entry orchestrating onboarding, tabs & sheets
-├── components/                    # Apple HIG UI (AppShell, TripBriefForm, SwipeDeck, Sheets, Tabs)
-├── lib/
-│   ├── ai/                        # Gemini grounding, DeepSeek synthesis, provider router & prompts
-│   ├── booking/links.ts           # Deterministic partner deep-link builder & date resolver
-│   ├── constants/                 # Airports autocomplete list & curated imagery + SVG fallback
-│   ├── demo/offlineData.ts        # 12-destination adaptive offline expo dataset
-│   ├── preferences/               # localStorage persistence, taste learning engine & useTravelApp hook
-│   └── search/liveSearch.ts       # DeepSeek Search API + Tavily fallback client
-└── types/travel.ts                # Shared Zod schemas & TypeScript contracts
-```
+- **Offline Safety Mode**: Append `/?demo=offline` or toggle **Offline Expo Mode** in **Settings** (`estimatedTotal <= totalBudget` with verified Wikimedia city imagery and pre-filled partner deep links).
+- **iOS Safari PWA**: Open in Safari → **Share** → **Add to Home Screen** (`standalone`, `black-translucent`, `viewport-fit=cover`).
+- **Creation Land Embedding**: `next.config.ts` sets `Content-Security-Policy: frame-ancestors *` without `X-Frame-Options` restrictions.
