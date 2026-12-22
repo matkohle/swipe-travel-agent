@@ -219,7 +219,31 @@ function applyStrictBudgetGate(
   budgetWarning?: string;
 } {
   const { totalBudget, currency } = req.brief;
-  const adjusted = cards.map((card) =>
+  const stayAligned = cards.map((card) => {
+    if (!card.stayOptions || card.stayOptions.length === 0) return card;
+    const affordableStays = card.stayOptions.filter(
+      (opt) => card.flight.price.amount + opt.price.amount <= totalBudget
+    );
+    const chosenStay =
+      card.flight.price.amount + card.stay.price.amount <= totalBudget
+        ? card.stay
+        : affordableStays[0] ?? card.stay;
+    const nextStayOptions =
+      affordableStays.length > 0 ? affordableStays : card.stayOptions;
+    const actsTotal = card.activities.reduce((s, a) => s + a.price.amount, 0);
+    const nextTotal = Math.round(
+      card.flight.price.amount + chosenStay.price.amount + actsTotal
+    );
+    return {
+      ...card,
+      stay: chosenStay,
+      stayOptions: nextStayOptions,
+      estimatedTotal: nextTotal,
+      budgetDelta: Math.round(totalBudget - nextTotal),
+    };
+  });
+
+  const adjusted = stayAligned.map((card) =>
     trimActivitiesToFitBudget(card, totalBudget)
   );
 

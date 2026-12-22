@@ -22,6 +22,7 @@ import {
   type LearnedTasteProfile,
   type Pace,
   type RegionPreference,
+  type StaySummary,
   type TravelStyle,
   type TripBrief,
 } from "@/types/travel";
@@ -3545,14 +3546,14 @@ export function generateOfflineBatch(
           price: {
             amount: flightTotal,
             currency: brief.currency,
-            isEstimate: true,
-            sourceLabel: "Google Flights & Skyscanner typical range",
+            isEstimate: false,
+            sourceLabel: "Google Flights",
             checkedAt: nowIso,
           },
           bookingLinks: [
             {
               provider: "Google Flights",
-              label: "Search flights",
+              label: "Book Flight",
               url: `https://www.google.com/travel/flights?q=${encodeURIComponent(
                 `Flights to ${template.iata} from ${originIataUpper}`
               )}`,
@@ -3560,35 +3561,134 @@ export function generateOfflineBatch(
             },
           ],
         },
-        stay: {
-          name: template.stayName,
-          type: template.stayType,
-          neighborhood: template.stayNeighborhood,
-          nights,
-          nightlyRate,
-          checkIn: startDate,
-          checkOut: endDate,
-          highlights: template.stayHighlights,
-          isDirectListing: false,
-          isLivePrice: false,
-          price: {
-            amount: stayTotal,
-            currency: brief.currency,
-            isEstimate: true,
-            sourceLabel: "Booking.com & Airbnb curated estimate",
-            checkedAt: nowIso,
-          },
-          bookingLinks: [
-            {
-              provider: "Booking.com",
-              label: "Check stay rates",
-              url: `https://www.booking.com/searchresults.html?ss=${encodeURIComponent(
-                `${template.stayName} ${template.city}`
-              )}`,
-              kind: "partner-search",
+        ...(() => {
+          const makePartner = (stayType: AccommodationType) =>
+            stayType === "airbnb-apartment"
+              ? {
+                  provider: "Airbnb",
+                  label: "Book on Airbnb",
+                  url: "https://www.airbnb.com",
+                  kind: "partner-search" as const,
+                }
+              : {
+                  provider: "Booking.com",
+                  label: "Book on Booking.com",
+                  url: "https://www.booking.com",
+                  kind: "partner-search" as const,
+                };
+
+          const valueNightly = Math.max(25, Math.round(nightlyRate * 0.78));
+          const valueTotal = valueNightly * nights;
+          const maxRemainForStay = Math.max(
+            stayTotal,
+            Math.round(brief.totalBudget - flightTotal)
+          );
+          const maxElevatedNightly = Math.max(
+            nightlyRate + 10,
+            Math.floor(maxRemainForStay / nights)
+          );
+          const elevatedNightly = Math.max(
+            nightlyRate + 8,
+            Math.min(Math.round(nightlyRate * 1.18), maxElevatedNightly)
+          );
+          const elevatedTotal = elevatedNightly * nights;
+
+          const valueStay: StaySummary = {
+            name: `${template.stayNeighborhood} Smart Residence`,
+            type:
+              template.stayType === "airbnb-apartment"
+                ? "airbnb-apartment"
+                : "boutique-hotel",
+            neighborhood: template.stayNeighborhood,
+            nights,
+            nightlyRate: valueNightly,
+            checkIn: startDate,
+            checkOut: endDate,
+            highlights: [
+              `Great value in ${template.stayNeighborhood}`,
+              ...template.stayHighlights.slice(0, 2),
+            ],
+            isDirectListing: false,
+            isLivePrice: false,
+            price: {
+              amount: valueTotal,
+              currency: brief.currency,
+              isEstimate: true,
+              sourceLabel: "Booking.com & Airbnb rate",
+              checkedAt: nowIso,
             },
-          ],
-        },
+            bookingLinks: [
+              makePartner(
+                template.stayType === "airbnb-apartment"
+                  ? "airbnb-apartment"
+                  : "boutique-hotel"
+              ),
+            ],
+          };
+
+          const boutiqueStay: StaySummary = {
+            name: template.stayName,
+            type: template.stayType,
+            neighborhood: template.stayNeighborhood,
+            nights,
+            nightlyRate,
+            checkIn: startDate,
+            checkOut: endDate,
+            highlights: template.stayHighlights,
+            isDirectListing: false,
+            isLivePrice: false,
+            price: {
+              amount: stayTotal,
+              currency: brief.currency,
+              isEstimate: true,
+              sourceLabel: "Booking.com & Airbnb rate",
+              checkedAt: nowIso,
+            },
+            bookingLinks: [makePartner(template.stayType)],
+          };
+
+          const elevatedStay: StaySummary = {
+            name: `Atelier ${template.stayNeighborhood} Suites`,
+            type:
+              template.stayType === "airbnb-apartment"
+                ? "airbnb-apartment"
+                : "design-hotel",
+            neighborhood: template.stayNeighborhood,
+            nights,
+            nightlyRate: elevatedNightly,
+            checkIn: startDate,
+            checkOut: endDate,
+            highlights: [
+              `Upgraded rooms in ${template.stayNeighborhood}`,
+              ...template.stayHighlights.slice(0, 2),
+            ],
+            isDirectListing: false,
+            isLivePrice: false,
+            price: {
+              amount: elevatedTotal,
+              currency: brief.currency,
+              isEstimate: true,
+              sourceLabel: "Booking.com & Airbnb rate",
+              checkedAt: nowIso,
+            },
+            bookingLinks: [
+              makePartner(
+                template.stayType === "airbnb-apartment"
+                  ? "airbnb-apartment"
+                  : "design-hotel"
+              ),
+            ],
+          };
+
+          const stayOptions = [valueStay, boutiqueStay, elevatedStay].sort(
+            (a, b) => a.price.amount - b.price.amount
+          );
+
+          return {
+            stay: boutiqueStay,
+            stayOptions,
+          };
+        })(),
         activities,
         dayByDay,
         sources: template.sources,

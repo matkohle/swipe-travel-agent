@@ -987,7 +987,7 @@ export function TripBriefForm({
         <div className="mx-auto max-w-[640px]">
           {/* Editorial Apple-style Onboarding Header */}
           <header className="mb-7 px-2 flex flex-col items-start gap-3">
-            <DriftLogo size="md" animated showWordmark />
+            {!embedded && <DriftLogo size="md" animated showWordmark />}
 
             <h1 className="t-title-2 font-bold leading-snug">
               Swipe into your next trip.

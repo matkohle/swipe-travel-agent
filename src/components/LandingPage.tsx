@@ -371,10 +371,18 @@ export function LandingPage({
         <header className="glass-bar mx-auto flex max-w-[1060px] items-center justify-between gap-3 rounded-full px-3 py-1.5 sm:px-4">
           <a
             href="#top"
-            className="flex min-h-[44px] items-center rounded-full px-1 no-underline"
+            className="flex min-h-[44px] items-center rounded-full px-2 sm:px-1 no-underline"
             aria-label="Drift home"
           >
-            <DriftLogo size="sm" showWordmark />
+            <span className="hidden sm:inline-flex">
+              <DriftLogo size="sm" showWordmark />
+            </span>
+            <span
+              className="sm:hidden text-[1.0625rem] font-bold tracking-[-0.025em]"
+              style={{ color: "var(--label)" }}
+            >
+              Drift
+            </span>
           </a>
 
           <nav
@@ -400,21 +408,23 @@ export function LandingPage({
           {googleOAuthServerReady ? (
             <a
               href="/api/auth/google"
-              className="glass-pill-active inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead font-semibold no-underline transition-transform active:scale-[0.98]"
+              className="glass-pill-active inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 sm:px-4 t-subhead font-semibold no-underline transition-transform active:scale-[0.98]"
               style={{ color: "var(--label)" }}
             >
               <GoogleColorG />
-              <span>Sign in with Google</span>
+              <span className="hidden sm:inline">Sign in with Google</span>
+              <span className="sm:hidden">Sign in</span>
             </a>
           ) : (
             <button
               type="button"
               onClick={scrollToSignIn}
-              className="glass-pill-active inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead font-semibold transition-transform active:scale-[0.98] cursor-pointer"
+              className="glass-pill-active inline-flex min-h-[44px] items-center gap-2 rounded-full px-3.5 sm:px-4 t-subhead font-semibold transition-transform active:scale-[0.98] cursor-pointer"
               style={{ color: "var(--label)" }}
             >
               <GoogleColorG />
-              <span>Sign in with Google</span>
+              <span className="hidden sm:inline">Sign in with Google</span>
+              <span className="sm:hidden">Sign in</span>
             </button>
           )}
         </header>

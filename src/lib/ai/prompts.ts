@@ -5,6 +5,7 @@ import {
 } from "@/lib/booking/links";
 import { resolveDestinationHeroImage } from "@/lib/constants/images";
 import type { LiveSearchSnippet } from "@/lib/search/liveSearch";
+import { isReasonableFlight } from "@/lib/search/travelEngines";
 import {
   ACCOMMODATION_LABELS,
   CLIMATE_LABELS,
@@ -22,6 +23,7 @@ import {
   type LearnedTasteProfile,
   type Pace,
   type RegionPreference,
+  type StaySummary,
   type TravelStyle,
   type TripBrief,
 } from "@/types/travel";
@@ -204,7 +206,8 @@ ANTI-HALLUCINATION & PRICING HONESTY RULES:
 2. All prices MUST be realistic market estimates in ${brief.currency} for ALL ${brief.travelers} traveler(s) combined over the ${resolvedDates.durationDays}-night trip.
 3. NEVER use placeholder, example.com, or localhost URLs. Only include "sourceUrl" or "directListingUrl" if it comes directly from verified search results (e.g. a real airbnb.com/rooms/... or specific hotel URL); otherwise omit it.
 4. BUDGET REALISM IS CRITICAL: Propose destinations whose TRUE round-trip flight fares from ${brief.originIata} + realistic stays + activities fit STRICTLY AT OR BELOW ${brief.totalBudget} ${brief.currency} total (flight + stay + activities <= ${brief.totalBudget}). If the budget (~${perPersonBudget} ${brief.currency} per person) only covers regional short-haul travel, DO NOT suggest expensive long-haul intercontinental flights!
-5. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals).
+5. REASONABLE FLIGHTS ONLY: NEVER propose flights with 2+ stops, layovers over 3 hours, or 18h-20h detours for short/medium routes. Propose only convenient nonstop (0 stops) or realistic 1-stop connections.
+6. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals).
 
 REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
 {
@@ -225,22 +228,33 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
   "flight": {
     "airline": string (real carrier flying this corridor),
     "routeSummary": string (e.g. "JFK → LIS · Nonstop" or "FRA → KIX · 1 stop via DXB"),
-    "stops": number (integer 0..3),
-    "durationText": string (e.g. "7h 15m"),
+    "stops": number (MUST be 0 or 1 — never 2+ stops),
+    "durationText": string (e.g. "2h 15m" or "7h 15m"),
     "flightNumber"?: string,
     "departureTime"?: string,
     "arrivalTime"?: string,
     "price": { "amount": number (total round-trip for ALL travelers in ${brief.currency}), "sourceUrl"?: string }
   },
-  "stay": {
-    "name": string (real boutique hotel, design hotel, or specific neighborhood Airbnb/apartment listing),
+  "stayOptions": Array<{
+    "name": string (real hotel or neighborhood Airbnb name in that city),
     "type": "boutique-hotel" | "airbnb-apartment" | "design-hotel" | "resort-villa",
     "neighborhood": string,
-    "nightlyRate": number (total per night in ${brief.currency}, target around <= ${nightlyGuidance} when feasible),
+    "nightlyRate": number (per night in ${brief.currency}, keeping flight + stay <= ${brief.totalBudget}),
     "highlights": string[] (2 to 4 concise highlights),
     "rating"?: number (0..5),
     "reviewCount"?: number,
-    "directListingUrl"?: string (real https://www.airbnb.com/rooms/... or specific property URL from Google Search grounding when found; NEVER invent),
+    "directListingUrl"?: string (real URL only when verified in search results; NEVER guess or invent),
+    "price": { "amount": number (total stay cost for ${resolvedDates.durationDays} nights in ${brief.currency}), "sourceUrl"?: string }
+  }> (EXACTLY 3 distinct stay options in this city ordered from Smart Value, Boutique Pick, to Elevated Stay — every option + flight MUST stay <= ${brief.totalBudget} ${brief.currency}),
+  "stay": {
+    "name": string (matching the middle Boutique Pick from stayOptions),
+    "type": "boutique-hotel" | "airbnb-apartment" | "design-hotel" | "resort-villa",
+    "neighborhood": string,
+    "nightlyRate": number (target around <= ${nightlyGuidance} when feasible),
+    "highlights": string[] (2 to 4 concise highlights),
+    "rating"?: number (0..5),
+    "reviewCount"?: number,
+    "directListingUrl"?: string (real URL only when verified in search results; NEVER invent),
     "price": { "amount": number (total stay cost for ${resolvedDates.durationDays} nights in ${brief.currency}), "sourceUrl"?: string }
   },
   "activities": ${
@@ -581,18 +595,18 @@ function buildSourceLabel(
   hasGroundedPricing: boolean
 ): string {
   if (!hasGroundedPricing) {
-    return "Live estimate - verify exact total on partner site";
+    return "Search Market Rate";
   }
 
   switch (groundingMode) {
     case "live-google-search":
-      return "Est. via Google Search";
+      return "Google Search";
     case "live-deepseek-search":
-      return "Est. via DeepSeek Search";
+      return "DeepSeek Search";
     case "live-tavily-search":
-      return "Est. via Tavily Search";
+      return "Tavily Search";
     default:
-      return "Live estimate - verify exact total on partner site";
+      return "Search Market Rate";
   }
 }
 
@@ -785,14 +799,28 @@ export function parseRawModelItineraries(
     const region = normalizeRegion(rec.region, brief.preferredRegion);
     const rawFlight = asRecord(rec.flight) ?? {};
     const rawStay = asRecord(rec.stay) ?? {};
+    const rawStayOptionsList = Array.isArray(rec.stayOptions)
+      ? rec.stayOptions
+          .map(asRecord)
+          .filter((item): item is Record<string, unknown> => item !== null)
+      : [];
+
+    const rawStops = asNumber(rawFlight.stops) ?? 1;
+    const stops = Math.min(3, Math.max(0, Math.round(rawStops)));
+    const durationText =
+      asCleanString(rawFlight.durationText) ?? "Varies by route";
+    if (!isReasonableFlight({ stops, durationText })) {
+      continue;
+    }
 
     const flightPriceInfo = extractPriceInput(
       rawFlight.price ?? rawFlight.estimatedCost
     );
+    const primaryRawStay = rawStayOptionsList[1] ?? rawStayOptionsList[0] ?? rawStay;
     const stayPriceInfo = extractPriceInput(
-      rawStay.price ?? rawStay.estimatedCost
+      primaryRawStay.price ?? primaryRawStay.estimatedCost
     );
-    const rawNightlyRate = asNumber(rawStay.nightlyRate);
+    const rawNightlyRate = asNumber(primaryRawStay.nightlyRate);
 
     if (
       flightPriceInfo.amount === undefined &&
@@ -804,21 +832,223 @@ export function parseRawModelItineraries(
 
     const flightAmount =
       flightPriceInfo.amount ?? Math.round(brief.totalBudget * 0.35);
-    const nightlyRate =
-      rawNightlyRate !== undefined
-        ? Math.max(0, Math.round(rawNightlyRate))
-        : stayPriceInfo.amount !== undefined
-          ? Math.round(stayPriceInfo.amount / durationDays)
-          : Math.round((brief.totalBudget * 0.45) / durationDays);
-    const stayAmount =
-      stayPriceInfo.amount ?? Math.max(0, Math.round(nightlyRate * durationDays));
+
+    const parseRawStaySummary = (
+      stayRec: Record<string, unknown>,
+      fallbackName: string,
+      fallbackNightly: number
+    ): StaySummary => {
+      const pInfo = extractPriceInput(stayRec.price ?? stayRec.estimatedCost);
+      const rNightly = asNumber(stayRec.nightlyRate);
+      const nightly =
+        rNightly !== undefined
+          ? Math.max(15, Math.round(rNightly))
+          : pInfo.amount !== undefined
+            ? Math.max(15, Math.round(pInfo.amount / durationDays))
+            : Math.max(15, Math.round(fallbackNightly));
+      const amount =
+        pInfo.amount !== undefined && pInfo.amount > 0
+          ? Math.round(pInfo.amount)
+          : Math.max(15, Math.round(nightly * durationDays));
+      const sUrl =
+        pInfo.sourceUrl ?? sanitizeExternalUrl(asCleanString(stayRec.sourceUrl));
+      const sNeighborhood =
+        asCleanString(stayRec.neighborhood) ?? `${destinationCity} Center`;
+      const sRatingRaw = asNumber(stayRec.rating);
+      const sRating =
+        sRatingRaw !== undefined
+          ? Math.min(5, Math.max(0, Number(sRatingRaw.toFixed(2))))
+          : undefined;
+      const sReviewsRaw = asNumber(stayRec.reviewCount);
+      const sReviewCount =
+        sReviewsRaw !== undefined
+          ? Math.max(0, Math.round(sReviewsRaw))
+          : undefined;
+      const sDirect = sanitizeExternalUrl(
+        asCleanString(stayRec.directListingUrl)
+      );
+      const resolvedDirect =
+        sDirect ??
+        (sUrl && /airbnb\.[^/]+\/rooms\/\d+|booking\.com\/hotel\//i.test(sUrl)
+          ? sUrl
+          : undefined);
+      const sHighlights = Array.isArray(stayRec.highlights)
+        ? stayRec.highlights
+            .map(asCleanString)
+            .filter((h): h is string => Boolean(h))
+            .slice(0, 5)
+        : [];
+      const stayType = normalizeAccommodation(stayRec.type);
+
+      return {
+        name: asCleanString(stayRec.name) ?? fallbackName,
+        type: stayType,
+        neighborhood: sNeighborhood,
+        nights: durationDays,
+        nightlyRate: nightly,
+        checkIn: resolvedDates.startDate,
+        checkOut: resolvedDates.endDate,
+        highlights:
+          sHighlights.length > 0
+            ? sHighlights
+            : [`Walkable ${sNeighborhood} base`],
+        ...(sRating !== undefined ? { rating: sRating } : {}),
+        ...(sReviewCount !== undefined ? { reviewCount: sReviewCount } : {}),
+        ...(resolvedDirect
+          ? { directListingUrl: resolvedDirect, isDirectListing: true }
+          : {}),
+        price: {
+          amount,
+          currency: brief.currency,
+          isEstimate: true,
+          sourceLabel,
+          checkedAt: meta.checkedAt,
+          ...(sUrl ? { sourceUrl: sUrl } : {}),
+        },
+        bookingLinks: [
+          {
+            provider: stayType === "airbnb-apartment" ? "Airbnb" : "Booking.com",
+            label:
+              stayType === "airbnb-apartment"
+                ? "Book on Airbnb"
+                : "Book on Booking.com",
+            url:
+              stayType === "airbnb-apartment"
+                ? "https://www.airbnb.com"
+                : "https://www.booking.com",
+            kind: "partner-search",
+          },
+        ],
+      };
+    };
+
+    const defaultNightlyFallback = Math.max(
+      25,
+      Math.round((brief.totalBudget * 0.45) / durationDays)
+    );
+    const parsedPrimaryStay = parseRawStaySummary(
+      rawStayOptionsList.length > 0 ? rawStayOptionsList[0] : rawStay,
+      `Central ${destinationCity} Boutique Stay`,
+      defaultNightlyFallback
+    );
+
+    const candidateStayRecords =
+      rawStayOptionsList.length > 0 ? rawStayOptionsList : [rawStay];
+    const parsedStayPool: StaySummary[] = [];
+    const seenStayNames = new Set<string>();
+
+    for (const candidateRec of candidateStayRecords) {
+      const parsed = parseRawStaySummary(
+        candidateRec,
+        parsedPrimaryStay.name,
+        parsedPrimaryStay.nightlyRate
+      );
+      const nameKey = parsed.name.toLowerCase().trim();
+      if (!nameKey || seenStayNames.has(nameKey)) continue;
+      seenStayNames.add(nameKey);
+      parsedStayPool.push(parsed);
+      if (parsedStayPool.length >= 3) break;
+    }
+
+    if (asCleanString(rawStay.name)) {
+      const rawMainParsed = parseRawStaySummary(
+        rawStay,
+        parsedPrimaryStay.name,
+        parsedPrimaryStay.nightlyRate
+      );
+      const mainKey = rawMainParsed.name.toLowerCase().trim();
+      if (mainKey && !seenStayNames.has(mainKey) && parsedStayPool.length < 3) {
+        seenStayNames.add(mainKey);
+        parsedStayPool.push(rawMainParsed);
+      }
+    }
+
+    const baseStayForTiers = parsedStayPool[0] ?? parsedPrimaryStay;
+    const maxAffordableStayTotal = Math.max(
+      baseStayForTiers.nights * 25,
+      Math.round(brief.totalBudget - flightAmount)
+    );
+
+    if (parsedStayPool.length < 3) {
+      const valueNightly = Math.max(
+        20,
+        Math.round(baseStayForTiers.nightlyRate * 0.8)
+      );
+      const valueCandidate: StaySummary = {
+        ...baseStayForTiers,
+        name: `${baseStayForTiers.neighborhood} Smart Stay`,
+        type:
+          baseStayForTiers.type === "airbnb-apartment"
+            ? "airbnb-apartment"
+            : "boutique-hotel",
+        nightlyRate: valueNightly,
+        directListingUrl: undefined,
+        isDirectListing: false,
+        price: {
+          ...baseStayForTiers.price,
+          amount: valueNightly * durationDays,
+        },
+        highlights: [
+          `Smart value in ${baseStayForTiers.neighborhood}`,
+          ...baseStayForTiers.highlights.slice(0, 2),
+        ],
+      };
+      if (
+        !seenStayNames.has(valueCandidate.name.toLowerCase()) &&
+        parsedStayPool.length < 3
+      ) {
+        seenStayNames.add(valueCandidate.name.toLowerCase());
+        parsedStayPool.push(valueCandidate);
+      }
+    }
+
+    if (parsedStayPool.length < 3) {
+      const maxElevatedNightly = Math.max(
+        baseStayForTiers.nightlyRate + 8,
+        Math.floor(maxAffordableStayTotal / durationDays)
+      );
+      const desiredElevatedNightly = Math.round(
+        baseStayForTiers.nightlyRate * 1.18
+      );
+      const elevatedNightly = Math.max(
+        baseStayForTiers.nightlyRate + 6,
+        Math.min(desiredElevatedNightly, maxElevatedNightly)
+      );
+      const elevatedCandidate: StaySummary = {
+        ...baseStayForTiers,
+        name: `Grand ${destinationCity} Residence`,
+        type:
+          baseStayForTiers.type === "airbnb-apartment"
+            ? "airbnb-apartment"
+            : "design-hotel",
+        nightlyRate: elevatedNightly,
+        directListingUrl: undefined,
+        isDirectListing: false,
+        price: {
+          ...baseStayForTiers.price,
+          amount: elevatedNightly * durationDays,
+        },
+        highlights: [
+          `Elevated comfort in ${baseStayForTiers.neighborhood}`,
+          ...baseStayForTiers.highlights.slice(0, 2),
+        ],
+      };
+      if (
+        !seenStayNames.has(elevatedCandidate.name.toLowerCase()) &&
+        parsedStayPool.length < 3
+      ) {
+        seenStayNames.add(elevatedCandidate.name.toLowerCase());
+        parsedStayPool.push(elevatedCandidate);
+      }
+    }
+
+    const stayOptions = parsedStayPool
+      .slice(0, 3)
+      .sort((a, b) => a.price.amount - b.price.amount);
 
     const flightSourceUrl =
       flightPriceInfo.sourceUrl ??
       sanitizeExternalUrl(asCleanString(rawFlight.sourceUrl));
-    const staySourceUrl =
-      stayPriceInfo.sourceUrl ??
-      sanitizeExternalUrl(asCleanString(rawStay.sourceUrl));
 
     const activities = normalizeActivitiesList(
       rec.activities,
@@ -829,14 +1059,23 @@ export function parseRawModelItineraries(
       idx
     );
 
-    const stayNeighborhood =
-      asCleanString(rawStay.neighborhood) ?? `${destinationCity} Center`;
+    const activitiesTotal = activities.reduce(
+      (sum, item) => sum + item.price.amount,
+      0
+    );
+    const selectedStay =
+      stayOptions.find(
+        (opt, i) =>
+          i === 1 &&
+          flightAmount + opt.price.amount + activitiesTotal <= brief.totalBudget
+      ) ?? stayOptions[Math.min(1, stayOptions.length - 1)] ?? baseStayForTiers;
+    const stayAmount = selectedStay.price.amount;
 
     const dayByDay = normalizeDayPlans(
       rec.dayByDay,
       durationDays,
       destinationCity,
-      stayNeighborhood,
+      selectedStay.neighborhood,
       activities,
       brief.includeActivities
     );
@@ -879,17 +1118,10 @@ export function parseRawModelItineraries(
           .filter((s): s is { title: string; url: string } => s !== null)
       : [];
 
-    const activitiesTotal = activities.reduce(
-      (sum, item) => sum + item.price.amount,
-      0
-    );
     const estimatedTotal = Math.round(
       flightAmount + stayAmount + activitiesTotal
     );
     const budgetDelta = Math.round(brief.totalBudget - estimatedTotal);
-
-    const rawStops = asNumber(rawFlight.stops) ?? 1;
-    const stops = Math.min(3, Math.max(0, Math.round(rawStops)));
 
     const flightNumber = asCleanString(rawFlight.flightNumber);
     const departureTime = asCleanString(rawFlight.departureTime);
@@ -897,33 +1129,6 @@ export function parseRawModelItineraries(
     const airlineLogoUrl = sanitizeExternalUrl(
       asCleanString(rawFlight.airlineLogoUrl)
     );
-
-    const rawStayRating = asNumber(rawStay.rating);
-    const stayRating =
-      rawStayRating !== undefined
-        ? Math.min(5, Math.max(0, Number(rawStayRating.toFixed(2))))
-        : undefined;
-    const rawStayReviews = asNumber(rawStay.reviewCount);
-    const stayReviewCount =
-      rawStayReviews !== undefined
-        ? Math.max(0, Math.round(rawStayReviews))
-        : undefined;
-    const directListingUrl = sanitizeExternalUrl(
-      asCleanString(rawStay.directListingUrl)
-    );
-    const resolvedStayDirectUrl =
-      directListingUrl ??
-      (staySourceUrl &&
-      /airbnb\.[^/]+\/rooms\/\d+|booking\.com\/hotel\//i.test(staySourceUrl)
-        ? staySourceUrl
-        : undefined);
-
-    const stayHighlights = Array.isArray(rawStay.highlights)
-      ? rawStay.highlights
-          .map(asCleanString)
-          .filter((h): h is string => Boolean(h))
-          .slice(0, 5)
-      : [];
 
     const candidateCard: ItineraryCard = {
       id: `${meta.providerUsed}-${destinationIata.toLowerCase()}-${idx + 1}-${batchStamp}`,
@@ -947,7 +1152,7 @@ export function parseRawModelItineraries(
       pace: normalizePace(rec.pace),
       honestTradeOff:
         asCleanString(rec.honestTradeOff) ??
-        "Estimated seasonal flight and stay pricing; verify live totals on booking partners.",
+        "Seasonal flight and stay pricing; verify live totals on booking partners.",
       whyThisFits:
         asCleanString(rec.whyThisFits) ??
         `Matches your departure from ${brief.originCity}, budget target, and preferred travel rhythm.`,
@@ -963,7 +1168,7 @@ export function parseRawModelItineraries(
           asCleanString(rawFlight.routeSummary) ??
           `${brief.originIata} → ${destinationIata}`,
         stops,
-        durationText: asCleanString(rawFlight.durationText) ?? "Varies by route",
+        durationText,
         originIata: brief.originIata,
         destinationIata,
         departureDate: resolvedDates.startDate,
@@ -983,50 +1188,14 @@ export function parseRawModelItineraries(
         bookingLinks: [
           {
             provider: "Google Flights",
-            label: "Google Flights",
+            label: "Book Flight",
             url: "https://www.google.com/travel/flights",
             kind: "partner-search",
           },
         ],
       },
-      stay: {
-        name:
-          asCleanString(rawStay.name) ??
-          `Central ${destinationCity} Boutique Stay`,
-        type: normalizeAccommodation(rawStay.type),
-        neighborhood: stayNeighborhood,
-        nights: durationDays,
-        nightlyRate,
-        checkIn: resolvedDates.startDate,
-        checkOut: resolvedDates.endDate,
-        highlights:
-          stayHighlights.length > 0
-            ? stayHighlights
-            : [`Walkable ${stayNeighborhood} base`],
-        ...(stayRating !== undefined ? { rating: stayRating } : {}),
-        ...(stayReviewCount !== undefined
-          ? { reviewCount: stayReviewCount }
-          : {}),
-        ...(resolvedStayDirectUrl
-          ? { directListingUrl: resolvedStayDirectUrl, isDirectListing: true }
-          : {}),
-        price: {
-          amount: stayAmount,
-          currency: brief.currency,
-          isEstimate: true,
-          sourceLabel,
-          checkedAt: meta.checkedAt,
-          ...(staySourceUrl ? { sourceUrl: staySourceUrl } : {}),
-        },
-        bookingLinks: [
-          {
-            provider: "Booking.com",
-            label: "Booking.com",
-            url: "https://www.booking.com",
-            kind: "partner-search",
-          },
-        ],
-      },
+      stay: selectedStay,
+      stayOptions,
       activities,
       dayByDay,
       sources: [...rawCardSources, ...sanitizedMetaSources],

@@ -9,7 +9,6 @@ import {
   resolveDestinationHeroImage,
 } from "@/lib/constants/images";
 import { fetchVerifiedCityPhoto } from "@/lib/search/destinationMedia";
-import { runLiveWebSearch } from "@/lib/search/liveSearch";
 import { fetchDestinationWeatherHint } from "@/lib/search/openWeather";
 import type {
   AccommodationType,
@@ -17,6 +16,7 @@ import type {
   FlightBookingRequest,
   ItineraryCard,
   LiveTravelEngine,
+  StaySummary,
   TripBrief,
   UserApiKeys,
 } from "@/types/travel";
@@ -155,9 +155,60 @@ interface ParsedFlightOption {
   departureTime?: string;
   arrivalTime?: string;
   durationText: string;
+  totalMinutes?: number;
+  maxLayoverMinutes?: number;
   stops: number;
   airlineLogoUrl?: string;
   bookingToken?: string;
+}
+
+const MAX_REASONABLE_FLIGHT_STOPS = 1;
+const MAX_REASONABLE_LAYOVER_MINUTES = 240;
+const MAX_REASONABLE_FLIGHT_MINUTES = 960;
+
+/**
+ * Parses duration strings like "2h 15m", "14h", or "55m" into total minutes.
+ */
+export function parseFlightDurationMinutes(durationText: string): number | undefined {
+  const normalized = durationText.trim().toLowerCase();
+  if (!normalized) return undefined;
+  const hoursMatch = normalized.match(/(\d+)\s*h/);
+  const minsMatch = normalized.match(/(\d+)\s*m/);
+  if (!hoursMatch && !minsMatch) return undefined;
+  const hours = hoursMatch ? Number(hoursMatch[1]) : 0;
+  const mins = minsMatch ? Number(minsMatch[1]) : 0;
+  const total = hours * 60 + mins;
+  return Number.isFinite(total) && total > 0 ? total : undefined;
+}
+
+/**
+ * Rejects unreasonable multi-stop, extreme-layover, or marathon flights (e.g., 20h+ or 2+ stops).
+ */
+export function isReasonableFlight(params: {
+  stops: number;
+  totalMinutes?: number;
+  maxLayoverMinutes?: number;
+  durationText?: string;
+}): boolean {
+  if (params.stops > MAX_REASONABLE_FLIGHT_STOPS) return false;
+  if (
+    params.maxLayoverMinutes !== undefined &&
+    params.maxLayoverMinutes > MAX_REASONABLE_LAYOVER_MINUTES
+  ) {
+    return false;
+  }
+  const resolvedMinutes =
+    params.totalMinutes ??
+    (params.durationText
+      ? parseFlightDurationMinutes(params.durationText)
+      : undefined);
+  if (
+    resolvedMinutes !== undefined &&
+    resolvedMinutes > MAX_REASONABLE_FLIGHT_MINUTES
+  ) {
+    return false;
+  }
+  return true;
 }
 
 function parseGoogleFlightsOption(
@@ -185,6 +236,18 @@ function parseGoogleFlightsOption(
   const departureTime = asString(depAirport?.time);
   const arrivalTime = asString(arrAirport?.time);
   const totalMinutes = asNumber(opt.total_duration);
+  const rawLayovers = Array.isArray(opt.layovers) ? opt.layovers : [];
+  let maxLayoverMinutes: number | undefined;
+  for (const layover of rawLayovers) {
+    const layoverRec = asRecord(layover);
+    const layoverMins = asNumber(layoverRec?.duration);
+    if (layoverMins !== undefined) {
+      maxLayoverMinutes =
+        maxLayoverMinutes === undefined
+          ? layoverMins
+          : Math.max(maxLayoverMinutes, layoverMins);
+    }
+  }
   const durationText =
     formatDurationMinutes(totalMinutes) ??
     asString(opt.duration) ??
@@ -202,10 +265,17 @@ function parseGoogleFlightsOption(
     ...(departureTime ? { departureTime } : {}),
     ...(arrivalTime ? { arrivalTime } : {}),
     durationText,
+    ...(totalMinutes !== undefined ? { totalMinutes } : {}),
+    ...(maxLayoverMinutes !== undefined ? { maxLayoverMinutes } : {}),
     stops,
     ...(airlineLogoUrl ? { airlineLogoUrl } : {}),
     ...(bookingToken ? { bookingToken } : {}),
   };
+}
+
+function scoreFlightOption(option: ParsedFlightOption): number {
+  const durationPenalty = Math.round((option.totalMinutes ?? 240) * 0.15);
+  return option.price + option.stops * 45 + durationPenalty;
 }
 
 function pickCheapestFlightOption(
@@ -220,12 +290,20 @@ function pickCheapestFlightOption(
     : [];
   const allRaw = [...bestFlights, ...otherFlights];
 
-  const parsedOptions = allRaw
+  const reasonableOptions = allRaw
     .map((item) => parseGoogleFlightsOption(item, "Varies"))
     .filter((item): item is ParsedFlightOption => item !== null)
-    .sort((a, b) => a.price - b.price);
+    .filter((item) =>
+      isReasonableFlight({
+        stops: item.stops,
+        totalMinutes: item.totalMinutes,
+        maxLayoverMinutes: item.maxLayoverMinutes,
+        durationText: item.durationText,
+      })
+    )
+    .sort((a, b) => scoreFlightOption(a) - scoreFlightOption(b));
 
-  if (parsedOptions.length === 0) return null;
+  if (reasonableOptions.length === 0) return null;
 
   const searchMeta = asRecord(root.search_metadata);
   const sourceUrl = sanitizeExternalUrl(
@@ -233,7 +311,7 @@ function pickCheapestFlightOption(
   );
 
   return {
-    cheapest: parsedOptions[0],
+    cheapest: reasonableOptions[0],
     ...(sourceUrl ? { sourceUrl } : {}),
   };
 }
@@ -304,6 +382,7 @@ async function executeGoogleFlightsSearch(params: {
       return_date: flightParams.endDate,
       adults: String(Math.max(1, Math.round(flightParams.travelers))),
       currency: flightParams.currency,
+      stops: "2",
       hl: "en",
       api_key: flightParams.apiKey,
     });
@@ -531,7 +610,7 @@ function extractAirbnbPrices(
   return { totalPrice: resolvedTotal, nightlyRate: resolvedNightly };
 }
 
-function parseAirbnbResults(
+function parseAirbnbCandidates(
   payload: unknown,
   params: {
     engine: LiveTravelEngine;
@@ -542,9 +621,9 @@ function parseAirbnbResults(
     travelers: number;
     maxNightlyPrice: number;
   }
-): LiveStayResult | null {
+): LiveStayResult[] {
   const root = asRecord(payload);
-  if (!root || root.error) return null;
+  if (!root || root.error) return [];
 
   const rawItems =
     (Array.isArray(root.properties) ? root.properties : null) ??
@@ -614,10 +693,10 @@ function parseAirbnbResults(
     });
   }
 
-  return pickBestStayCandidate(candidates, params.maxNightlyPrice);
+  return pickDiverseStayCandidates(candidates, params.maxNightlyPrice, 3);
 }
 
-function parseGoogleHotelsResults(
+function parseGoogleHotelsCandidates(
   payload: unknown,
   params: {
     engine: LiveTravelEngine;
@@ -625,9 +704,9 @@ function parseGoogleHotelsResults(
     nights: number;
     maxNightlyPrice: number;
   }
-): LiveStayResult | null {
+): LiveStayResult[] {
   const root = asRecord(payload);
-  if (!root || root.error) return null;
+  if (!root || root.error) return [];
 
   const rawProperties = Array.isArray(root.properties) ? root.properties : [];
   const candidates: LiveStayResult[] = [];
@@ -711,40 +790,87 @@ function parseGoogleHotelsResults(
     });
   }
 
-  return pickBestStayCandidate(candidates, params.maxNightlyPrice);
+  return pickDiverseStayCandidates(candidates, params.maxNightlyPrice, 3);
 }
 
-function pickBestStayCandidate(
-  candidates: LiveStayResult[],
-  maxNightlyPrice: number
-): LiveStayResult | null {
-  if (candidates.length === 0) return null;
+function scoreStayCandidate(candidate: LiveStayResult): number {
+  return (
+    (candidate.isDirectListing ? 10 : 0) +
+    (candidate.rating ?? 4.2) * 2 +
+    (candidate.photos?.length ? 1 : 0)
+  );
+}
 
-  const withinBudget = candidates.filter(
+function pickDiverseStayCandidates(
+  candidates: LiveStayResult[],
+  maxNightlyPrice: number,
+  limit = 3
+): LiveStayResult[] {
+  if (candidates.length === 0) return [];
+
+  const deduped: LiveStayResult[] = [];
+  const seenNames = new Set<string>();
+  for (const candidate of candidates) {
+    const key = candidate.name.toLowerCase().trim();
+    if (!key || seenNames.has(key)) continue;
+    seenNames.add(key);
+    deduped.push(candidate);
+  }
+
+  const withinBudget = deduped.filter(
     (c) => c.nightlyRate <= maxNightlyPrice * 1.05
   );
-  const pool = withinBudget.length > 0 ? withinBudget : candidates;
+  const budgetPool = withinBudget.length > 0 ? withinBudget : deduped;
+  const wellRated = budgetPool.filter((c) => (c.rating ?? 4.2) >= 3.7);
+  const pool = [...(wellRated.length > 0 ? wellRated : budgetPool)].sort(
+    (a, b) => a.totalPrice - b.totalPrice
+  );
 
-  // Prefer direct listings with solid ratings and photos within budget
-  const scored = [...pool].sort((a, b) => {
-    const scoreA =
-      (a.isDirectListing ? 10 : 0) +
-      (a.rating ?? 4.2) * 2 +
-      (a.photos?.length ? 1 : 0);
-    const scoreB =
-      (b.isDirectListing ? 10 : 0) +
-      (b.rating ?? 4.2) * 2 +
-      (b.photos?.length ? 1 : 0);
-    if (scoreB !== scoreA) return scoreB - scoreA;
-    return a.totalPrice - b.totalPrice;
-  });
+  if (pool.length <= limit) return pool;
 
-  return scored[0];
+  const pickBestInSlice = (slice: LiveStayResult[]): LiveStayResult | undefined =>
+    [...slice].sort((a, b) => {
+      const scoreDiff = scoreStayCandidate(b) - scoreStayCandidate(a);
+      if (scoreDiff !== 0) return scoreDiff;
+      return a.totalPrice - b.totalPrice;
+    })[0];
+
+  const t1 = Math.max(1, Math.floor(pool.length / 3));
+  const t2 = Math.max(t1 + 1, Math.floor((pool.length * 2) / 3));
+
+  const picked: LiveStayResult[] = [];
+  const used = new Set<string>();
+
+  for (const slice of [
+    pool.slice(0, t1),
+    pool.slice(t1, t2),
+    pool.slice(t2),
+  ]) {
+    const choice = pickBestInSlice(slice);
+    if (choice) {
+      const key = choice.name.toLowerCase().trim();
+      if (!used.has(key)) {
+        used.add(key);
+        picked.push(choice);
+      }
+    }
+  }
+
+  for (const candidate of pool) {
+    if (picked.length >= limit) break;
+    const key = candidate.name.toLowerCase().trim();
+    if (!used.has(key)) {
+      used.add(key);
+      picked.push(candidate);
+    }
+  }
+
+  return picked.slice(0, limit).sort((a, b) => a.totalPrice - b.totalPrice);
 }
 
-async function fetchStayFromSerpApiAirbnb(
+async function fetchStaysFromSerpApiAirbnb(
   params: StayFetchParams
-): Promise<LiveStayResult | null> {
+): Promise<LiveStayResult[]> {
   const sp = new URLSearchParams({
     engine: "airbnb",
     q: `${params.city}, ${params.country}`,
@@ -760,7 +886,7 @@ async function fetchStayFromSerpApiAirbnb(
     `https://serpapi.com/search.json?${sp.toString()}`,
     STAY_SEARCH_TIMEOUT_MS
   );
-  return parseAirbnbResults(payload, {
+  return parseAirbnbCandidates(payload, {
     engine: "serpapi",
     city: params.city,
     checkIn: params.checkIn,
@@ -771,9 +897,9 @@ async function fetchStayFromSerpApiAirbnb(
   });
 }
 
-async function fetchStayFromSerpApiHotels(
+async function fetchStaysFromSerpApiHotels(
   params: StayFetchParams
-): Promise<LiveStayResult | null> {
+): Promise<LiveStayResult[]> {
   const sp = new URLSearchParams({
     engine: "google_hotels",
     q: `${params.city}, ${params.country}`,
@@ -790,12 +916,41 @@ async function fetchStayFromSerpApiHotels(
     `https://serpapi.com/search.json?${sp.toString()}`,
     STAY_SEARCH_TIMEOUT_MS
   );
-  return parseGoogleHotelsResults(payload, {
+  return parseGoogleHotelsCandidates(payload, {
     engine: "serpapi",
     city: params.city,
     nights: params.nights,
     maxNightlyPrice: params.maxNightlyPrice,
   });
+}
+
+function mergeStayTiers(
+  primary: LiveStayResult[],
+  secondary: LiveStayResult[],
+  maxNightlyPrice: number
+): LiveStayResult[] {
+  return pickDiverseStayCandidates(
+    [...primary, ...secondary],
+    maxNightlyPrice,
+    3
+  );
+}
+
+async function fetchSerpApiStays(
+  params: StayFetchParams
+): Promise<LiveStayResult[]> {
+  if (params.preferAirbnb) {
+    const airbnbs = await fetchStaysFromSerpApiAirbnb(params);
+    if (airbnbs.length >= 3) return airbnbs.slice(0, 3);
+    const hotels = await fetchStaysFromSerpApiHotels(params);
+    return mergeStayTiers(airbnbs, hotels, params.maxNightlyPrice);
+  }
+
+  const hotels = await fetchStaysFromSerpApiHotels(params);
+  if (hotels.length >= 3) return hotels.slice(0, 3);
+
+  const airbnbs = await fetchStaysFromSerpApiAirbnb(params);
+  return mergeStayTiers(hotels, airbnbs, params.maxNightlyPrice);
 }
 
 /**
@@ -804,25 +959,13 @@ async function fetchStayFromSerpApiHotels(
 export async function fetchSerpApiStay(
   params: StayFetchParams
 ): Promise<LiveStayResult | null> {
-  if (params.preferAirbnb) {
-    const airbnb = await fetchStayFromSerpApiAirbnb(params);
-    if (airbnb) return airbnb;
-    return fetchStayFromSerpApiHotels(params);
-  }
-
-  const hotel = await fetchStayFromSerpApiHotels(params);
-  if (hotel?.isDirectListing) return hotel;
-
-  const airbnb = await fetchStayFromSerpApiAirbnb(params);
-  return airbnb ?? hotel;
+  const stays = await fetchSerpApiStays(params);
+  return stays[0] ?? null;
 }
 
-/**
- * Fetches a direct Airbnb listing from SearchApi.
- */
-export async function fetchSearchApiAirbnb(
+async function fetchSearchApiAirbnbs(
   params: StayFetchParams
-): Promise<LiveStayResult | null> {
+): Promise<LiveStayResult[]> {
   const sp = new URLSearchParams({
     engine: "airbnb",
     q: `${params.city}, ${params.country}`,
@@ -838,7 +981,7 @@ export async function fetchSearchApiAirbnb(
     `https://www.searchapi.io/api/v1/search?${sp.toString()}`,
     STAY_SEARCH_TIMEOUT_MS
   );
-  return parseAirbnbResults(payload, {
+  return parseAirbnbCandidates(payload, {
     engine: "searchapi",
     city: params.city,
     checkIn: params.checkIn,
@@ -850,11 +993,18 @@ export async function fetchSearchApiAirbnb(
 }
 
 /**
- * Fetches a verified hotel listing from SearchApi Google Hotels.
+ * Fetches a direct Airbnb listing from SearchApi.
  */
-export async function fetchSearchApiHotel(
+export async function fetchSearchApiAirbnb(
   params: StayFetchParams
 ): Promise<LiveStayResult | null> {
+  const stays = await fetchSearchApiAirbnbs(params);
+  return stays[0] ?? null;
+}
+
+async function fetchSearchApiHotels(
+  params: StayFetchParams
+): Promise<LiveStayResult[]> {
   const sp = new URLSearchParams({
     engine: "google_hotels",
     q: `${params.city}, ${params.country}`,
@@ -870,7 +1020,7 @@ export async function fetchSearchApiHotel(
     `https://www.searchapi.io/api/v1/search?${sp.toString()}`,
     STAY_SEARCH_TIMEOUT_MS
   );
-  return parseGoogleHotelsResults(payload, {
+  return parseGoogleHotelsCandidates(payload, {
     engine: "searchapi",
     city: params.city,
     nights: params.nights,
@@ -878,28 +1028,36 @@ export async function fetchSearchApiHotel(
   });
 }
 
-async function fetchSearchApiStay(
+/**
+ * Fetches a verified hotel listing from SearchApi Google Hotels.
+ */
+export async function fetchSearchApiHotel(
   params: StayFetchParams
 ): Promise<LiveStayResult | null> {
-  if (params.preferAirbnb) {
-    const airbnb = await fetchSearchApiAirbnb(params);
-    if (airbnb) return airbnb;
-    return fetchSearchApiHotel(params);
-  }
-
-  const hotel = await fetchSearchApiHotel(params);
-  if (hotel?.isDirectListing) return hotel;
-
-  const airbnb = await fetchSearchApiAirbnb(params);
-  return airbnb ?? hotel;
+  const stays = await fetchSearchApiHotels(params);
+  return stays[0] ?? null;
 }
 
-/**
- * Optional live Airbnb actor probe via Apify REST API (used when Apify is the configured engine).
- */
-export async function fetchApifyLiveSummary(
+async function fetchSearchApiStays(
   params: StayFetchParams
-): Promise<LiveStayResult | null> {
+): Promise<LiveStayResult[]> {
+  if (params.preferAirbnb) {
+    const airbnbs = await fetchSearchApiAirbnbs(params);
+    if (airbnbs.length >= 3) return airbnbs.slice(0, 3);
+    const hotels = await fetchSearchApiHotels(params);
+    return mergeStayTiers(airbnbs, hotels, params.maxNightlyPrice);
+  }
+
+  const hotels = await fetchSearchApiHotels(params);
+  if (hotels.length >= 3) return hotels.slice(0, 3);
+
+  const airbnbs = await fetchSearchApiAirbnbs(params);
+  return mergeStayTiers(hotels, airbnbs, params.maxNightlyPrice);
+}
+
+async function fetchApifyStays(
+  params: StayFetchParams
+): Promise<LiveStayResult[]> {
   const endpoint = `https://api.apify.com/v2/acts/jupri~airbnb/run-sync-get-dataset-items?token=${encodeURIComponent(
     params.apiKey
   )}&timeout=10&memory=512`;
@@ -916,13 +1074,13 @@ export async function fetchApifyLiveSummary(
       adults: Math.max(1, Math.round(params.travelers)),
       currency: params.currency,
       maxPrice: Math.max(25, Math.round(params.maxNightlyPrice)),
-      limit: 5,
+      limit: 8,
     }),
   });
 
-  if (!Array.isArray(payload)) return null;
+  if (!Array.isArray(payload)) return [];
 
-  return parseAirbnbResults(
+  return parseAirbnbCandidates(
     { properties: payload },
     {
       engine: "apify",
@@ -934,6 +1092,16 @@ export async function fetchApifyLiveSummary(
       maxNightlyPrice: params.maxNightlyPrice,
     }
   );
+}
+
+/**
+ * Optional live Airbnb actor probe via Apify REST API (used when Apify is the configured engine).
+ */
+export async function fetchApifyLiveSummary(
+  params: StayFetchParams
+): Promise<LiveStayResult | null> {
+  const stays = await fetchApifyStays(params);
+  return stays[0] ?? null;
 }
 
 /**
@@ -1004,7 +1172,7 @@ async function fetchBestLiveFlight(
   return null;
 }
 
-async function fetchBestLiveStay(
+async function fetchBestLiveStays(
   card: ItineraryCard,
   brief: TripBrief,
   checkIn: string,
@@ -1012,11 +1180,11 @@ async function fetchBestLiveStay(
   nights: number,
   maxNightlyPrice: number,
   effectiveKeys: ReturnType<typeof resolveEffectiveTravelKeys>
-): Promise<LiveStayResult | null> {
+): Promise<LiveStayResult[]> {
   const preferAirbnb = card.stay.type === "airbnb-apartment";
 
   if (effectiveKeys.serpApiKey) {
-    const serpStay = await fetchSerpApiStay({
+    const serpStays = await fetchSerpApiStays({
       apiKey: effectiveKeys.serpApiKey,
       city: card.destinationCity,
       country: card.destinationCountry,
@@ -1028,11 +1196,11 @@ async function fetchBestLiveStay(
       maxNightlyPrice,
       preferAirbnb,
     });
-    if (serpStay) return serpStay;
+    if (serpStays.length > 0) return serpStays;
   }
 
   if (effectiveKeys.searchApiKey) {
-    const searchApiStay = await fetchSearchApiStay({
+    const searchApiStays = await fetchSearchApiStays({
       apiKey: effectiveKeys.searchApiKey,
       city: card.destinationCity,
       country: card.destinationCountry,
@@ -1044,11 +1212,11 @@ async function fetchBestLiveStay(
       maxNightlyPrice,
       preferAirbnb,
     });
-    if (searchApiStay) return searchApiStay;
+    if (searchApiStays.length > 0) return searchApiStays;
   }
 
   if (effectiveKeys.apifyApiToken) {
-    const apifyStay = await fetchApifyLiveSummary({
+    const apifyStays = await fetchApifyStays({
       apiKey: effectiveKeys.apifyApiToken,
       city: card.destinationCity,
       country: card.destinationCountry,
@@ -1060,20 +1228,31 @@ async function fetchBestLiveStay(
       maxNightlyPrice,
       preferAirbnb: true,
     });
-    if (apifyStay) return apifyStay;
+    if (apifyStays.length > 0) return apifyStays;
   }
 
-  return null;
+  return [];
 }
 
 function formatEngineSourceLabel(engine: LiveTravelEngine): string {
   switch (engine) {
     case "serpapi":
-      return "Live via SerpApi";
+      return "Live · SerpApi";
     case "searchapi":
-      return "Live via SearchApi";
+      return "Live · SearchApi";
     case "apify":
-      return "Live via Apify";
+      return "Live · Apify";
+  }
+}
+
+function formatFlightSourceLabel(engine: LiveTravelEngine): string {
+  switch (engine) {
+    case "serpapi":
+      return "Google Flights · SerpApi";
+    case "searchapi":
+      return "Google Flights · SearchApi";
+    case "apify":
+      return "Google Flights · Live";
   }
 }
 
@@ -1090,68 +1269,48 @@ function engineToGroundingMode(
   }
 }
 
-function extractAirbnbRoomListingUrl(
-  rawUrl: string,
+function liveStayToSummary(
+  liveStay: LiveStayResult,
+  nights: number,
   checkIn: string,
   checkOut: string,
-  travelers: number
-): string | null {
-  try {
-    const parsed = new URL(rawUrl);
-    if (
-      parsed.hostname.toLowerCase().includes("airbnb.") &&
-      /\/rooms\/\d+/.test(parsed.pathname)
-    ) {
-      return (
-        formatAirbnbRoomUrl(parsed.toString(), checkIn, checkOut, travelers) ??
-        null
-      );
-    }
-    return null;
-  } catch {
-    return null;
-  }
-}
-
-async function searchDirectAirbnbListingFallback(
-  city: string,
-  country: string,
-  checkIn: string,
-  checkOut: string,
-  travelers: number,
-  keys: UserApiKeys
-): Promise<{ url: string; title: string } | null> {
-  const deepseekKey =
-    keys.deepseekApiKey?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
-  const tavilyKey = process.env.TAVILY_API_KEY?.trim();
-  if (!deepseekKey && !tavilyKey) return null;
-
-  try {
-    const result = await runLiveWebSearch(
-      [`site:airbnb.com/rooms "${city}" ${country}`],
-      deepseekKey
-    );
-    for (const snippet of result.snippets) {
-      const formatted = extractAirbnbRoomListingUrl(
-        snippet.url,
-        checkIn,
-        checkOut,
-        travelers
-      );
-      if (formatted) {
-        const cleanTitle = snippet.title
-          .replace(/\s*[-|·]\s*Airbnb.*$/i, "")
-          .trim();
-        return {
-          url: formatted,
-          title: cleanTitle || `${city} Airbnb Listing`,
-        };
-      }
-    }
-    return null;
-  } catch {
-    return null;
-  }
+  currency: Currency,
+  fallbackHighlights: string[],
+  checkedAt: string
+): StaySummary {
+  return {
+    name: liveStay.name,
+    type: liveStay.type,
+    neighborhood: liveStay.neighborhood,
+    nights,
+    nightlyRate: liveStay.nightlyRate,
+    checkIn,
+    checkOut,
+    highlights:
+      liveStay.highlights.length > 0 ? liveStay.highlights : fallbackHighlights,
+    ...(liveStay.rating !== undefined ? { rating: liveStay.rating } : {}),
+    ...(liveStay.reviewCount !== undefined
+      ? { reviewCount: liveStay.reviewCount }
+      : {}),
+    ...(liveStay.badges?.length ? { badges: liveStay.badges } : {}),
+    ...(liveStay.photos?.length ? { photos: liveStay.photos } : {}),
+    ...(liveStay.directListingUrl
+      ? { directListingUrl: liveStay.directListingUrl }
+      : {}),
+    isDirectListing: liveStay.isDirectListing,
+    isLivePrice: true,
+    price: {
+      amount: liveStay.totalPrice,
+      currency,
+      isEstimate: false,
+      sourceLabel: formatEngineSourceLabel(liveStay.engine),
+      checkedAt,
+      ...(liveStay.directListingUrl
+        ? { sourceUrl: liveStay.directListingUrl }
+        : {}),
+    },
+    bookingLinks: [],
+  };
 }
 
 function mergeWeatherVibeTag(
@@ -1169,7 +1328,7 @@ function mergeWeatherVibeTag(
 
 /**
  * Enriches a candidate itinerary in parallel with verified Wikipedia/Wikimedia city photography,
- * live Open-Meteo weather context, live Google Flights fares & booking requests, and direct Airbnb/hotel listings.
+ * live Open-Meteo weather context, live Google Flights fares & booking requests, and up to 3 tiered Airbnb/hotel options.
  */
 export async function enrichItineraryWithLiveTravelData(
   card: ItineraryCard,
@@ -1183,40 +1342,28 @@ export async function enrichItineraryWithLiveTravelData(
   const flightCap = Math.max(50, Math.round(brief.totalBudget * 0.44));
   const stayCap = Math.max(50, Math.round(brief.totalBudget * 0.5));
   const maxNightly = Math.max(25, Math.round(stayCap / nights));
-  const hasPaidTravelEngine = effectiveKeys.configuredEngines.length > 0;
 
-  const [cityPhotoUrl, weatherHint, liveFlight, liveStay, airbnbFallback] =
-    await Promise.all([
-      fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
-      fetchDestinationWeatherHint(card.destinationCity, card.destinationCountry),
-      fetchBestLiveFlight(
-        brief,
-        card.destinationIata,
-        resolvedDates.startDate,
-        resolvedDates.endDate,
-        flightCap,
-        effectiveKeys
-      ),
-      fetchBestLiveStay(
-        card,
-        brief,
-        resolvedDates.startDate,
-        resolvedDates.endDate,
-        nights,
-        maxNightly,
-        effectiveKeys
-      ),
-      !hasPaidTravelEngine && !card.stay.directListingUrl
-        ? searchDirectAirbnbListingFallback(
-            card.destinationCity,
-            card.destinationCountry,
-            resolvedDates.startDate,
-            resolvedDates.endDate,
-            brief.travelers,
-            keys
-          )
-        : Promise.resolve(null),
-    ]);
+  const [cityPhotoUrl, weatherHint, liveFlight, liveStays] = await Promise.all([
+    fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
+    fetchDestinationWeatherHint(card.destinationCity, card.destinationCountry),
+    fetchBestLiveFlight(
+      brief,
+      card.destinationIata,
+      resolvedDates.startDate,
+      resolvedDates.endDate,
+      flightCap,
+      effectiveKeys
+    ),
+    fetchBestLiveStays(
+      card,
+      brief,
+      resolvedDates.startDate,
+      resolvedDates.endDate,
+      nights,
+      maxNightly,
+      effectiveKeys
+    ),
+  ]);
 
   const now = new Date().toISOString();
   let updatedCard: ItineraryCard = { ...card };
@@ -1254,7 +1401,7 @@ export async function enrichItineraryWithLiveTravelData(
           amount: liveFlight.priceAmount,
           currency: brief.currency,
           isEstimate: false,
-          sourceLabel: formatEngineSourceLabel(liveFlight.engine),
+          sourceLabel: formatFlightSourceLabel(liveFlight.engine),
           checkedAt: now,
           ...(flightSourceUrl ? { sourceUrl: flightSourceUrl } : {}),
         },
@@ -1263,64 +1410,53 @@ export async function enrichItineraryWithLiveTravelData(
     };
   }
 
-  if (liveStay) {
-    updatedCard = {
-      ...updatedCard,
-      stay: {
-        name: liveStay.name,
-        type: liveStay.type,
-        neighborhood: liveStay.neighborhood,
-        nights,
-        nightlyRate: liveStay.nightlyRate,
-        checkIn: resolvedDates.startDate,
-        checkOut: resolvedDates.endDate,
-        highlights:
-          liveStay.highlights.length > 0
-            ? liveStay.highlights
-            : updatedCard.stay.highlights,
-        ...(liveStay.rating !== undefined ? { rating: liveStay.rating } : {}),
-        ...(liveStay.reviewCount !== undefined
-          ? { reviewCount: liveStay.reviewCount }
-          : {}),
-        ...(liveStay.badges?.length ? { badges: liveStay.badges } : {}),
-        ...(liveStay.photos?.length ? { photos: liveStay.photos } : {}),
-        ...(liveStay.directListingUrl
-          ? { directListingUrl: liveStay.directListingUrl }
-          : {}),
-        isDirectListing: liveStay.isDirectListing,
-        isLivePrice: true,
-        price: {
-          amount: liveStay.totalPrice,
-          currency: brief.currency,
-          isEstimate: false,
-          sourceLabel: formatEngineSourceLabel(liveStay.engine),
-          checkedAt: now,
-          ...(liveStay.directListingUrl
-            ? { sourceUrl: liveStay.directListingUrl }
-            : {}),
-        },
-        bookingLinks: [],
-      },
-    };
-  }
+  const primaryLiveStay = liveStays.at(0);
 
-  if (!liveStay && airbnbFallback) {
+  if (liveStays.length > 0) {
+    const liveSummaries = liveStays.map((stayItem) =>
+      liveStayToSummary(
+        stayItem,
+        nights,
+        resolvedDates.startDate,
+        resolvedDates.endDate,
+        brief.currency,
+        updatedCard.stay.highlights,
+        now
+      )
+    );
+    const affordableOptions = liveSummaries.filter(
+      (opt) =>
+        updatedCard.flight.price.amount + opt.price.amount <= brief.totalBudget
+    );
+    const finalStayOptions = (
+      affordableOptions.length > 0
+        ? affordableOptions
+        : [liveSummaries[0]]
+    ).slice(0, 3);
+
+    const activitiesTotalPreview = updatedCard.activities.reduce(
+      (sum, item) => sum + item.price.amount,
+      0
+    );
+    const defaultStay =
+      finalStayOptions.find(
+        (_, index) =>
+          index === 1 &&
+          updatedCard.flight.price.amount +
+            finalStayOptions[1].price.amount +
+            activitiesTotalPreview <=
+            brief.totalBudget
+      ) ?? finalStayOptions[0];
+
     updatedCard = {
       ...updatedCard,
-      stay: {
-        ...updatedCard.stay,
-        name:
-          updatedCard.stay.type === "airbnb-apartment"
-            ? airbnbFallback.title
-            : updatedCard.stay.name,
-        directListingUrl: airbnbFallback.url,
-        isDirectListing: true,
-      },
+      stay: defaultStay,
+      stayOptions: finalStayOptions,
     };
   }
 
   // Hero photo priority: Wikipedia verified city photo -> real stay photo -> existing verified -> curated/SVG
-  const verifiedStayPhoto = liveStay?.photos?.find((photo) =>
+  const verifiedStayPhoto = primaryLiveStay?.photos?.find((photo) =>
     isVerifiedDestinationImageUrl(photo)
   );
   const existingVerifiedHero =
@@ -1350,8 +1486,8 @@ export async function enrichItineraryWithLiveTravelData(
   );
   const budgetDelta = Math.round(brief.totalBudget - estimatedTotal);
 
-  const engineUsed: LiveTravelEngine | "none" =
-    liveFlight?.engine ?? liveStay?.engine ?? "none";
+  const detectedEngine = liveFlight?.engine ?? primaryLiveStay?.engine;
+  const engineUsed: LiveTravelEngine | "none" = detectedEngine ?? "none";
 
   updatedCard = attachVerifiedBookingLinks(
     {
@@ -1362,9 +1498,9 @@ export async function enrichItineraryWithLiveTravelData(
       heroAccentColor: resolvedHero.accentColor,
       estimatedTotal,
       budgetDelta,
-      ...(engineUsed !== "none"
+      ...(detectedEngine
         ? {
-            groundingMode: engineToGroundingMode(engineUsed),
+            groundingMode: engineToGroundingMode(detectedEngine),
             checkedAt: now,
           }
         : {}),
@@ -1376,7 +1512,7 @@ export async function enrichItineraryWithLiveTravelData(
     card: updatedCard,
     engineUsed,
     hasLiveFlight: Boolean(liveFlight),
-    hasLiveStay: Boolean(liveStay),
+    hasLiveStay: liveStays.length > 0,
     hasDirectListing: Boolean(updatedCard.stay.isDirectListing),
   };
 }

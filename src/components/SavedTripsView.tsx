@@ -20,6 +20,7 @@ import {
   formatDateRange,
   formatFlightStopsLabel,
   formatItinerarySummaryText,
+  getActivitiesTotal,
   getBudgetStatus,
 } from "@/components/cardHelpers";
 
@@ -210,8 +211,27 @@ export function SavedTripsView({
 
                         <div className="text-right shrink-0">
                           <div className="t-title-3 tabular-nums font-bold">
-                            {formatMoney(card.estimatedTotal, card.currency)}
+                            {formatMoney(
+                              card.flight.price.amount + card.stay.price.amount,
+                              card.currency
+                            )}
+                            {card.activities.length > 0 && (
+                              <span className="ml-1 t-caption-2 font-normal t-secondary">
+                                excl. act.
+                              </span>
+                            )}
                           </div>
+                          {card.activities.length > 0 && (
+                            <div className="t-caption-2 t-secondary tabular-nums">
+                              {formatMoney(
+                                card.flight.price.amount +
+                                  card.stay.price.amount +
+                                  getActivitiesTotal(card),
+                                card.currency
+                              )}{" "}
+                              incl. activities
+                            </div>
+                          )}
                           <span
                             className="inline-flex items-center gap-1 t-caption-1 font-semibold tabular-nums"
                             style={{

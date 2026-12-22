@@ -23,9 +23,10 @@ import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
   formatCheckedTime,
   formatFlightStopsLabel,
-  getActivitiesTotal,
   getBudgetStatus,
   getLiveGroundingBadge,
+  getPriceRanges,
+  getStayOptions,
 } from "@/components/cardHelpers";
 
 interface ItineraryCardViewProps {
@@ -54,7 +55,8 @@ export function ItineraryCardView({
 
   const budgetStatus = getBudgetStatus(card);
   const groundingBadge = getLiveGroundingBadge(card);
-  const activitiesTotal = getActivitiesTotal(card);
+  const stayOptions = getStayOptions(card);
+  const ranges = getPriceRanges(card);
   const hasActivities = card.activities.length > 0;
   const guestLabel = card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
   const stopsLabel = formatFlightStopsLabel(card.flight.stops);
@@ -184,12 +186,19 @@ export function ItineraryCardView({
       {/* Content Layer Body (Opaque --bg-cell, NEVER Liquid Glass) */}
       <div className="p-4 sm:p-5 space-y-3.5">
         {/* Cost vs Budget Summary */}
-        <div className="flex flex-wrap items-center justify-between gap-2">
-          <div className="flex items-baseline gap-2">
-            <span className="t-title-2 tabular-nums font-bold">
-              {formatMoney(card.estimatedTotal, card.currency)}
-            </span>
-            <span className="t-footnote t-secondary">est. total</span>
+        <div className="flex flex-wrap items-start justify-between gap-2">
+          <div className="min-w-0">
+            <div className="flex flex-wrap items-baseline gap-2">
+              <span className="t-title-2 tabular-nums font-bold">
+                {ranges.exclRangeLabel}
+              </span>
+              <span className="t-footnote t-secondary">excl. activities</span>
+            </div>
+            {hasActivities && (
+              <div className="mt-0.5 t-caption-1 t-secondary tabular-nums font-medium">
+                {ranges.inclRangeLabel} incl. activities
+              </div>
+            )}
           </div>
 
           <span
@@ -245,8 +254,9 @@ export function ItineraryCardView({
               aria-hidden="true"
             />
             <span>
-              Stay{" "}
-              {formatMoney(card.stay.price.amount, card.stay.price.currency)}
+              {stayOptions.length > 1
+                ? `${stayOptions.length} stays · ${ranges.stayRangeLabel}`
+                : `Stay ${formatMoney(card.stay.price.amount, card.stay.price.currency)}`}
             </span>
           </span>
 
@@ -261,7 +271,7 @@ export function ItineraryCardView({
                 aria-hidden="true"
               />
               <span>
-                Activities {formatMoney(activitiesTotal, card.currency)}
+                Activities {formatMoney(ranges.activitiesTotal, card.currency)}
               </span>
             </span>
           )}
@@ -310,6 +320,7 @@ export function ItineraryCardView({
               />
               <span className="t-caption-1 font-medium truncate">
                 {stayTypeLabel} · {card.stay.name}
+                {stayOptions.length > 1 ? ` (+${stayOptions.length - 1} options)` : ""}
               </span>
             </div>
             {typeof card.stay.rating === "number" && card.stay.rating > 0 && (

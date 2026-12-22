@@ -360,6 +360,7 @@ export const ItineraryCardSchema = z.object({
   heroAccentColor: z.string().default("#0071ec"),
   flight: FlightSummarySchema,
   stay: StaySummarySchema,
+  stayOptions: z.array(StaySummarySchema).min(1).max(3).optional(),
   activities: z.array(ActivityItemSchema).default([]),
   dayByDay: z.array(DayPlanSchema).min(1),
   sources: z

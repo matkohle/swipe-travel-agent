@@ -201,7 +201,7 @@ export function AppShell({
     };
   }, [isAccountMenuOpen]);
 
-  const navItems: Array<{
+  const desktopNavItems: Array<{
     id: AppTab;
     label: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
@@ -217,6 +217,8 @@ export function AppShell({
     { id: "taste", label: "Taste", icon: SlidersHorizontal },
     { id: "keys", label: "Keys", icon: KeyRound },
   ];
+
+  const mobileNavItems = desktopNavItems.filter((item) => item.id !== "keys");
 
   // Build readable non-truncated status banner text
   let bannerText: string | null = null;
@@ -301,7 +303,7 @@ export function AppShell({
               className="flex items-center gap-1 rounded-full p-0.5"
               aria-label="Sections"
             >
-              {navItems.map((item) => {
+              {desktopNavItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -655,11 +657,11 @@ export function AppShell({
           className="glass-bar fixed left-1/2 z-30 flex min-[900px]:hidden -translate-x-1/2 items-center justify-around gap-1 rounded-[30px] p-1.5"
           style={{
             bottom: "calc(env(safe-area-inset-bottom) + 10px)",
-            width: "min(94vw, 390px)",
+            width: "min(90vw, 330px)",
           }}
           aria-label="Main tabs"
         >
-          {navItems.map((item) => {
+          {mobileNavItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (

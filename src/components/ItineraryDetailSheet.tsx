@@ -35,8 +35,11 @@ import {
   formatDateRange,
   formatFlightStopsLabel,
   formatItinerarySummaryText,
+  getActivitiesTotal,
   getBudgetStatus,
   getLiveGroundingBadge,
+  getPriceRanges,
+  getStayOptions,
 } from "@/components/cardHelpers";
 
 interface ItineraryDetailSheetProps {
@@ -73,6 +76,9 @@ export function ItineraryDetailSheet({
     Record<string, boolean>
   >({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [selectedStayByCardId, setSelectedStayByCardId] = useState<
+    Record<string, number>
+  >({});
 
   useEffect(() => {
     if (!card) return;
@@ -85,6 +91,8 @@ export function ItineraryDetailSheet({
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [card, onClose]);
+
+  const stayOptions = useMemo(() => (card ? getStayOptions(card) : []), [card]);
 
   const bookingPostEntries = useMemo(
     () => parsePostDataEntries(card?.flight.bookingRequest?.postData),
@@ -103,43 +111,64 @@ export function ItineraryDetailSheet({
   const activeImageSrc =
     failedImageUrl === card.heroImageUrl ? fallbackSrc : card.heroImageUrl;
 
-  const budgetStatus = getBudgetStatus(card);
+  const matchedStayIndex = stayOptions.findIndex(
+    (opt) => opt.name === card.stay.name
+  );
+  const defaultStayIndex =
+    matchedStayIndex >= 0
+      ? matchedStayIndex
+      : Math.min(1, Math.max(0, stayOptions.length - 1));
+  const rawStayIndex = selectedStayByCardId[card.id] ?? defaultStayIndex;
+  const activeStayIndex = Math.min(
+    Math.max(0, rawStayIndex),
+    Math.max(0, stayOptions.length - 1)
+  );
+  const selectedStay = stayOptions[activeStayIndex] ?? card.stay;
+
+  const ranges = getPriceRanges(card);
+  const activitiesTotal = getActivitiesTotal(card);
+  const hasActivities = card.activities.length > 0;
+  const selectedExclTotal = Math.round(
+    card.flight.price.amount + selectedStay.price.amount
+  );
+  const selectedInclTotal = Math.round(selectedExclTotal + activitiesTotal);
+  const originalBudget = Math.round(card.estimatedTotal + card.budgetDelta);
+  const budgetStatus = getBudgetStatus(card, selectedInclTotal);
   const groundingBadge = getLiveGroundingBadge(card);
   const isCopied = copiedId === card.id;
   const guestLabel =
     card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
   const stopsLabel = formatFlightStopsLabel(card.flight.stops);
 
-  const visibleStayPhotos = (card.stay.photos ?? []).filter(
+  const visibleStayPhotos = (selectedStay.photos ?? []).filter(
     (url) => !failedStayPhotos[url]
   );
 
-  const directStayLink =
-    card.stay.bookingLinks.find((l) => l.kind === "direct") ??
-    (card.stay.isDirectListing && card.stay.directListingUrl
+  const singleFlightLink = card.flight.bookingLinks[0];
+  const singleStayLink =
+    selectedStay.bookingLinks[0] ??
+    (selectedStay.directListingUrl
       ? {
-          provider: card.stay.directListingUrl.includes("airbnb")
+          provider: selectedStay.directListingUrl.includes("airbnb")
             ? "Airbnb"
-            : "Property",
-          label: "Book This Property",
-          url: card.stay.directListingUrl,
+            : "Booking.com",
+          label: selectedStay.directListingUrl.includes("airbnb")
+            ? "Book on Airbnb"
+            : "Book Stay",
+          url: selectedStay.directListingUrl,
           kind: "direct" as const,
         }
       : undefined);
 
-  const secondaryStayLinks = card.stay.bookingLinks.filter(
-    (l) => !directStayLink || l.url !== directStayLink.url
-  );
-
-  const isAirbnbDirect = Boolean(
-    directStayLink &&
-      (directStayLink.url.includes("airbnb") ||
-        directStayLink.provider.toLowerCase().includes("airbnb") ||
-        card.stay.type === "airbnb-apartment")
-  );
+  const updatedCardForSelection: ItineraryCard = {
+    ...card,
+    stay: selectedStay,
+    estimatedTotal: selectedInclTotal,
+    budgetDelta: Math.round(originalBudget - selectedInclTotal),
+  };
 
   const handleCopySummary = async () => {
-    const text = formatItinerarySummaryText(card);
+    const text = formatItinerarySummaryText(card, selectedStay);
     try {
       await navigator.clipboard.writeText(text);
       setCopiedId(card.id);
@@ -265,8 +294,8 @@ export function ItineraryDetailSheet({
               </div>
             </div>
 
-            <div className="p-4 flex flex-wrap items-center justify-between gap-3">
-              <div>
+            <div className="p-4 flex flex-wrap items-start justify-between gap-3">
+              <div className="min-w-0">
                 <div className="flex items-center gap-1.5 t-caption-1 t-secondary">
                   <Calendar
                     className="h-3.5 w-3.5"
@@ -280,12 +309,25 @@ export function ItineraryDetailSheet({
                     )}
                   </span>
                 </div>
-                <div className="mt-1 flex items-baseline gap-2">
+                <div className="mt-1 flex flex-wrap items-baseline gap-2">
                   <span className="t-title-2 tabular-nums font-bold">
-                    {formatMoney(card.estimatedTotal, card.currency)}
+                    {ranges.exclRangeLabel}
                   </span>
-                  <span className="t-footnote t-secondary">estimated total</span>
+                  <span className="t-footnote t-secondary">excl. activities</span>
                 </div>
+                {hasActivities && (
+                  <div className="mt-0.5 t-caption-1 t-secondary tabular-nums font-medium">
+                    {ranges.inclRangeLabel} incl. activities
+                  </div>
+                )}
+                {stayOptions.length > 1 && (
+                  <div className="mt-1 t-caption-1 t-secondary tabular-nums">
+                    Selected stay: {formatMoney(selectedExclTotal, card.currency)}
+                    {hasActivities
+                      ? ` excl. · ${formatMoney(selectedInclTotal, card.currency)} incl. activities`
+                      : ""}
+                  </div>
+                )}
               </div>
 
               <span
@@ -422,7 +464,7 @@ export function ItineraryDetailSheet({
                   )}
                 </div>
                 <div className="t-caption-2 t-secondary">
-                  {card.flight.isLivePrice ? "live round-trip" : "round-trip est."}
+                  {card.flight.isLivePrice ? "live round-trip" : "round-trip"}
                 </div>
               </div>
             </div>
@@ -451,9 +493,9 @@ export function ItineraryDetailSheet({
               {formatCheckedTime(card.flight.price.checkedAt)}
             </div>
 
-            {/* Direct Google Flights / Airline POST Checkout + Search Links */}
+            {/* Single Verified Flight Booking Action */}
             <div className="flex flex-wrap gap-2 pt-1">
-              {card.flight.bookingRequest && (
+              {card.flight.bookingRequest ? (
                 <form
                   method="POST"
                   action={card.flight.bookingRequest.url}
@@ -474,7 +516,7 @@ export function ItineraryDetailSheet({
                     style={{ padding: "0 16px" }}
                   >
                     <span>
-                      Book with {card.flight.bookingRequest.bookWith}
+                      Book Flight · {card.flight.bookingRequest.bookWith}
                     </span>
                     <ExternalLink
                       className="h-3.5 w-3.5"
@@ -483,33 +525,151 @@ export function ItineraryDetailSheet({
                     />
                   </button>
                 </form>
+              ) : (
+                singleFlightLink && (
+                  <a
+                    href={singleFlightLink.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
+                    style={{ padding: "0 16px" }}
+                  >
+                    <span>
+                      {singleFlightLink.label || "Book Flight"}
+                    </span>
+                    <ExternalLink
+                      className="h-3.5 w-3.5"
+                      strokeWidth={2.2}
+                      aria-hidden="true"
+                    />
+                  </a>
+                )
               )}
-
-              {card.flight.bookingLinks.map((link) => (
-                <a
-                  key={`${link.provider}-${link.url}`}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
-                  style={{ padding: "0 14px" }}
-                >
-                  <span>{link.provider}</span>
-                  <ExternalLink
-                    className="h-3.5 w-3.5"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </a>
-              ))}
             </div>
           </section>
 
-          {/* Bookable Stay Card */}
+          {/* Bookable Stay Picker (3 Options) & Single Booking Link */}
           <section
             aria-labelledby={`${titleId}-stay`}
-            className="apple-card p-4 space-y-3"
+            className="apple-card p-4 space-y-3.5"
           >
+            {stayOptions.length > 1 && (
+              <div className="space-y-2">
+                <div className="flex items-center justify-between gap-2">
+                  <span className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
+                    Choose Your Stay ({stayOptions.length} options)
+                  </span>
+                  <span className="t-caption-1 t-secondary tabular-nums">
+                    {ranges.stayRangeLabel}
+                  </span>
+                </div>
+                <div
+                  className="grid grid-cols-1 gap-2"
+                  role="radiogroup"
+                  aria-label="Accommodation options"
+                >
+                  {stayOptions.map((option, idx) => {
+                    const isSelected = idx === activeStayIndex;
+                    const tierLabel =
+                      stayOptions.length === 3
+                        ? idx === 0
+                          ? "Smart Value"
+                          : idx === 1
+                            ? "Boutique Pick"
+                            : "Elevated Stay"
+                        : idx === 0
+                          ? "Value Option"
+                          : `Option ${idx + 1}`;
+
+                    return (
+                      <button
+                        key={`${option.name}-${idx}`}
+                        type="button"
+                        role="radio"
+                        aria-checked={isSelected}
+                        onClick={() =>
+                          setSelectedStayByCardId((prev) => ({
+                            ...prev,
+                            [card.id]: idx,
+                          }))
+                        }
+                        className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors cursor-pointer"
+                        style={{
+                          background: "var(--bg-grouped)",
+                          border: isSelected
+                            ? "1.5px solid var(--accent-fill)"
+                            : "0.5px solid var(--separator)",
+                        }}
+                      >
+                        <div className="min-w-0 flex-1">
+                          <div className="flex flex-wrap items-center gap-1.5">
+                            <span
+                              className="t-caption-2 font-semibold uppercase tracking-wide"
+                              style={{
+                                color: isSelected
+                                  ? "var(--accent-text)"
+                                  : "var(--label-2)",
+                              }}
+                            >
+                              {tierLabel}
+                            </span>
+                            {typeof option.rating === "number" &&
+                              option.rating > 0 && (
+                                <span className="inline-flex items-center gap-0.5 t-caption-2 font-semibold t-secondary tabular-nums">
+                                  <Star
+                                    className="h-3 w-3 fill-current"
+                                    style={{ color: "var(--orange-text)" }}
+                                    aria-hidden="true"
+                                  />
+                                  {option.rating.toFixed(1)}
+                                </span>
+                              )}
+                          </div>
+                          <div className="t-subhead font-semibold truncate">
+                            {option.name}
+                          </div>
+                          <div className="t-caption-2 t-secondary truncate">
+                            {ACCOMMODATION_LABELS[option.type]} ·{" "}
+                            {option.neighborhood}
+                          </div>
+                        </div>
+
+                        <div className="flex items-center gap-2.5 shrink-0">
+                          <div className="text-right tabular-nums">
+                            <div className="t-subhead font-bold">
+                              {formatMoney(
+                                option.price.amount,
+                                option.price.currency
+                              )}
+                            </div>
+                            <div className="t-caption-2 t-secondary">
+                              {formatMoney(
+                                option.nightlyRate,
+                                option.price.currency
+                              )}
+                              /n
+                            </div>
+                          </div>
+                          <span
+                            className="flex h-5 w-5 items-center justify-center rounded-full"
+                            style={{
+                              background: isSelected
+                                ? "var(--accent-fill)"
+                                : "var(--fill-2)",
+                              color: isSelected ? "#ffffff" : "transparent",
+                            }}
+                            aria-hidden="true"
+                          >
+                            <Check className="h-3 w-3" strokeWidth={2.5} />
+                          </span>
+                        </div>
+                      </button>
+                    );
+                  })}
+                </div>
+              </div>
+            )}
+
             <div className="flex items-start justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
                 <span
@@ -528,9 +688,9 @@ export function ItineraryDetailSheet({
                 <div className="min-w-0">
                   <div className="flex flex-wrap items-center gap-2">
                     <h3 id={`${titleId}-stay`} className="t-headline">
-                      {card.stay.name}
+                      {selectedStay.name}
                     </h3>
-                    {card.stay.isLivePrice && (
+                    {selectedStay.isLivePrice && (
                       <span
                         className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
                         style={{
@@ -543,28 +703,35 @@ export function ItineraryDetailSheet({
                     )}
                   </div>
                   <p className="t-footnote t-secondary">
-                    {ACCOMMODATION_LABELS[card.stay.type]} ·{" "}
-                    {card.stay.neighborhood}
+                    {ACCOMMODATION_LABELS[selectedStay.type]} ·{" "}
+                    {selectedStay.neighborhood}
                   </p>
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <div className="t-headline tabular-nums">
-                  {formatMoney(card.stay.price.amount, card.stay.price.currency)}
+                  {formatMoney(
+                    selectedStay.price.amount,
+                    selectedStay.price.currency
+                  )}
                 </div>
                 <div className="t-caption-2 tabular-nums t-secondary">
-                  {card.stay.nights}n ·{" "}
-                  {formatMoney(card.stay.nightlyRate, card.stay.price.currency)}
+                  {selectedStay.nights}n ·{" "}
+                  {formatMoney(
+                    selectedStay.nightlyRate,
+                    selectedStay.price.currency
+                  )}
                   /night
                 </div>
               </div>
             </div>
 
             {/* Stay Rating & Badges */}
-            {(typeof card.stay.rating === "number" ||
-              (card.stay.badges && card.stay.badges.length > 0)) && (
+            {(typeof selectedStay.rating === "number" ||
+              (selectedStay.badges && selectedStay.badges.length > 0)) && (
               <div className="flex flex-wrap items-center gap-2">
-                {typeof card.stay.rating === "number" && card.stay.rating > 0 && (
+                {typeof selectedStay.rating === "number" &&
+                  selectedStay.rating > 0 && (
                   <span
                     className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 t-caption-1 font-semibold tabular-nums"
                     style={{
@@ -577,18 +744,18 @@ export function ItineraryDetailSheet({
                       style={{ color: "var(--orange-text)" }}
                       aria-hidden="true"
                     />
-                    <span>{card.stay.rating.toFixed(2)}</span>
-                    {typeof card.stay.reviewCount === "number" &&
-                      card.stay.reviewCount > 0 && (
+                    <span>{selectedStay.rating.toFixed(2)}</span>
+                    {typeof selectedStay.reviewCount === "number" &&
+                      selectedStay.reviewCount > 0 && (
                         <span className="t-secondary font-normal">
-                          ({card.stay.reviewCount.toLocaleString("en-US")}{" "}
+                          ({selectedStay.reviewCount.toLocaleString("en-US")}{" "}
                           reviews)
                         </span>
                       )}
                   </span>
                 )}
 
-                {card.stay.badges?.map((badge) => (
+                {selectedStay.badges?.map((badge) => (
                   <span
                     key={badge}
                     className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 t-caption-1 font-semibold"
@@ -612,7 +779,7 @@ export function ItineraryDetailSheet({
             {visibleStayPhotos.length > 0 && (
               <div
                 className="flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory"
-                aria-label={`${card.stay.name} photos`}
+                aria-label={`${selectedStay.name} photos`}
               >
                 {visibleStayPhotos.map((photoUrl, index) => (
                   <div
@@ -626,7 +793,7 @@ export function ItineraryDetailSheet({
                     {/* eslint-disable-next-line @next/next/no-img-element -- external stay gallery photo */}
                     <img
                       src={photoUrl}
-                      alt={`${card.stay.name} photo ${index + 1}`}
+                      alt={`${selectedStay.name} photo ${index + 1}`}
                       onError={() =>
                         setFailedStayPhotos((prev) => ({
                           ...prev,
@@ -640,9 +807,9 @@ export function ItineraryDetailSheet({
               </div>
             )}
 
-            {card.stay.highlights.length > 0 && (
+            {selectedStay.highlights.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
-                {card.stay.highlights.map((highlight) => (
+                {selectedStay.highlights.map((highlight) => (
                   <span
                     key={highlight}
                     className="rounded-full px-2.5 py-1 t-caption-1 font-medium"
@@ -659,51 +826,29 @@ export function ItineraryDetailSheet({
             )}
 
             <div className="t-caption-1 t-secondary">
-              Check-in {card.stay.checkIn} · Check-out {card.stay.checkOut} ·{" "}
-              {card.stay.price.sourceLabel} ·{" "}
-              {formatCheckedTime(card.stay.price.checkedAt)}
+              Check-in {selectedStay.checkIn} · Check-out {selectedStay.checkOut}{" "}
+              · {selectedStay.price.sourceLabel} ·{" "}
+              {formatCheckedTime(selectedStay.price.checkedAt)}
             </div>
 
-            <div className="flex flex-wrap gap-2 pt-1">
-              {directStayLink && (
+            {singleStayLink && (
+              <div className="flex flex-wrap gap-2 pt-1">
                 <a
-                  href={directStayLink.url}
+                  href={singleStayLink.url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
                   style={{ padding: "0 16px" }}
                 >
-                  <span>
-                    {isAirbnbDirect
-                      ? "Open Exact Airbnb Listing"
-                      : "Book This Property"}
-                  </span>
+                  <span>{singleStayLink.label || "Book Stay"}</span>
                   <ExternalLink
                     className="h-3.5 w-3.5"
                     strokeWidth={2.2}
                     aria-hidden="true"
                   />
                 </a>
-              )}
-
-              {secondaryStayLinks.map((link) => (
-                <a
-                  key={`${link.provider}-${link.url}`}
-                  href={link.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
-                  style={{ padding: "0 14px" }}
-                >
-                  <span>{link.provider}</span>
-                  <ExternalLink
-                    className="h-3.5 w-3.5"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </a>
-              ))}
-            </div>
+              </div>
+            )}
           </section>
 
           {/* Day-by-Day Plan & Activities */}
@@ -812,7 +957,7 @@ export function ItineraryDetailSheet({
                             </div>
 
                             <div className="flex flex-wrap gap-2">
-                              {act.bookingLinks.map((link) => (
+                              {act.bookingLinks.slice(0, 1).map((link) => (
                                 <a
                                   key={`${act.id}-${link.provider}-${link.url}`}
                                   href={link.url}
@@ -821,7 +966,7 @@ export function ItineraryDetailSheet({
                                   className="apple-btn apple-btn--tinted text-[0.875rem] no-underline"
                                   style={{ padding: "0 12px" }}
                                 >
-                                  <span>Book Activity · {link.provider}</span>
+                                  <span>Book Activity</span>
                                   <ExternalLink
                                     className="h-3.5 w-3.5"
                                     strokeWidth={2}
@@ -914,7 +1059,7 @@ export function ItineraryDetailSheet({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onSave?.(card);
+                  onSave?.(updatedCardForSelection);
                 }}
                 className="apple-btn apple-btn--prominent flex-1"
               >
