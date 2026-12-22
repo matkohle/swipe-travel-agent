@@ -844,13 +844,47 @@ export function useTravelApp() {
     resetInMemoryWorkspace();
   }, [resetInMemoryWorkspace]);
 
-  const setSelectedProvider = useCallback((provider: AIProviderChoice) => {
-    const parsed = AIProviderChoiceSchema.safeParse(provider);
-    if (!parsed.success) return;
-    selectedProviderRef.current = parsed.data;
-    setSelectedProviderState(parsed.data);
-    savePreferredProvider(parsed.data, userRef.current?.email);
-  }, []);
+  const setSelectedProvider = useCallback(
+    (
+      provider: AIProviderChoice,
+      options: { refresh?: boolean; overrideKeys?: UserApiKeys } = {}
+    ) => {
+      const parsed = AIProviderChoiceSchema.safeParse(provider);
+      if (!parsed.success) return;
+      const changed = selectedProviderRef.current !== parsed.data;
+      selectedProviderRef.current = parsed.data;
+      setSelectedProviderState(parsed.data);
+      savePreferredProvider(parsed.data, userRef.current?.email);
+
+      const shouldRefresh = options.refresh !== false;
+      if (
+        shouldRefresh &&
+        userRef.current &&
+        hasCompletedOnboardingRef.current &&
+        (changed || deckRef.current.length === 0)
+      ) {
+        if (offlineDemoRef.current) {
+          offlineDemoRef.current = false;
+          setOfflineDemoState(false);
+          syncOfflineQueryParam(false);
+        }
+        setError(null);
+        setNotice(null);
+        batchIndexRef.current = 0;
+        void executeFetch({
+          targetBrief: briefRef.current,
+          targetTaste: tasteProfileRef.current,
+          targetSaved: savedTripsRef.current,
+          targetDeck: [],
+          targetProvider: parsed.data,
+          targetApiKeys: options.overrideKeys ?? apiKeysRef.current,
+          useOfflineDemo: false,
+          mode: "replace",
+        });
+      }
+    },
+    [executeFetch]
+  );
 
   const saveApiKeys = useCallback((next: UserApiKeys): UserApiKeys => {
     const normalized = normalizeUserApiKeys(next);
@@ -933,36 +967,43 @@ export function useTravelApp() {
     []
   );
 
-  const refreshDeckWithCurrentKeys = useCallback(async () => {
-    if (!userRef.current || !hasCompletedOnboardingRef.current) {
-      return;
-    }
-    const keys = apiKeysRef.current;
-    const hasCustomLiveKey = Boolean(
-      keys.geminiApiKey ||
-        keys.deepseekApiKey ||
-        keys.serpApiKey ||
-        keys.searchApiKey ||
-        keys.apifyApiToken
-    );
-    if (hasCustomLiveKey && offlineDemoRef.current) {
-      offlineDemoRef.current = false;
-      setOfflineDemoState(false);
-      syncOfflineQueryParam(false);
-    }
-    setError(null);
-    batchIndexRef.current = 0;
-    await executeFetch({
-      targetBrief: briefRef.current,
-      targetTaste: tasteProfileRef.current,
-      targetSaved: savedTripsRef.current,
-      targetDeck: [],
-      targetProvider: selectedProviderRef.current,
-      targetApiKeys: keys,
-      useOfflineDemo: offlineDemoRef.current,
-      mode: "replace",
-    });
-  }, [executeFetch]);
+  const refreshDeckWithCurrentKeys = useCallback(
+    async (overrideKeys?: UserApiKeys, overrideProvider?: AIProviderChoice) => {
+      if (!userRef.current || !hasCompletedOnboardingRef.current) {
+        return;
+      }
+      const keys = overrideKeys
+        ? normalizeUserApiKeys(overrideKeys)
+        : apiKeysRef.current;
+      const providerToUse = overrideProvider ?? selectedProviderRef.current;
+      const hasCustomLiveKey = Boolean(
+        keys.geminiApiKey ||
+          keys.deepseekApiKey ||
+          keys.serpApiKey ||
+          keys.searchApiKey ||
+          keys.apifyApiToken
+      );
+      if (hasCustomLiveKey && offlineDemoRef.current) {
+        offlineDemoRef.current = false;
+        setOfflineDemoState(false);
+        syncOfflineQueryParam(false);
+      }
+      setError(null);
+      setNotice(null);
+      batchIndexRef.current = 0;
+      await executeFetch({
+        targetBrief: briefRef.current,
+        targetTaste: tasteProfileRef.current,
+        targetSaved: savedTripsRef.current,
+        targetDeck: [],
+        targetProvider: providerToUse,
+        targetApiKeys: keys,
+        useOfflineDemo: offlineDemoRef.current,
+        mode: "replace",
+      });
+    },
+    [executeFetch]
+  );
 
   const setOfflineDemo = useCallback(
     (enabled: boolean) => {

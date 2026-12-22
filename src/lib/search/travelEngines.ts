@@ -9,6 +9,8 @@ import {
   resolveDestinationHeroImage,
 } from "@/lib/constants/images";
 import { fetchVerifiedCityPhoto } from "@/lib/search/destinationMedia";
+import { runLiveWebSearch } from "@/lib/search/liveSearch";
+import { fetchDestinationWeatherHint } from "@/lib/search/openWeather";
 import type {
   AccommodationType,
   Currency,
@@ -1088,9 +1090,86 @@ function engineToGroundingMode(
   }
 }
 
+function extractAirbnbRoomListingUrl(
+  rawUrl: string,
+  checkIn: string,
+  checkOut: string,
+  travelers: number
+): string | null {
+  try {
+    const parsed = new URL(rawUrl);
+    if (
+      parsed.hostname.toLowerCase().includes("airbnb.") &&
+      /\/rooms\/\d+/.test(parsed.pathname)
+    ) {
+      return (
+        formatAirbnbRoomUrl(parsed.toString(), checkIn, checkOut, travelers) ??
+        null
+      );
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+async function searchDirectAirbnbListingFallback(
+  city: string,
+  country: string,
+  checkIn: string,
+  checkOut: string,
+  travelers: number,
+  keys: UserApiKeys
+): Promise<{ url: string; title: string } | null> {
+  const deepseekKey =
+    keys.deepseekApiKey?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
+  const tavilyKey = process.env.TAVILY_API_KEY?.trim();
+  if (!deepseekKey && !tavilyKey) return null;
+
+  try {
+    const result = await runLiveWebSearch(
+      [`site:airbnb.com/rooms "${city}" ${country}`],
+      deepseekKey
+    );
+    for (const snippet of result.snippets) {
+      const formatted = extractAirbnbRoomListingUrl(
+        snippet.url,
+        checkIn,
+        checkOut,
+        travelers
+      );
+      if (formatted) {
+        const cleanTitle = snippet.title
+          .replace(/\s*[-|·]\s*Airbnb.*$/i, "")
+          .trim();
+        return {
+          url: formatted,
+          title: cleanTitle || `${city} Airbnb Listing`,
+        };
+      }
+    }
+    return null;
+  } catch {
+    return null;
+  }
+}
+
+function mergeWeatherVibeTag(
+  vibeTags: string[],
+  weatherHint: string | null
+): string[] {
+  if (!weatherHint) return vibeTags;
+  const alreadyHasWeather = vibeTags.some((tag) => /°C|°F/i.test(tag));
+  if (alreadyHasWeather) return vibeTags;
+  if (vibeTags.length < 5) {
+    return [...vibeTags, weatherHint];
+  }
+  return [...vibeTags.slice(0, 4), weatherHint];
+}
+
 /**
  * Enriches a candidate itinerary in parallel with verified Wikipedia/Wikimedia city photography,
- * live Google Flights fares & booking requests, and direct Airbnb/hotel listings.
+ * live Open-Meteo weather context, live Google Flights fares & booking requests, and direct Airbnb/hotel listings.
  */
 export async function enrichItineraryWithLiveTravelData(
   card: ItineraryCard,
@@ -1104,27 +1183,40 @@ export async function enrichItineraryWithLiveTravelData(
   const flightCap = Math.max(50, Math.round(brief.totalBudget * 0.44));
   const stayCap = Math.max(50, Math.round(brief.totalBudget * 0.5));
   const maxNightly = Math.max(25, Math.round(stayCap / nights));
+  const hasPaidTravelEngine = effectiveKeys.configuredEngines.length > 0;
 
-  const [cityPhotoUrl, liveFlight, liveStay] = await Promise.all([
-    fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
-    fetchBestLiveFlight(
-      brief,
-      card.destinationIata,
-      resolvedDates.startDate,
-      resolvedDates.endDate,
-      flightCap,
-      effectiveKeys
-    ),
-    fetchBestLiveStay(
-      card,
-      brief,
-      resolvedDates.startDate,
-      resolvedDates.endDate,
-      nights,
-      maxNightly,
-      effectiveKeys
-    ),
-  ]);
+  const [cityPhotoUrl, weatherHint, liveFlight, liveStay, airbnbFallback] =
+    await Promise.all([
+      fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
+      fetchDestinationWeatherHint(card.destinationCity, card.destinationCountry),
+      fetchBestLiveFlight(
+        brief,
+        card.destinationIata,
+        resolvedDates.startDate,
+        resolvedDates.endDate,
+        flightCap,
+        effectiveKeys
+      ),
+      fetchBestLiveStay(
+        card,
+        brief,
+        resolvedDates.startDate,
+        resolvedDates.endDate,
+        nights,
+        maxNightly,
+        effectiveKeys
+      ),
+      !hasPaidTravelEngine && !card.stay.directListingUrl
+        ? searchDirectAirbnbListingFallback(
+            card.destinationCity,
+            card.destinationCountry,
+            resolvedDates.startDate,
+            resolvedDates.endDate,
+            brief.travelers,
+            keys
+          )
+        : Promise.resolve(null),
+    ]);
 
   const now = new Date().toISOString();
   let updatedCard: ItineraryCard = { ...card };
@@ -1212,6 +1304,21 @@ export async function enrichItineraryWithLiveTravelData(
     };
   }
 
+  if (!liveStay && airbnbFallback) {
+    updatedCard = {
+      ...updatedCard,
+      stay: {
+        ...updatedCard.stay,
+        name:
+          updatedCard.stay.type === "airbnb-apartment"
+            ? airbnbFallback.title
+            : updatedCard.stay.name,
+        directListingUrl: airbnbFallback.url,
+        isDirectListing: true,
+      },
+    };
+  }
+
   // Hero photo priority: Wikipedia verified city photo -> real stay photo -> existing verified -> curated/SVG
   const verifiedStayPhoto = liveStay?.photos?.find((photo) =>
     isVerifiedDestinationImageUrl(photo)
@@ -1249,6 +1356,7 @@ export async function enrichItineraryWithLiveTravelData(
   updatedCard = attachVerifiedBookingLinks(
     {
       ...updatedCard,
+      vibeTags: mergeWeatherVibeTag(updatedCard.vibeTags, weatherHint),
       heroImageUrl: resolvedHero.url,
       heroImageFallbackUrl: resolvedHero.fallbackUrl,
       heroAccentColor: resolvedHero.accentColor,

@@ -234,13 +234,16 @@ export default function HomePage() {
           <KeyVaultView
             apiKeys={apiKeys}
             providerStatus={providerStatus}
+            selectedProvider={selectedProvider}
             diagnostics={diagnostics}
             hasAnyAiKey={hasAnyAiKey}
             hasLiveTravelEngine={hasLiveTravelEngine}
+            onSelectProvider={setSelectedProvider}
             onSaveApiKeys={saveApiKeys}
             onClearApiKeys={clearApiKeys}
             onTestApiKey={testApiKey}
             onRefreshTrips={refreshDeckWithCurrentKeys}
+            onGoToDiscover={() => setActiveTab("discover")}
           />
         )}
       </AppShell>

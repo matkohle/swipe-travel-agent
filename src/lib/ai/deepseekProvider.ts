@@ -46,11 +46,12 @@ function buildSearchQueries(
 
   const flightQuery = `round trip flights from ${brief.originCity} ${brief.originIata} to ${regionLabel} ${resolvedDates.startDate} to ${resolvedDates.endDate} average fare ${brief.currency}`;
   const stayQuery = `best boutique hotels airbnb neighborhood nightly rates ${regionLabel} ${resolvedDates.startDate.slice(0, 7)} ${brief.currency}`;
+  const directListingQuery = `site:airbnb.com/rooms ${regionLabel} ${stylesLabel}`;
   const activityQuery = brief.includeActivities
     ? `top ${stylesLabel} experiences tours ticket prices ${regionLabel} ${brief.currency}`
     : `best ${stylesLabel} walkable neighborhoods architecture cafes ${regionLabel}`;
 
-  return [flightQuery, stayQuery, activityQuery];
+  return [flightQuery, stayQuery, directListingQuery, activityQuery];
 }
 
 /**

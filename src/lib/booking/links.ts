@@ -1,3 +1,4 @@
+import { buildGoogleFlightsTfsUrl } from "@/lib/booking/googleFlightsTfs";
 import type {
   ActivityItem,
   BookingLink,
@@ -380,10 +381,20 @@ export function buildFlightBookingLinks(params: {
   const travelers = Math.max(1, Math.round(params.travelers));
   const { startDate, endDate, currency, directUrl } = params;
 
+  const tfsUrl = buildGoogleFlightsTfsUrl({
+    originIata,
+    destinationIata,
+    startDate,
+    endDate,
+    travelers,
+    currency,
+  });
   const googleQuery = `Flights to ${destinationIata} from ${originIata} on ${startDate} through ${endDate} ${travelers} adults`;
-  const googleFlightsUrl = `https://www.google.com/travel/flights?q=${encodeURIComponent(
-    googleQuery
-  )}&curr=${currency}`;
+  const googleFlightsUrl =
+    tfsUrl ??
+    `https://www.google.com/travel/flights?q=${encodeURIComponent(
+      googleQuery
+    )}&curr=${currency}`;
 
   const skyscannerUrl = `https://www.skyscanner.net/transport/flights/${originIata.toLowerCase()}/${destinationIata.toLowerCase()}/${yymmdd(
     startDate

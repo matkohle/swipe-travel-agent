@@ -416,14 +416,18 @@ export async function generateItineraries(
     (r) => r.hasDirectListing
   ).length;
 
-  const byokErrors = failureDetails
-    .filter((f) => f.usedByok)
-    .map((f) => `Your ${f.provider} key returned an error: ${f.message}`);
+  const succeededWithFallback =
+    failureDetails.length > 0 && baseResponse.providerUsed !== "demo";
 
-  const nonByokFallback =
-    failureDetails.length > 0 && baseResponse.providerUsed !== "demo"
-      ? `${failureDetails[0].provider} was unavailable (${failureDetails[0].message}); generated results via ${baseResponse.providerUsed}.`
-      : undefined;
+  const byokErrors = !succeededWithFallback
+    ? failureDetails
+        .filter((f) => f.usedByok)
+        .map((f) => `Your ${f.provider} key returned an error: ${f.message}`)
+    : [];
+
+  const nonByokFallback = succeededWithFallback
+    ? `${failureDetails[0].provider} was unavailable (${failureDetails[0].message}); generated live results via ${baseResponse.providerUsed}.`
+    : undefined;
 
   const warningParts = [
     ...byokErrors,

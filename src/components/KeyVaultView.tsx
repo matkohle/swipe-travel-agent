@@ -15,6 +15,7 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  AIProviderChoice,
   ItineraryDiagnostics,
   KeyTestProvider,
   KeyTestResponse,
@@ -25,9 +26,14 @@ import {
 interface KeyVaultViewProps {
   apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
+  selectedProvider: AIProviderChoice;
   diagnostics: ItineraryDiagnostics | null;
   hasAnyAiKey: boolean;
   hasLiveTravelEngine: boolean;
+  onSelectProvider: (
+    choice: AIProviderChoice,
+    options?: { refresh?: boolean; overrideKeys?: UserApiKeys }
+  ) => void;
   onSaveApiKeys: (next: UserApiKeys) => void;
   onClearApiKeys: () => void;
   onTestApiKey: (
@@ -35,7 +41,11 @@ interface KeyVaultViewProps {
     apiKey: string,
     model?: string
   ) => Promise<KeyTestResponse>;
-  onRefreshTrips: () => Promise<void>;
+  onRefreshTrips: (
+    overrideKeys?: UserApiKeys,
+    overrideProvider?: AIProviderChoice
+  ) => Promise<void>;
+  onGoToDiscover?: () => void;
 }
 
 const GEMINI_MODELS = [
@@ -125,13 +135,16 @@ function sanitizeKeysDraft(draft: UserApiKeys): UserApiKeys {
 export function KeyVaultView({
   apiKeys,
   providerStatus,
+  selectedProvider,
   diagnostics,
   hasAnyAiKey,
   hasLiveTravelEngine,
+  onSelectProvider,
   onSaveApiKeys,
   onClearApiKeys,
   onTestApiKey,
   onRefreshTrips,
+  onGoToDiscover,
 }: KeyVaultViewProps) {
   const sectionId = useId();
   const [draft, setDraft] = useState<UserApiKeys>(() => ({
@@ -155,6 +168,7 @@ export function KeyVaultView({
   >({});
   const [isSavingAndRefreshing, setIsSavingAndRefreshing] = useState(false);
   const [savedToast, setSavedToast] = useState(false);
+  const [refreshedToast, setRefreshedToast] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
 
   useEffect(() => {
@@ -167,20 +181,68 @@ export function KeyVaultView({
     });
   }, [apiKeys, providerStatus?.defaultGeminiModel]);
 
+  const hasByokGemini = Boolean(draft.geminiApiKey?.trim());
+  const hasServerGemini = Boolean(providerStatus?.configured.includes("gemini"));
+  const hasGemini = hasByokGemini || hasServerGemini;
+
+  const hasByokDeepSeek = Boolean(draft.deepseekApiKey?.trim());
+  const hasServerDeepSeek = Boolean(
+    providerStatus?.configured.includes("deepseek")
+  );
+  const hasDeepSeek = hasByokDeepSeek || hasServerDeepSeek;
+
+  const effectiveSelectedProvider: AIProviderChoice =
+    selectedProvider === "gemini" && hasGemini
+      ? "gemini"
+      : selectedProvider === "deepseek" && hasDeepSeek
+        ? "deepseek"
+        : "auto";
+
   const activeAiSummary = (() => {
-    if (draft.geminiApiKey?.trim()) {
-      return `Gemini (${draft.geminiModel || "gemini-3.5-flash-lite"})`;
+    const geminiLabel = `${hasByokGemini ? "BYOK" : "Server"} Gemini (${
+      draft.geminiModel || providerStatus?.defaultGeminiModel || "gemini-3.5-flash-lite"
+    })`;
+    const deepSeekLabel = `${hasByokDeepSeek ? "BYOK" : "Server"} DeepSeek`;
+
+    if (effectiveSelectedProvider === "deepseek" && hasDeepSeek) {
+      return `${deepSeekLabel} · Active`;
     }
-    if (draft.deepseekApiKey?.trim()) return "DeepSeek";
-    if (providerStatus?.configured.includes("gemini")) {
-      return `Server Gemini (${providerStatus.defaultGeminiModel})`;
+    if (effectiveSelectedProvider === "gemini" && hasGemini) {
+      return `${geminiLabel} · Active`;
     }
-    if (providerStatus?.configured.includes("deepseek")) {
-      return "Server DeepSeek";
+    if (hasGemini && hasDeepSeek) {
+      return hasByokDeepSeek && !hasByokGemini
+        ? `Auto · DeepSeek → Gemini`
+        : `Auto · Gemini → DeepSeek`;
     }
+    if (hasGemini) return geminiLabel;
+    if (hasDeepSeek) return deepSeekLabel;
     if (hasAnyAiKey) return "Configured";
     return "Demo Fallback";
   })();
+
+  const isServerKeyActive = (provider: KeyTestProvider): boolean => {
+    switch (provider) {
+      case "gemini":
+        return hasServerGemini;
+      case "deepseek":
+        return hasServerDeepSeek;
+      case "serpapi":
+        return Boolean(providerStatus?.liveTravelEngines.includes("serpapi"));
+      case "searchapi":
+        return Boolean(providerStatus?.liveTravelEngines.includes("searchapi"));
+      case "apify":
+        return Boolean(providerStatus?.liveTravelEngines.includes("apify"));
+    }
+  };
+
+  const showQuotaSwitchBanner =
+    Boolean(
+      diagnostics?.warningDetail &&
+        /429|quota|rate[- ]?limit/i.test(diagnostics.warningDetail)
+    ) &&
+    hasDeepSeek &&
+    effectiveSelectedProvider !== "deepseek";
 
   const activeTravelEngineSummary = (() => {
     const activeEngines: string[] = [];
@@ -238,6 +300,12 @@ export function KeyVaultView({
           : undefined
       );
       setTestResults((prev) => ({ ...prev, [cfg.provider]: result }));
+      if (result.ok) {
+        const cleaned = sanitizeKeysDraft(draft);
+        onSaveApiKeys(cleaned);
+        setSavedToast(true);
+        window.setTimeout(() => setSavedToast(false), 2200);
+      }
     } catch (err) {
       setTestResults((prev) => ({
         ...prev,
@@ -254,6 +322,15 @@ export function KeyVaultView({
     }
   };
 
+  const handleSelectAiBrain = (choice: AIProviderChoice) => {
+    const cleaned = sanitizeKeysDraft(draft);
+    onSaveApiKeys(cleaned);
+    onSelectProvider(choice, { refresh: true, overrideKeys: cleaned });
+    setSavedToast(true);
+    setRefreshedToast(true);
+    window.setTimeout(() => setSavedToast(false), 2400);
+  };
+
   const handleSaveAndRefresh = async (e: React.FormEvent) => {
     e.preventDefault();
     const cleaned = sanitizeKeysDraft(draft);
@@ -261,7 +338,8 @@ export function KeyVaultView({
     setSavedToast(true);
     setIsSavingAndRefreshing(true);
     try {
-      await onRefreshTrips();
+      await onRefreshTrips(cleaned, effectiveSelectedProvider);
+      setRefreshedToast(true);
     } finally {
       setIsSavingAndRefreshing(false);
       window.setTimeout(() => setSavedToast(false), 2600);
@@ -284,12 +362,26 @@ export function KeyVaultView({
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0 flex-1">
-            <label
-              htmlFor={`${sectionId}-${cfg.provider}`}
-              className="t-subhead font-semibold block"
-            >
-              {cfg.title}
-            </label>
+            <div className="flex flex-wrap items-center gap-2">
+              <label
+                htmlFor={`${sectionId}-${cfg.provider}`}
+                className="t-subhead font-semibold block"
+              >
+                {cfg.title}
+              </label>
+              {isServerKeyActive(cfg.provider) && (
+                <span
+                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 t-caption-2 font-semibold"
+                  style={{
+                    background: "var(--bg-grouped)",
+                    color: "var(--green-text)",
+                    border: "0.5px solid var(--separator)",
+                  }}
+                >
+                  Server Key Active
+                </span>
+              )}
+            </div>
             <p className="t-caption-1 t-secondary mt-0.5 leading-snug">
               {cfg.subtitle}
             </p>
@@ -513,6 +605,72 @@ export function KeyVaultView({
             </div>
           </div>
         </div>
+
+        {/* Direct Active AI Brain Switcher */}
+        <div
+          className="rounded-[14px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          style={{ background: "var(--bg-grouped)" }}
+        >
+          <div className="min-w-0">
+            <div className="t-subhead font-semibold">Active AI Brain</div>
+            <p className="t-caption-1 t-secondary">
+              Switch immediately between Auto fallback, Gemini, and DeepSeek.
+            </p>
+          </div>
+          <div
+            role="group"
+            aria-label="Choose active AI brain"
+            className="apple-segmented shrink-0 self-start sm:self-auto"
+          >
+            {(
+              [
+                { value: "auto", label: "Auto", enabled: hasGemini || hasDeepSeek },
+                { value: "gemini", label: "Gemini", enabled: hasGemini },
+                { value: "deepseek", label: "DeepSeek", enabled: hasDeepSeek },
+              ] as const
+            ).map((opt) => (
+              <button
+                key={opt.value}
+                type="button"
+                disabled={!opt.enabled}
+                aria-pressed={effectiveSelectedProvider === opt.value}
+                onClick={() => handleSelectAiBrain(opt.value)}
+                className="apple-segmented-btn disabled:opacity-40 disabled:cursor-not-allowed"
+              >
+                {opt.label}
+              </button>
+            ))}
+          </div>
+        </div>
+
+        {showQuotaSwitchBanner && (
+          <div
+            className="rounded-[14px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+            style={{
+              background: "var(--bg-grouped)",
+              border: "0.5px solid var(--separator)",
+            }}
+          >
+            <p
+              className="t-caption-1 font-medium"
+              style={{ color: "var(--orange-text)" }}
+            >
+              Gemini hit its rate/quota limit. Switch directly to your DeepSeek
+              key to generate live trips right now.
+            </p>
+            <button
+              type="button"
+              onClick={() => {
+                handleSelectAiBrain("deepseek");
+                onGoToDiscover?.();
+              }}
+              className="apple-btn apple-btn--prominent shrink-0"
+              style={{ minHeight: "44px", padding: "0 14px", fontSize: "0.875rem" }}
+            >
+              Switch to DeepSeek &amp; Discover
+            </button>
+          </div>
+        )}
       </div>
 
       <form onSubmit={handleSaveAndRefresh} className="space-y-5">
@@ -564,24 +722,36 @@ export function KeyVaultView({
 
         {/* Action Buttons */}
         <div className="space-y-3">
-          <button
-            type="submit"
-            disabled={isSavingAndRefreshing}
-            className="apple-btn apple-btn--prominent w-full disabled:opacity-50"
-          >
-            <RefreshCw
-              className={`h-4.5 w-4.5 ${
-                isSavingAndRefreshing ? "animate-spin" : ""
-              }`}
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-            <span>
-              {isSavingAndRefreshing
-                ? "Saving & Refreshing Trips…"
-                : "Save Keys & Refresh Trips"}
-            </span>
-          </button>
+          <div className="flex flex-col sm:flex-row gap-2.5">
+            <button
+              type="submit"
+              disabled={isSavingAndRefreshing}
+              className="apple-btn apple-btn--prominent flex-1 disabled:opacity-50"
+            >
+              <RefreshCw
+                className={`h-4.5 w-4.5 ${
+                  isSavingAndRefreshing ? "animate-spin" : ""
+                }`}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span>
+                {isSavingAndRefreshing
+                  ? "Saving & Refreshing Trips…"
+                  : "Save Keys & Refresh Trips"}
+              </span>
+            </button>
+
+            {refreshedToast && onGoToDiscover && (
+              <button
+                type="button"
+                onClick={onGoToDiscover}
+                className="apple-btn apple-btn--tinted shrink-0"
+              >
+                Open Discover
+              </button>
+            )}
+          </div>
 
           {!confirmingClear ? (
             <div className="flex justify-center">
