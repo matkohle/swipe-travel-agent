@@ -11,6 +11,7 @@ import {
   Copy,
   ExternalLink,
   Plane,
+  Search,
   Trash2,
 } from "lucide-react";
 import { ItineraryCard, formatMoney } from "@/types/travel";
@@ -29,6 +30,7 @@ interface SavedTripsViewProps {
   onOpenDetails: (card: ItineraryCard) => void;
   onRemoveTrip: (cardId: string) => void;
   onGoToDiscover: () => void;
+  onGoToSearch?: () => void;
 }
 
 export function SavedTripsView({
@@ -36,6 +38,7 @@ export function SavedTripsView({
   onOpenDetails,
   onRemoveTrip,
   onGoToDiscover,
+  onGoToSearch,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
@@ -100,7 +103,7 @@ export function SavedTripsView({
               and keep booking links handy.
             </p>
           </div>
-          <div className="pt-1">
+          <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
             <button
               type="button"
               onClick={onGoToDiscover}
@@ -109,6 +112,16 @@ export function SavedTripsView({
               <Compass className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
               <span>Discover Trips</span>
             </button>
+            {onGoToSearch && (
+              <button
+                type="button"
+                onClick={onGoToSearch}
+                className="apple-btn apple-btn--tinted"
+              >
+                <Search className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+                <span>AI Search</span>
+              </button>
+            )}
           </div>
         </div>
       ) : (

@@ -3328,6 +3328,272 @@ function buildDayByDay(
   return days;
 }
 
+interface BuildOfflineCardParams {
+  assessment: CandidateAssessment;
+  brief: TripBrief;
+  tasteProfile?: LearnedTasteProfile;
+  originIataUpper: string;
+  startDate: string;
+  endDate: string;
+  durationDays: number;
+  nights: number;
+  batchIndex: number;
+  nowIso: string;
+  isWildcard: boolean;
+  wildcardReason?: string;
+  idPrefix?: string;
+}
+
+function addDaysToIso(isoDate: string, daysToAdd: number): string {
+  const base = new Date(`${isoDate}T12:00:00Z`);
+  if (Number.isNaN(base.getTime())) return isoDate;
+  base.setUTCDate(base.getUTCDate() + Math.max(1, daysToAdd));
+  return base.toISOString().slice(0, 10);
+}
+
+function buildOfflineCardFromAssessment({
+  assessment,
+  brief,
+  tasteProfile,
+  originIataUpper,
+  startDate,
+  endDate,
+  durationDays,
+  nights,
+  batchIndex,
+  nowIso,
+  isWildcard,
+  wildcardReason,
+  idPrefix = "offline",
+}: BuildOfflineCardParams): ItineraryCard {
+  const {
+    template,
+    flightLogistics,
+    flightTotal,
+    nightlyRate,
+    stayTotal,
+    calibratedActivities,
+    estimatedTotal,
+  } = assessment;
+  const cardId = `${idPrefix}-${template.slug}-${originIataUpper.toLowerCase()}-${startDate}-b${batchIndex}`;
+  const heroVisual = resolveDestinationHeroImage(
+    template.city,
+    template.country,
+    template.iata,
+    template.region
+  );
+
+  const activities: ActivityItem[] = brief.includeActivities
+    ? calibratedActivities.map(({ templateActivity, amount }) => ({
+        id: `${cardId}-${templateActivity.idSuffix}`,
+        title: templateActivity.title,
+        day: Math.min(templateActivity.day, durationDays),
+        timeOfDay: templateActivity.timeOfDay,
+        durationText: templateActivity.durationText,
+        description: templateActivity.description,
+        price: {
+          amount,
+          currency: brief.currency,
+          isEstimate: true,
+          sourceLabel: "Partner ticket rate",
+          checkedAt: nowIso,
+        },
+        bookingLinks: [
+          {
+            provider: "Google",
+            label: "Book Activity",
+            url: `https://www.google.com/search?q=${encodeURIComponent(
+              `${templateActivity.title} ${template.city} tickets`
+            )}&hl=en`,
+            kind: "partner-search",
+          },
+        ],
+      }))
+    : [];
+
+  const includedActivityIds = new Set(activities.map((a) => a.id));
+  const dayByDay = buildDayByDay(
+    template,
+    durationDays,
+    includedActivityIds,
+    cardId
+  );
+
+  const makePartner = () => ({
+    provider: "Google Hotels",
+    label: "Book on Google Hotels",
+    url: "https://www.google.com/travel/hotels",
+    kind: "partner-search" as const,
+  });
+
+  const valueNightly = Math.max(25, Math.round(nightlyRate * 0.78));
+  const valueTotal = valueNightly * nights;
+  const maxRemainForStay = Math.max(
+    stayTotal,
+    Math.round(brief.totalBudget - flightTotal)
+  );
+  const maxElevatedNightly = Math.max(
+    nightlyRate + 10,
+    Math.floor(maxRemainForStay / nights)
+  );
+  const elevatedNightly = Math.max(
+    nightlyRate + 8,
+    Math.min(Math.round(nightlyRate * 1.18), maxElevatedNightly)
+  );
+  const elevatedTotal = elevatedNightly * nights;
+
+  const valueStay: StaySummary = {
+    name: `${template.stayNeighborhood} Smart Residence`,
+    type:
+      template.stayType === "airbnb-apartment"
+        ? "airbnb-apartment"
+        : "boutique-hotel",
+    neighborhood: template.stayNeighborhood,
+    nights,
+    nightlyRate: valueNightly,
+    checkIn: startDate,
+    checkOut: endDate,
+    highlights: [
+      `Great value in ${template.stayNeighborhood}`,
+      ...template.stayHighlights.slice(0, 2),
+    ],
+    isDirectListing: false,
+    isLivePrice: false,
+    price: {
+      amount: valueTotal,
+      currency: brief.currency,
+      isEstimate: true,
+      sourceLabel: "Google Hotels market rate",
+      checkedAt: nowIso,
+    },
+    bookingLinks: [makePartner()],
+  };
+
+  const boutiqueStay: StaySummary = {
+    name: template.stayName,
+    type: template.stayType,
+    neighborhood: template.stayNeighborhood,
+    nights,
+    nightlyRate,
+    checkIn: startDate,
+    checkOut: endDate,
+    highlights: template.stayHighlights,
+    isDirectListing: false,
+    isLivePrice: false,
+    price: {
+      amount: stayTotal,
+      currency: brief.currency,
+      isEstimate: true,
+      sourceLabel: "Google Hotels market rate",
+      checkedAt: nowIso,
+    },
+    bookingLinks: [makePartner()],
+  };
+
+  const elevatedStay: StaySummary = {
+    name: `Atelier ${template.stayNeighborhood} Suites`,
+    type:
+      template.stayType === "airbnb-apartment"
+        ? "airbnb-apartment"
+        : "design-hotel",
+    neighborhood: template.stayNeighborhood,
+    nights,
+    nightlyRate: elevatedNightly,
+    checkIn: startDate,
+    checkOut: endDate,
+    highlights: [
+      `Upgraded rooms in ${template.stayNeighborhood}`,
+      ...template.stayHighlights.slice(0, 2),
+    ],
+    isDirectListing: false,
+    isLivePrice: false,
+    price: {
+      amount: elevatedTotal,
+      currency: brief.currency,
+      isEstimate: true,
+      sourceLabel: "Google Hotels market rate",
+      checkedAt: nowIso,
+    },
+    bookingLinks: [makePartner()],
+  };
+
+  const stayOptions = [valueStay, boutiqueStay, elevatedStay].sort(
+    (a, b) => a.price.amount - b.price.amount
+  );
+
+  const baseCard: ItineraryCard = {
+    id: cardId,
+    destinationCity: template.city,
+    destinationCountry: template.country,
+    destinationIata: template.iata,
+    region: template.region,
+    tagline: template.tagline,
+    durationDays,
+    travelers: brief.travelers,
+    resolvedStartDate: startDate,
+    resolvedEndDate: endDate,
+    currency: brief.currency,
+    estimatedTotal,
+    budgetDelta: Math.round(brief.totalBudget - estimatedTotal),
+    vibeTags: template.vibeTags,
+    styles: template.styles,
+    climate: template.climate,
+    pace: template.pace,
+    honestTradeOff: template.honestTradeOff,
+    whyThisFits: buildWhyThisFits(
+      assessment,
+      brief,
+      durationDays,
+      isWildcard,
+      tasteProfile
+    ),
+    isWildcard,
+    ...(isWildcard && wildcardReason ? { wildcardReason } : {}),
+    heroImageUrl: heroVisual.url,
+    heroImageFallbackUrl: heroVisual.fallbackUrl,
+    heroImageAlt: `${template.city}, ${template.country} skyline and neighborhood view`,
+    heroAccentColor: heroVisual.accentColor,
+    flight: {
+      airline: flightLogistics.airline,
+      routeSummary: flightLogistics.routeSummary,
+      stops: flightLogistics.stops,
+      durationText: flightLogistics.durationText,
+      originIata: originIataUpper,
+      destinationIata: template.iata,
+      departureDate: startDate,
+      returnDate: endDate,
+      isLivePrice: false,
+      price: {
+        amount: flightTotal,
+        currency: brief.currency,
+        isEstimate: false,
+        sourceLabel: "Google Flights",
+        checkedAt: nowIso,
+      },
+      bookingLinks: [
+        {
+          provider: "Google Flights",
+          label: "Book Flight",
+          url: `https://www.google.com/travel/flights?q=${encodeURIComponent(
+            `Flights to ${template.iata} from ${originIataUpper}`
+          )}`,
+          kind: "partner-search",
+        },
+      ],
+    },
+    stay: boutiqueStay,
+    stayOptions,
+    activities,
+    dayByDay,
+    sources: template.sources,
+    checkedAt: nowIso,
+    providerUsed: "demo",
+    groundingMode: "offline-demo",
+  };
+
+  return attachVerifiedBookingLinks(baseCard, brief);
+}
+
 /**
  * Generates a realistic, strictly S0-budget-compliant offline batch of curated itineraries
  * scaled to the user's TripBrief, LearnedTasteProfile, regional airfare realism, and
@@ -3447,258 +3713,22 @@ export function generateOfflineBatch(
   }
 
   const itineraries: ItineraryCard[] = combined.map(
-    ({ assessment, isWildcard, wildcardReason }) => {
-      const {
-        template,
-        flightLogistics,
-        flightTotal,
-        nightlyRate,
-        stayTotal,
-        calibratedActivities,
-        estimatedTotal,
-      } = assessment;
-      const cardId = `offline-${template.slug}-${originIataUpper.toLowerCase()}-${startDate}-b${batchIndex}`;
-      const heroVisual = resolveDestinationHeroImage(
-        template.city,
-        template.country,
-        template.iata,
-        template.region
-      );
-
-      const activities: ActivityItem[] = brief.includeActivities
-        ? calibratedActivities.map(({ templateActivity, amount }) => ({
-            id: `${cardId}-${templateActivity.idSuffix}`,
-            title: templateActivity.title,
-            day: Math.min(templateActivity.day, durationDays),
-            timeOfDay: templateActivity.timeOfDay,
-            durationText: templateActivity.durationText,
-            description: templateActivity.description,
-            price: {
-              amount,
-              currency: brief.currency,
-              isEstimate: true,
-              sourceLabel: "GetYourGuide & Viator typical rate",
-              checkedAt: nowIso,
-            },
-            bookingLinks: [
-              {
-                provider: "GetYourGuide",
-                label: "Check availability",
-                url: `https://www.getyourguide.com/s/?q=${encodeURIComponent(
-                  `${template.city} ${templateActivity.title}`
-                )}`,
-                kind: "partner-search",
-              },
-            ],
-          }))
-        : [];
-
-      const includedActivityIds = new Set(activities.map((a) => a.id));
-      const dayByDay = buildDayByDay(
-        template,
+    ({ assessment, isWildcard, wildcardReason }) =>
+      buildOfflineCardFromAssessment({
+        assessment,
+        brief,
+        tasteProfile,
+        originIataUpper,
+        startDate,
+        endDate,
         durationDays,
-        includedActivityIds,
-        cardId
-      );
-
-      const baseCard: ItineraryCard = {
-        id: cardId,
-        destinationCity: template.city,
-        destinationCountry: template.country,
-        destinationIata: template.iata,
-        region: template.region,
-        tagline: template.tagline,
-        durationDays,
-        travelers: brief.travelers,
-        resolvedStartDate: startDate,
-        resolvedEndDate: endDate,
-        currency: brief.currency,
-        estimatedTotal,
-        budgetDelta: Math.max(0, Math.round(brief.totalBudget - estimatedTotal)),
-        vibeTags: template.vibeTags,
-        styles: template.styles,
-        climate: template.climate,
-        pace: template.pace,
-        honestTradeOff: template.honestTradeOff,
-        whyThisFits: buildWhyThisFits(
-          assessment,
-          brief,
-          durationDays,
-          isWildcard,
-          tasteProfile
-        ),
+        nights,
+        batchIndex,
+        nowIso,
         isWildcard,
-        ...(isWildcard && wildcardReason ? { wildcardReason } : {}),
-        heroImageUrl: heroVisual.url,
-        heroImageFallbackUrl: heroVisual.fallbackUrl,
-        heroImageAlt: `${template.city}, ${template.country} skyline and neighborhood view`,
-        heroAccentColor: heroVisual.accentColor,
-        flight: {
-          airline: flightLogistics.airline,
-          routeSummary: flightLogistics.routeSummary,
-          stops: flightLogistics.stops,
-          durationText: flightLogistics.durationText,
-          originIata: originIataUpper,
-          destinationIata: template.iata,
-          departureDate: startDate,
-          returnDate: endDate,
-          isLivePrice: false,
-          price: {
-            amount: flightTotal,
-            currency: brief.currency,
-            isEstimate: false,
-            sourceLabel: "Google Flights",
-            checkedAt: nowIso,
-          },
-          bookingLinks: [
-            {
-              provider: "Google Flights",
-              label: "Book Flight",
-              url: `https://www.google.com/travel/flights?q=${encodeURIComponent(
-                `Flights to ${template.iata} from ${originIataUpper}`
-              )}`,
-              kind: "partner-search",
-            },
-          ],
-        },
-        ...(() => {
-          const makePartner = (stayType: AccommodationType) =>
-            stayType === "airbnb-apartment"
-              ? {
-                  provider: "Airbnb",
-                  label: "Book on Airbnb",
-                  url: "https://www.airbnb.com",
-                  kind: "partner-search" as const,
-                }
-              : {
-                  provider: "Booking.com",
-                  label: "Book on Booking.com",
-                  url: "https://www.booking.com",
-                  kind: "partner-search" as const,
-                };
-
-          const valueNightly = Math.max(25, Math.round(nightlyRate * 0.78));
-          const valueTotal = valueNightly * nights;
-          const maxRemainForStay = Math.max(
-            stayTotal,
-            Math.round(brief.totalBudget - flightTotal)
-          );
-          const maxElevatedNightly = Math.max(
-            nightlyRate + 10,
-            Math.floor(maxRemainForStay / nights)
-          );
-          const elevatedNightly = Math.max(
-            nightlyRate + 8,
-            Math.min(Math.round(nightlyRate * 1.18), maxElevatedNightly)
-          );
-          const elevatedTotal = elevatedNightly * nights;
-
-          const valueStay: StaySummary = {
-            name: `${template.stayNeighborhood} Smart Residence`,
-            type:
-              template.stayType === "airbnb-apartment"
-                ? "airbnb-apartment"
-                : "boutique-hotel",
-            neighborhood: template.stayNeighborhood,
-            nights,
-            nightlyRate: valueNightly,
-            checkIn: startDate,
-            checkOut: endDate,
-            highlights: [
-              `Great value in ${template.stayNeighborhood}`,
-              ...template.stayHighlights.slice(0, 2),
-            ],
-            isDirectListing: false,
-            isLivePrice: false,
-            price: {
-              amount: valueTotal,
-              currency: brief.currency,
-              isEstimate: true,
-              sourceLabel: "Booking.com & Airbnb rate",
-              checkedAt: nowIso,
-            },
-            bookingLinks: [
-              makePartner(
-                template.stayType === "airbnb-apartment"
-                  ? "airbnb-apartment"
-                  : "boutique-hotel"
-              ),
-            ],
-          };
-
-          const boutiqueStay: StaySummary = {
-            name: template.stayName,
-            type: template.stayType,
-            neighborhood: template.stayNeighborhood,
-            nights,
-            nightlyRate,
-            checkIn: startDate,
-            checkOut: endDate,
-            highlights: template.stayHighlights,
-            isDirectListing: false,
-            isLivePrice: false,
-            price: {
-              amount: stayTotal,
-              currency: brief.currency,
-              isEstimate: true,
-              sourceLabel: "Booking.com & Airbnb rate",
-              checkedAt: nowIso,
-            },
-            bookingLinks: [makePartner(template.stayType)],
-          };
-
-          const elevatedStay: StaySummary = {
-            name: `Atelier ${template.stayNeighborhood} Suites`,
-            type:
-              template.stayType === "airbnb-apartment"
-                ? "airbnb-apartment"
-                : "design-hotel",
-            neighborhood: template.stayNeighborhood,
-            nights,
-            nightlyRate: elevatedNightly,
-            checkIn: startDate,
-            checkOut: endDate,
-            highlights: [
-              `Upgraded rooms in ${template.stayNeighborhood}`,
-              ...template.stayHighlights.slice(0, 2),
-            ],
-            isDirectListing: false,
-            isLivePrice: false,
-            price: {
-              amount: elevatedTotal,
-              currency: brief.currency,
-              isEstimate: true,
-              sourceLabel: "Booking.com & Airbnb rate",
-              checkedAt: nowIso,
-            },
-            bookingLinks: [
-              makePartner(
-                template.stayType === "airbnb-apartment"
-                  ? "airbnb-apartment"
-                  : "design-hotel"
-              ),
-            ],
-          };
-
-          const stayOptions = [valueStay, boutiqueStay, elevatedStay].sort(
-            (a, b) => a.price.amount - b.price.amount
-          );
-
-          return {
-            stay: boutiqueStay,
-            stayOptions,
-          };
-        })(),
-        activities,
-        dayByDay,
-        sources: template.sources,
-        checkedAt: nowIso,
-        providerUsed: "demo",
-        groundingMode: "offline-demo",
-      };
-
-      return attachVerifiedBookingLinks(baseCard, brief);
-    }
+        wildcardReason,
+        idPrefix: "offline",
+      })
   );
 
   const regionFallbackNotice =
@@ -3722,4 +3752,168 @@ export function generateOfflineBatch(
       directListingCount: 0,
     },
   };
+}
+
+export type DiscoverFilter =
+  | "for-you"
+  | "weekend"
+  | "under-budget"
+  | "city-culture"
+  | "food-coffee"
+  | "beach-sun"
+  | "nature-hiking"
+  | "hidden-gems";
+
+export interface GenerateDiscoverFeedParams {
+  brief: TripBrief;
+  tasteProfile?: LearnedTasteProfile;
+  excludeDestinations?: string[];
+  filter?: DiscoverFilter;
+  seed?: number;
+  count?: number;
+}
+
+function seededSlugJitter(slug: string, seed: number): number {
+  let hash = 2166136261 ^ (seed * 16777619);
+  for (let i = 0; i < slug.length; i++) {
+    hash ^= slug.charCodeAt(i);
+    hash = Math.imul(hash, 16777619);
+  }
+  const normalized = (hash >>> 0) / 0xffffffff;
+  return (normalized - 0.5) * 14;
+}
+
+/**
+ * Generates an instant, scrollable Discover feed tailored to the user's LearnedTasteProfile
+ * and quick feed filter without blocking on LLM calls.
+ */
+export function generateDiscoverFeed({
+  brief,
+  tasteProfile,
+  excludeDestinations = [],
+  filter = "for-you",
+  seed = 0,
+  count = 8,
+}: GenerateDiscoverFeedParams): ItineraryCard[] {
+  const baseDates = resolveTripDates(brief);
+  const startDate = baseDates.startDate;
+  const endDate =
+    filter === "weekend"
+      ? addDaysToIso(startDate, 3)
+      : baseDates.endDate;
+  const durationDays = filter === "weekend" ? 3 : baseDates.durationDays;
+  const nights = computeNights(startDate, endDate, durationDays);
+  const feedBrief: TripBrief =
+    filter === "weekend"
+      ? {
+          ...brief,
+          timeframeMode: "exact",
+          startDate,
+          endDate,
+          flexibleDays: 3,
+        }
+      : brief;
+
+  const rate = CURRENCY_RATES_FROM_EUR[feedBrief.currency] ?? 1;
+  const relaxedBudget = Math.max(
+    feedBrief.totalBudget,
+    Math.round(1800 * rate * Math.max(1, feedBrief.travelers * 0.7))
+  );
+  const originIataUpper = feedBrief.originIata.toUpperCase();
+  const originRegion = resolveOriginRegion(originIataUpper);
+  const nowIso = new Date().toISOString();
+
+  const styleFilters = new Set<TravelStyle>([
+    "city-culture",
+    "food-coffee",
+    "beach-sun",
+    "nature-hiking",
+    "hidden-gems",
+  ]);
+
+  let pool = OFFLINE_TEMPLATES.filter(
+    (template) =>
+      template.iata.toUpperCase() !== originIataUpper &&
+      !isDestinationExcluded(template, excludeDestinations)
+  );
+
+  if (styleFilters.has(filter as TravelStyle)) {
+    const matched = pool.filter((template) =>
+      template.styles.includes(filter as TravelStyle)
+    );
+    if (matched.length > 0) {
+      pool = matched;
+    }
+  }
+
+  const req: GenerateItinerariesRequest = {
+    brief: feedBrief,
+    tasteProfile,
+    excludeDestinations,
+    count: Math.max(1, Math.min(27, count)),
+    batchIndex: seed,
+  };
+
+  const relaxedReq: GenerateItinerariesRequest = {
+    ...req,
+    brief: {
+      ...feedBrief,
+      totalBudget: relaxedBudget,
+    },
+  };
+
+  const ranked = pool
+    .map((template) => {
+      const strictAssessment = assessTemplate(
+        template,
+        req,
+        originRegion,
+        nights,
+        durationDays
+      );
+      if (filter === "under-budget") {
+        return strictAssessment;
+      }
+      if (strictAssessment) {
+        return {
+          ...strictAssessment,
+          score: strictAssessment.score + 6,
+        };
+      }
+      const fallbackAssessment = assessTemplate(
+        template,
+        relaxedReq,
+        originRegion,
+        nights,
+        durationDays
+      );
+      return fallbackAssessment;
+    })
+    .filter((item): item is CandidateAssessment => item !== null)
+    .sort((a, b) => {
+      const scoreA = a.score + seededSlugJitter(a.template.slug, seed);
+      const scoreB = b.score + seededSlugJitter(b.template.slug, seed);
+      return scoreB - scoreA;
+    });
+
+  return ranked.slice(0, count).map((assessment, idx) =>
+    buildOfflineCardFromAssessment({
+      assessment,
+      brief: feedBrief,
+      tasteProfile,
+      originIataUpper,
+      startDate,
+      endDate,
+      durationDays,
+      nights,
+      batchIndex: seed,
+      nowIso,
+      isWildcard: filter === "for-you" && idx % 5 === 4,
+      wildcardReason:
+        filter === "for-you" && idx % 5 === 4
+          ? `Fresh exploration pick tailored to broaden your Discover feed.`
+          : undefined,
+      idPrefix: "discover",
+    })
+  );
 }

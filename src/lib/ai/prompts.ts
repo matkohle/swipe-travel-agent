@@ -864,14 +864,6 @@ export function parseRawModelItineraries(
         sReviewsRaw !== undefined
           ? Math.max(0, Math.round(sReviewsRaw))
           : undefined;
-      const sDirect = sanitizeExternalUrl(
-        asCleanString(stayRec.directListingUrl)
-      );
-      const resolvedDirect =
-        sDirect ??
-        (sUrl && /airbnb\.[^/]+\/rooms\/\d+|booking\.com\/hotel\//i.test(sUrl)
-          ? sUrl
-          : undefined);
       const sHighlights = Array.isArray(stayRec.highlights)
         ? stayRec.highlights
             .map(asCleanString)
@@ -894,9 +886,8 @@ export function parseRawModelItineraries(
             : [`Walkable ${sNeighborhood} base`],
         ...(sRating !== undefined ? { rating: sRating } : {}),
         ...(sReviewCount !== undefined ? { reviewCount: sReviewCount } : {}),
-        ...(resolvedDirect
-          ? { directListingUrl: resolvedDirect, isDirectListing: true }
-          : {}),
+        isDirectListing: false,
+        isLivePrice: false,
         price: {
           amount,
           currency: brief.currency,
@@ -907,15 +898,9 @@ export function parseRawModelItineraries(
         },
         bookingLinks: [
           {
-            provider: stayType === "airbnb-apartment" ? "Airbnb" : "Booking.com",
-            label:
-              stayType === "airbnb-apartment"
-                ? "Book on Airbnb"
-                : "Book on Booking.com",
-            url:
-              stayType === "airbnb-apartment"
-                ? "https://www.airbnb.com"
-                : "https://www.booking.com",
+            provider: "Google Hotels",
+            label: "Book on Google Hotels",
+            url: "https://www.google.com/travel/hotels",
             kind: "partner-search",
           },
         ],

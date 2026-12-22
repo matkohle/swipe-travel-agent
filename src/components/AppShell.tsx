@@ -9,9 +9,10 @@ import {
   Info,
   KeyRound,
   LogOut,
+  Search,
   Settings,
-  SlidersHorizontal,
   Sparkles,
+  User,
   WifiOff,
   X,
 } from "lucide-react";
@@ -21,9 +22,10 @@ import {
   TripBrief,
   formatMoney,
 } from "@/types/travel";
+import type { AppTab } from "@/lib/preferences/useTravelApp";
 import { DriftLogo } from "@/components/DriftLogo";
 
-export type AppTab = "discover" | "saved" | "taste" | "keys";
+export type { AppTab };
 
 interface AppShellProps {
   activeTab: AppTab;
@@ -38,6 +40,7 @@ interface AppShellProps {
   providerLabel: string;
   user: GoogleUserSession;
   onOpenBriefEditor: () => void;
+  onOpenKeys: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
   onClearNotice?: () => void;
@@ -157,6 +160,7 @@ export function AppShell({
   providerLabel,
   user,
   onOpenBriefEditor,
+  onOpenKeys,
   onOpenSettings,
   onSignOut,
   onClearNotice,
@@ -201,28 +205,26 @@ export function AppShell({
     };
   }, [isAccountMenuOpen]);
 
-  const desktopNavItems: Array<{
+  const navItems: Array<{
     id: AppTab;
     label: string;
     icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
     badge?: number;
   }> = [
     { id: "discover", label: "Discover", icon: Compass },
+    { id: "search", label: "Search", icon: Search },
     {
       id: "saved",
       label: "Saved",
       icon: Bookmark,
       badge: savedCount > 0 ? savedCount : undefined,
     },
-    { id: "taste", label: "Taste", icon: SlidersHorizontal },
-    { id: "keys", label: "Keys", icon: KeyRound },
+    { id: "profile", label: "Profile", icon: User },
   ];
-
-  const mobileNavItems = desktopNavItems.filter((item) => item.id !== "keys");
 
   // Build readable non-truncated status banner text
   let bannerText: string | null = null;
-  let bannerActionTab: AppTab | "settings" | null = null;
+  let bannerActionTab: "keys" | "settings" | null = null;
   let bannerActionLabel = "Open Keys";
 
   if (isOfflineDemo) {
@@ -303,7 +305,7 @@ export function AppShell({
               className="flex items-center gap-1 rounded-full p-0.5"
               aria-label="Sections"
             >
-              {desktopNavItems.map((item) => {
+              {navItems.map((item) => {
                 const Icon = item.icon;
                 const isActive = activeTab === item.id;
                 return (
@@ -378,7 +380,7 @@ export function AppShell({
 
             <button
               type="button"
-              onClick={() => onSelectTab("keys")}
+              onClick={onOpenKeys}
               className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 t-caption-1 font-semibold transition-transform active:scale-[0.98] cursor-pointer"
               style={{
                 background: "var(--fill-2)",
@@ -442,7 +444,7 @@ export function AppShell({
                     role="menuitem"
                     onClick={() => {
                       setIsAccountMenuOpen(false);
-                      onSelectTab("keys");
+                      onOpenKeys();
                     }}
                     className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] px-3 t-subhead font-medium transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
                     style={{ color: "var(--label)" }}
@@ -538,7 +540,7 @@ export function AppShell({
 
           <button
             type="button"
-            onClick={() => onSelectTab("keys")}
+            onClick={onOpenKeys}
             className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3 t-caption-1 font-semibold transition-transform active:scale-95 cursor-pointer"
             style={{
               background: "var(--fill-2)",
@@ -558,16 +560,6 @@ export function AppShell({
               aria-hidden="true"
             />
             <span>{liveStatus.isLive ? "Live" : isOfflineDemo ? "Demo" : "Keys"}</span>
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenSettings}
-            className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-            style={{ background: "var(--fill-2)" }}
-            aria-label={`Open account & settings for ${user.name}`}
-          >
-            <UserAvatar user={user} sizeClass="h-8 w-8" />
           </button>
         </header>
       </div>
@@ -621,7 +613,7 @@ export function AppShell({
                     if (bannerActionTab === "settings") {
                       onOpenSettings();
                     } else {
-                      onSelectTab(bannerActionTab);
+                      onOpenKeys();
                     }
                   }}
                   className="min-h-[44px] rounded-[10px] px-3 t-footnote font-semibold transition-colors cursor-pointer"
@@ -657,11 +649,11 @@ export function AppShell({
           className="glass-bar fixed left-1/2 z-30 flex min-[900px]:hidden -translate-x-1/2 items-center justify-around gap-1 rounded-[30px] p-1.5"
           style={{
             bottom: "calc(env(safe-area-inset-bottom) + 10px)",
-            width: "min(90vw, 330px)",
+            width: "min(94vw, 390px)",
           }}
           aria-label="Main tabs"
         >
-          {mobileNavItems.map((item) => {
+          {navItems.map((item) => {
             const Icon = item.icon;
             const isActive = activeTab === item.id;
             return (

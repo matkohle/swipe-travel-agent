@@ -22,6 +22,7 @@ import {
 import type { TasteBarItem, TasteInsights } from "@/lib/preferences/engine";
 
 interface TasteProfileViewProps {
+  embedded?: boolean;
   brief: TripBrief;
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
@@ -76,6 +77,7 @@ function PreferenceBarList({
 }
 
 export function TasteProfileView({
+  embedded = false,
   brief,
   tasteProfile,
   tasteInsights,
@@ -101,13 +103,15 @@ export function TasteProfileView({
 
   return (
     <section aria-label="Learned taste profile" className="space-y-5">
-      <header className="px-1">
-        <h1 className="t-large-title tracking-tight">Taste</h1>
-        <p className="t-subhead t-secondary mt-0.5">
-          Live preference signals learned from every swipe — combined with your
-          hard constraints.
-        </p>
-      </header>
+      {!embedded && (
+        <header className="px-1">
+          <h1 className="t-large-title tracking-tight">Taste</h1>
+          <p className="t-subhead t-secondary mt-0.5">
+            Live preference signals learned from every swipe — combined with
+            your hard constraints.
+          </p>
+        </header>
+      )}
 
       {/* Learning Stage Card + Swipe Counters */}
       <div className="apple-card p-4 sm:p-5 space-y-4">

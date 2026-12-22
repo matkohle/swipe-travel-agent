@@ -44,7 +44,7 @@ import {
 
 interface ItineraryDetailSheetProps {
   card: ItineraryCard | null;
-  source: "discover" | "saved";
+  source: "discover" | "search" | "saved";
   onClose: () => void;
   onPass?: (card: ItineraryCard) => void;
   onSave?: (card: ItineraryCard) => void;
@@ -1041,7 +1041,7 @@ export function ItineraryDetailSheet({
             paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
           }}
         >
-          {source === "discover" ? (
+          {source !== "saved" ? (
             <>
               <button
                 type="button"

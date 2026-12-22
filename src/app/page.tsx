@@ -1,24 +1,36 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
 import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
 import { DriftLogo } from "@/components/DriftLogo";
 import { LandingPage } from "@/components/LandingPage";
 import { AppShell } from "@/components/AppShell";
 import { TripBriefForm } from "@/components/TripBriefForm";
+import { DiscoverFeedView } from "@/components/DiscoverFeedView";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { SavedTripsView } from "@/components/SavedTripsView";
-import { TasteProfileView } from "@/components/TasteProfileView";
-import { KeyVaultView } from "@/components/KeyVaultView";
-import { SettingsSheet } from "@/components/SettingsSheet";
+import { ProfileView } from "@/components/ProfileView";
 
 export default function HomePage() {
   const {
     isHydrated,
     activeTab,
     setActiveTab,
+    profileSection,
+    setProfileSection,
+    openProfileSection,
+    discoverFilter,
+    setDiscoverFilter,
+    discoverFeed,
+    hasMoreDiscoverFeed,
+    shuffleDiscoverFeed,
+    loadMoreDiscoverFeed,
+    resetDiscoverDismissed,
+    saveFeedTrip,
+    dismissFeedTrip,
     authLoading,
     user,
     googleOAuthServerReady,
@@ -69,10 +81,10 @@ export default function HomePage() {
   } = useTravelApp();
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
-  const [isSettingsOpen, setIsSettingsOpen] = useState(false);
+  const [isEditingSearch, setIsEditingSearch] = useState(false);
   const [detailTarget, setDetailTarget] = useState<{
     card: ItineraryCard;
-    source: "discover" | "saved";
+    source: "discover" | "search" | "saved";
   } | null>(null);
 
   const providerLabel = useMemo(() => {
@@ -96,30 +108,39 @@ export default function HomePage() {
   ]);
 
   const openBriefEditor = () => {
-    setIsSettingsOpen(false);
     setDetailTarget(null);
     setIsBriefModalOpen(true);
+  };
+
+  const openKeys = () => {
+    setIsBriefModalOpen(false);
+    setDetailTarget(null);
+    openProfileSection("keys");
   };
 
   const openSettings = () => {
     setIsBriefModalOpen(false);
     setDetailTarget(null);
-    setIsSettingsOpen(true);
+    openProfileSection("settings");
   };
 
-  const openDetail = (card: ItineraryCard, source: "discover" | "saved") => {
+  const openDetail = (
+    card: ItineraryCard,
+    source: "discover" | "search" | "saved"
+  ) => {
     setIsBriefModalOpen(false);
-    setIsSettingsOpen(false);
     setDetailTarget({ card, source });
   };
 
   const handleModalBriefSubmit = async (nextBrief: TripBrief) => {
     setIsBriefModalOpen(false);
+    setIsEditingSearch(false);
     await submitBrief(nextBrief);
   };
 
   const handleModalLoadDemo = async () => {
     setIsBriefModalOpen(false);
+    setIsEditingSearch(false);
     await loadDemoBrief();
   };
 
@@ -171,44 +192,92 @@ export default function HomePage() {
         providerLabel={providerLabel}
         user={user}
         onOpenBriefEditor={openBriefEditor}
+        onOpenKeys={openKeys}
         onOpenSettings={openSettings}
         onSignOut={signOut}
         onClearNotice={clearNotice}
       >
-        {activeTab === "discover" &&
-          (!hasCompletedOnboarding ? (
+        {activeTab === "discover" && (
+          <DiscoverFeedView
+            cards={discoverFeed}
+            activeFilter={discoverFilter}
+            hasMore={hasMoreDiscoverFeed}
+            savedTrips={savedTrips}
+            tasteProfile={tasteProfile}
+            onSelectFilter={setDiscoverFilter}
+            onShuffle={shuffleDiscoverFeed}
+            onLoadMore={loadMoreDiscoverFeed}
+            onResetDismissed={resetDiscoverDismissed}
+            onOpenDetails={(card) => openDetail(card, "discover")}
+            onSaveTrip={saveFeedTrip}
+            onDismissTrip={dismissFeedTrip}
+            onGoToSearch={() => setActiveTab("search")}
+          />
+        )}
+
+        {activeTab === "search" &&
+          (!hasCompletedOnboarding || isEditingSearch ? (
             <TripBriefForm
               mode="onboarding"
               embedded
               initialBrief={brief}
               isSubmitting={isLoading}
-              onSubmit={submitBrief}
-              onLoadDemo={loadDemoBrief}
+              onSubmit={async (nextBrief) => {
+                setIsEditingSearch(false);
+                await submitBrief(nextBrief);
+              }}
+              onLoadDemo={async () => {
+                setIsEditingSearch(false);
+                await loadDemoBrief();
+              }}
             />
           ) : (
-            <SwipeDeck
-              deck={deck}
-              isLoadingInitial={isLoading}
-              isPrefetching={isPrefetching}
-              loadingStage={loadingStage}
-              error={error}
-              diagnostics={diagnostics}
-              hasLiveTravelEngine={hasLiveTravelEngine}
-              lastPassPrompt={lastPassPrompt}
-              isInteractive={
-                !isBriefModalOpen && !isSettingsOpen && detailTarget === null
-              }
-              onSwipeRight={swipeRight}
-              onSwipeLeft={swipeLeft}
-              onSelectDislikeReason={attachDislikeReason}
-              onDismissPassPrompt={dismissPassPrompt}
-              onOpenDetails={(card) => openDetail(card, "discover")}
-              onRetry={retryFetch}
-              onClearError={clearError}
-              onOpenBriefEditor={openBriefEditor}
-              onOpenKeys={() => setActiveTab("keys")}
-              onEnableOfflineDemo={() => setOfflineDemo(true)}
-            />
+            <div className="space-y-4">
+              <header className="px-1 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="t-large-title tracking-tight">AI Search</h1>
+                  <p className="t-subhead t-secondary mt-0.5">
+                    Budget-strict AI matching with live flights &amp; 3 pickable
+                    stays.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingSearch(true)}
+                  className="apple-btn apple-btn--tinted text-[0.9375rem]"
+                  style={{ padding: "0 14px" }}
+                >
+                  <SlidersHorizontal
+                    className="h-4 w-4"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <span>Edit Inputs</span>
+                </button>
+              </header>
+
+              <SwipeDeck
+                deck={deck}
+                isLoadingInitial={isLoading}
+                isPrefetching={isPrefetching}
+                loadingStage={loadingStage}
+                error={error}
+                diagnostics={diagnostics}
+                hasLiveTravelEngine={hasLiveTravelEngine}
+                lastPassPrompt={lastPassPrompt}
+                isInteractive={!isBriefModalOpen && detailTarget === null}
+                onSwipeRight={swipeRight}
+                onSwipeLeft={swipeLeft}
+                onSelectDislikeReason={attachDislikeReason}
+                onDismissPassPrompt={dismissPassPrompt}
+                onOpenDetails={(card) => openDetail(card, "search")}
+                onRetry={retryFetch}
+                onClearError={clearError}
+                onOpenBriefEditor={() => setIsEditingSearch(true)}
+                onOpenKeys={openKeys}
+                onEnableOfflineDemo={() => setOfflineDemo(true)}
+              />
+            </div>
           ))}
 
         {activeTab === "saved" && (
@@ -217,21 +286,22 @@ export default function HomePage() {
             onOpenDetails={(card) => openDetail(card, "saved")}
             onRemoveTrip={removeSavedTrip}
             onGoToDiscover={() => setActiveTab("discover")}
+            onGoToSearch={() => setActiveTab("search")}
           />
         )}
 
-        {activeTab === "taste" && (
-          <TasteProfileView
+        {activeTab === "profile" && (
+          <ProfileView
+            user={user}
+            activeSection={profileSection}
+            onSelectSection={setProfileSection}
+            onSignOut={signOut}
             brief={brief}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
+            savedCount={savedTrips.length}
             onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
-          />
-        )}
-
-        {activeTab === "keys" && (
-          <KeyVaultView
             apiKeys={apiKeys}
             providerStatus={providerStatus}
             selectedProvider={selectedProvider}
@@ -243,7 +313,9 @@ export default function HomePage() {
             onClearApiKeys={clearApiKeys}
             onTestApiKey={testApiKey}
             onRefreshTrips={refreshDeckWithCurrentKeys}
-            onGoToDiscover={() => setActiveTab("discover")}
+            onGoToSearch={() => setActiveTab("search")}
+            isOfflineDemo={offlineDemo}
+            onToggleOfflineDemo={setOfflineDemo}
           />
         )}
       </AppShell>
@@ -264,23 +336,21 @@ export default function HomePage() {
         card={detailTarget?.card ?? null}
         source={detailTarget?.source ?? "discover"}
         onClose={() => setDetailTarget(null)}
-        onPass={swipeLeft}
-        onSave={swipeRight}
+        onPass={(card) => {
+          if (detailTarget?.source === "discover") {
+            dismissFeedTrip(card);
+          } else {
+            swipeLeft(card);
+          }
+        }}
+        onSave={(card) => {
+          if (detailTarget?.source === "discover") {
+            saveFeedTrip(card);
+          } else {
+            swipeRight(card);
+          }
+        }}
         onRemove={(card) => removeSavedTrip(card.id)}
-      />
-
-      <SettingsSheet
-        isOpen={isSettingsOpen}
-        onClose={() => setIsSettingsOpen(false)}
-        user={user}
-        onSignOut={signOut}
-        onOpenKeys={() => setActiveTab("keys")}
-        apiKeys={apiKeys}
-        providerStatus={providerStatus}
-        selectedProvider={selectedProvider}
-        onSelectProvider={setSelectedProvider}
-        isOfflineDemo={offlineDemo}
-        onToggleOfflineDemo={setOfflineDemo}
       />
     </>
   );

@@ -24,6 +24,7 @@ import {
 } from "@/types/travel";
 
 interface KeyVaultViewProps {
+  embedded?: boolean;
   apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
   selectedProvider: AIProviderChoice;
@@ -133,6 +134,7 @@ function sanitizeKeysDraft(draft: UserApiKeys): UserApiKeys {
 }
 
 export function KeyVaultView({
+  embedded = false,
   apiKeys,
   providerStatus,
   selectedProvider,
@@ -525,13 +527,15 @@ export function KeyVaultView({
 
   return (
     <section aria-label="API Keys Vault" className="space-y-5">
-      <header className="px-1">
-        <h1 className="t-large-title tracking-tight">Keys Vault</h1>
-        <p className="t-subhead t-secondary mt-0.5">
-          Bring your own AI and live flight/stay API keys for real-time fares
-          and direct Airbnb listings.
-        </p>
-      </header>
+      {!embedded && (
+        <header className="px-1">
+          <h1 className="t-large-title tracking-tight">Keys Vault</h1>
+          <p className="t-subhead t-secondary mt-0.5">
+            Bring your own AI and live flight/stay API keys for real-time fares
+            and direct Airbnb listings.
+          </p>
+        </header>
+      )}
 
       {/* Live Stack Status Header Card */}
       <div className="apple-card p-4 sm:p-5 space-y-3">
@@ -748,7 +752,7 @@ export function KeyVaultView({
                 onClick={onGoToDiscover}
                 className="apple-btn apple-btn--tinted shrink-0"
               >
-                Open Discover
+                Open Search
               </button>
             )}
           </div>

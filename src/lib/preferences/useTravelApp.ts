@@ -24,7 +24,11 @@ import {
   type TripBrief,
   type UserApiKeys,
 } from "@/types/travel";
-import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import {
+  generateDiscoverFeed,
+  generateOfflineBatch,
+  type DiscoverFilter,
+} from "@/lib/demo/offlineData";
 import {
   applyDislikeReason,
   computeTasteInsights,
@@ -55,7 +59,8 @@ import {
   saveTripBrief,
 } from "@/lib/preferences/storage";
 
-export type AppTab = "discover" | "saved" | "taste" | "keys";
+export type AppTab = "discover" | "search" | "saved" | "profile";
+export type ProfileSection = "taste" | "keys" | "settings";
 
 export interface PassPromptState {
   card: ItineraryCard;
@@ -210,6 +215,12 @@ function buildByokHeaders(keys: UserApiKeys): Record<string, string> {
 export function useTravelApp() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>("discover");
+  const [profileSection, setProfileSection] = useState<ProfileSection>("taste");
+  const [discoverFilter, setDiscoverFilterState] =
+    useState<DiscoverFilter>("for-you");
+  const [discoverSeed, setDiscoverSeed] = useState(0);
+  const [discoverLimit, setDiscoverLimit] = useState(8);
+  const [dismissedFeedKeys, setDismissedFeedKeys] = useState<string[]>([]);
 
   // Google Auth session state
   const [authLoading, setAuthLoading] = useState(true);
@@ -470,6 +481,11 @@ export function useTravelApp() {
     setIsLoading(false);
     setIsPrefetching(false);
     setActiveTab("discover");
+    setProfileSection("taste");
+    setDiscoverFilterState("for-you");
+    setDiscoverSeed(0);
+    setDiscoverLimit(8);
+    setDismissedFeedKeys([]);
     setBrief(DEFAULT_TRIP_BRIEF);
     setHasCompletedOnboarding(false);
     setTasteProfile(freshTaste);
@@ -1065,7 +1081,7 @@ export function useTravelApp() {
       setBrief(validBrief);
       setHasCompletedOnboarding(true);
       setDeck([]);
-      setActiveTab("discover");
+      setActiveTab("search");
       dismissPassPrompt();
 
       saveTripBrief(validBrief, email);
@@ -1284,6 +1300,99 @@ export function useTravelApp() {
     saveOnboarded(completed, userRef.current?.email);
   }, []);
 
+  const openProfileSection = useCallback((section: ProfileSection) => {
+    setProfileSection(section);
+    setActiveTab("profile");
+  }, []);
+
+  const setDiscoverFilter = useCallback((nextFilter: DiscoverFilter) => {
+    setDiscoverFilterState(nextFilter);
+    setDiscoverLimit(8);
+  }, []);
+
+  const shuffleDiscoverFeed = useCallback(() => {
+    setDiscoverSeed((prev) => prev + 1);
+    setDiscoverLimit(8);
+  }, []);
+
+  const loadMoreDiscoverFeed = useCallback(() => {
+    setDiscoverLimit((prev) => Math.min(27, prev + 8));
+  }, []);
+
+  const resetDiscoverDismissed = useCallback(() => {
+    setDismissedFeedKeys([]);
+  }, []);
+
+  const saveFeedTrip = useCallback((card: ItineraryCard) => {
+    const email = userRef.current?.email;
+    const nextTaste = recordSwipe(tasteProfileRef.current, card, "save");
+    tasteProfileRef.current = nextTaste;
+    setTasteProfile(nextTaste);
+    saveTasteProfile(nextTaste, email);
+
+    const alreadySaved = savedTripsRef.current.some(
+      (saved) =>
+        saved.id === card.id ||
+        (saved.destinationIata.toUpperCase() ===
+          card.destinationIata.toUpperCase() &&
+          saved.destinationCity.trim().toLowerCase() ===
+            card.destinationCity.trim().toLowerCase())
+    );
+
+    if (!alreadySaved) {
+      const nextSaved = [card, ...savedTripsRef.current];
+      savedTripsRef.current = nextSaved;
+      setSavedTrips(nextSaved);
+      saveSavedTrips(nextSaved, email);
+    }
+  }, []);
+
+  const dismissFeedTrip = useCallback((card: ItineraryCard) => {
+    const email = userRef.current?.email;
+    const nextTaste = recordSwipe(tasteProfileRef.current, card, "pass");
+    tasteProfileRef.current = nextTaste;
+    setTasteProfile(nextTaste);
+    saveTasteProfile(nextTaste, email);
+
+    const cityKey = card.destinationCity.trim().toLowerCase();
+    setDismissedFeedKeys((prev) =>
+      prev.includes(cityKey) ? prev : [...prev, cityKey]
+    );
+  }, []);
+
+  const allDiscoverFeed = useMemo(
+    () =>
+      isHydrated && user
+        ? generateDiscoverFeed({
+            brief,
+            tasteProfile,
+            excludeDestinations: [
+              ...dismissedFeedKeys,
+              ...tasteProfile.excludedDestinations,
+            ],
+            filter: discoverFilter,
+            seed: discoverSeed,
+            count: 27,
+          })
+        : [],
+    [
+      isHydrated,
+      user,
+      brief,
+      tasteProfile,
+      dismissedFeedKeys,
+      discoverFilter,
+      discoverSeed,
+    ]
+  );
+
+  const discoverFeed = useMemo(
+    () => allDiscoverFeed.slice(0, discoverLimit),
+    [allDiscoverFeed, discoverLimit]
+  );
+
+  const hasMoreDiscoverFeed = allDiscoverFeed.length > discoverFeed.length;
+
   const tasteInsights: TasteInsights = useMemo(
     () => computeTasteInsights(tasteProfile),
     [tasteProfile]
@@ -1313,6 +1422,20 @@ export function useTravelApp() {
     isHydrated,
     activeTab,
     setActiveTab,
+    profileSection,
+    setProfileSection,
+    openProfileSection,
+
+    // Discover Feed
+    discoverFilter,
+    setDiscoverFilter,
+    discoverFeed,
+    hasMoreDiscoverFeed,
+    shuffleDiscoverFeed,
+    loadMoreDiscoverFeed,
+    resetDiscoverDismissed,
+    saveFeedTrip,
+    dismissFeedTrip,
 
     // Google Auth session
     authLoading,

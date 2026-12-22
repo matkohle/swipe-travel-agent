@@ -33,12 +33,14 @@ interface ItineraryCardViewProps {
   card: ItineraryCard;
   onOpenDetails: () => void;
   showTapHint?: boolean;
+  footerSlot?: React.ReactNode;
 }
 
 export function ItineraryCardView({
   card,
   onOpenDetails,
   showTapHint = true,
+  footerSlot,
 }: ItineraryCardViewProps) {
   const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
 
@@ -398,6 +400,8 @@ export function ItineraryCardView({
             </button>
           )}
         </div>
+
+        {footerSlot}
       </div>
     </article>
   );

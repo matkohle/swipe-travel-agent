@@ -400,7 +400,7 @@ export function buildStayBookingLinks(params: {
   checkIn: string;
   checkOut: string;
   travelers: number;
-  maxNightlyBudget: number;
+  maxNightlyBudget?: number;
   currency: Currency;
   stayName?: string;
   stayType?: AccommodationType;
@@ -410,7 +410,6 @@ export function buildStayBookingLinks(params: {
   const city = params.city.trim();
   const country = params.country.trim();
   const travelers = Math.max(1, Math.round(params.travelers));
-  const priceMax = Math.max(50, Math.round(params.maxNightlyBudget));
   const { checkIn, checkOut, currency, directUrl, stayName, stayType, neighborhood } =
     params;
 
@@ -438,70 +437,74 @@ export function buildStayBookingLinks(params: {
       }
     })();
 
+    const directProvider = hostLower.includes("booking.com")
+      ? "Booking.com"
+      : hostLower.includes("google.")
+        ? "Google Hotels"
+        : "Property Direct";
+
+    const directLabel = hostLower.includes("booking.com")
+      ? "Book on Booking.com"
+      : hostLower.includes("google.")
+        ? "Book on Google Hotels"
+        : "Book Stay";
+
     return [
       {
-        provider: hostLower.includes("booking.com")
-          ? "Booking.com"
-          : "Property Direct",
-        label: hostLower.includes("booking.com")
-          ? "Book on Booking.com"
-          : "Book Stay",
+        provider: directProvider,
+        label: directLabel,
         url: sanitizedDirect,
         kind: "direct",
       },
     ];
   }
 
-  if (stayType === "airbnb-apartment") {
-    const neighborhoodParam =
-      neighborhood &&
-      neighborhood.trim() &&
-      neighborhood.trim().toLowerCase() !== "central"
-        ? `&query=${encodeURIComponent(`${neighborhood.trim()}, ${city}`)}`
-        : "";
-    const airbnbUrl = `https://www.airbnb.com/s/${encodeURIComponent(
-      `${city}--${country}`
-    )}/homes?checkin=${checkIn}&checkout=${checkOut}&adults=${travelers}&price_max=${priceMax}&currency=${currency}${neighborhoodParam}`;
-
-    return [
-      {
-        provider: "Airbnb",
-        label: "Book on Airbnb",
-        url: airbnbUrl,
-        kind: "partner-search",
-      },
-    ];
-  }
-
   const trimmedStayName = stayName?.trim();
+  const trimmedNeighborhood =
+    neighborhood?.trim() &&
+    neighborhood.trim().toLowerCase() !== "central"
+      ? neighborhood.trim()
+      : undefined;
   const isSynthesizedStayName = Boolean(
     trimmedStayName &&
       /Smart (Stay|Residence)|Grand .* Residence|Atelier .* Suites|Central .* Boutique Stay/i.test(
         trimmedStayName
       )
   );
-  const targetTerm = isSynthesizedStayName
-    ? neighborhood?.trim()
-    : trimmedStayName;
-  const bookingQuery = [targetTerm, city, country]
-    .filter(Boolean)
-    .join(", ");
-  const bookingUrl = `https://www.booking.com/searchresults.html?ss=${encodeURIComponent(
-    bookingQuery
-  )}&checkin=${checkIn}&checkout=${checkOut}&group_adults=${travelers}&selected_currency=${currency}`;
+
+  const query =
+    stayType === "airbnb-apartment"
+      ? [
+          "vacation rentals",
+          trimmedNeighborhood ??
+            (!isSynthesizedStayName ? trimmedStayName : undefined),
+          city,
+          country,
+        ]
+          .filter(Boolean)
+          .join(" ")
+      : !isSynthesizedStayName && trimmedStayName
+        ? [trimmedStayName, city, country].filter(Boolean).join(", ")
+        : ["hotels", trimmedNeighborhood, city, country]
+            .filter(Boolean)
+            .join(" ");
+
+  const googleHotelsUrl = `https://www.google.com/travel/hotels?q=${encodeURIComponent(
+    query
+  )}&checkin=${checkIn}&checkout=${checkOut}&adults=${travelers}&curr=${currency}&hl=en`;
 
   return [
     {
-      provider: "Booking.com",
-      label: "Book on Booking.com",
-      url: bookingUrl,
+      provider: "Google Hotels",
+      label: "Book on Google Hotels",
+      url: googleHotelsUrl,
       kind: "partner-search",
     },
   ];
 }
 
 /**
- * Builds exactly one validated activity booking link (verified direct link or GetYourGuide search).
+ * Builds exactly one validated activity booking link (verified direct link or Google ticket search).
  */
 export function buildActivityBookingLinks(params: {
   city: string;
@@ -522,16 +525,16 @@ export function buildActivityBookingLinks(params: {
 
   const city = params.city.trim();
   const activityTitle = params.activityTitle.trim();
-  const query = `${city} ${activityTitle}`.trim();
-  const getYourGuideUrl = `https://www.getyourguide.com/s/?q=${encodeURIComponent(
+  const query = `${activityTitle} ${city} tickets`.trim();
+  const googleTicketSearchUrl = `https://www.google.com/search?q=${encodeURIComponent(
     query
-  )}`;
+  )}&hl=en`;
 
   return [
     {
-      provider: "GetYourGuide",
+      provider: "Google",
       label: "Book Activity",
-      url: getYourGuideUrl,
+      url: googleTicketSearchUrl,
       kind: "partner-search",
     },
   ];
@@ -573,7 +576,9 @@ export function attachVerifiedBookingLinks(
     card.flight.bookingRequest?.url
   );
   const flightDirectUrl =
-    extractDirectUrl(card.flight.bookingLinks) ?? flightBookingRequestUrl;
+    card.flight.isLivePrice === true
+      ? extractDirectUrl(card.flight.bookingLinks) ?? flightBookingRequestUrl
+      : undefined;
   const sanitizedAirlineLogoUrl = sanitizeExternalUrl(
     card.flight.airlineLogoUrl
   );
@@ -629,8 +634,10 @@ export function attachVerifiedBookingLinks(
 
   const normalizeStayOption = (stayItem: StaySummary): StaySummary => {
     const rawStayDirectUrl =
-      sanitizeExternalUrl(stayItem.directListingUrl) ??
-      extractDirectUrl(stayItem.bookingLinks);
+      stayItem.isLivePrice === true
+        ? sanitizeExternalUrl(stayItem.directListingUrl) ??
+          extractDirectUrl(stayItem.bookingLinks)
+        : undefined;
     const formattedStayDirectUrl = rawStayDirectUrl
       ? formatAirbnbRoomUrl(
           rawStayDirectUrl,
@@ -664,11 +671,8 @@ export function attachVerifiedBookingLinks(
       ...(stayItem.badges?.length ? { badges: stayItem.badges } : {}),
       ...(sanitizedPhotos?.length ? { photos: sanitizedPhotos } : {}),
       ...(formattedStayDirectUrl
-        ? { directListingUrl: formattedStayDirectUrl }
-        : {}),
-      ...(stayItem.isDirectListing !== undefined
-        ? { isDirectListing: stayItem.isDirectListing }
-        : {}),
+        ? { directListingUrl: formattedStayDirectUrl, isDirectListing: true }
+        : { isDirectListing: false }),
       ...(stayItem.isLivePrice !== undefined
         ? { isLivePrice: stayItem.isLivePrice }
         : {}),
@@ -705,22 +709,16 @@ export function attachVerifiedBookingLinks(
   const updatedActivities: ActivityItem[] =
     brief.includeActivities === false
       ? []
-      : card.activities.map((activity) => {
-          const activityDirectUrl = extractDirectUrl(
-            activity.bookingLinks,
-            activity.price.sourceUrl
-          );
-          return {
-            ...activity,
-            day: Math.min(durationDays, Math.max(1, activity.day)),
-            price: sanitizeSourceUrlOnPrice(activity),
-            bookingLinks: buildActivityBookingLinks({
-              city: card.destinationCity,
-              activityTitle: activity.title,
-              directUrl: activityDirectUrl,
-            }),
-          };
-        });
+      : card.activities.map((activity) => ({
+          ...activity,
+          day: Math.min(durationDays, Math.max(1, activity.day)),
+          price: sanitizeSourceUrlOnPrice(activity),
+          bookingLinks: buildActivityBookingLinks({
+            city: card.destinationCity,
+            activityTitle: activity.title,
+            directUrl: undefined,
+          }),
+        }));
 
   const updatedDayByDay =
     brief.includeActivities === false

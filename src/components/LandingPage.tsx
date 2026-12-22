@@ -220,9 +220,9 @@ export function LandingPage({
     return `${originUrl}${cleanPath}`;
   }, [originUrl, callbackUrl]);
 
-  // Dynamically load Google Identity Services script and render official button when Client ID exists
+  // Dynamically load Google Identity Services script only when server OAuth redirect is unavailable
   useEffect(() => {
-    if (!effectiveGoogleClientId) {
+    if (googleOAuthServerReady || !effectiveGoogleClientId) {
       return;
     }
 
@@ -314,7 +314,11 @@ export function LandingPage({
     return () => {
       cancelled = true;
     };
-  }, [effectiveGoogleClientId, onSignInWithGoogleCredential]);
+  }, [
+    googleOAuthServerReady,
+    effectiveGoogleClientId,
+    onSignInWithGoogleCredential,
+  ]);
 
   const handleCopy = async (kind: "origin" | "redirect", value: string) => {
     if (!value) return;
@@ -529,7 +533,17 @@ export function LandingPage({
               </div>
             )}
 
-            {effectiveGoogleClientId ? (
+            {googleOAuthServerReady ? (
+              <div className="space-y-3">
+                <a
+                  href="/api/auth/google"
+                  className="apple-btn apple-btn--prominent w-full no-underline"
+                >
+                  <GoogleColorG />
+                  <span>Continue with Google</span>
+                </a>
+              </div>
+            ) : effectiveGoogleClientId ? (
               <div className="space-y-3">
                 {/* Official Google Identity Services Button */}
                 <div className="flex flex-col items-center justify-center rounded-[16px] px-3 py-3" style={{ background: "var(--bg-grouped)" }}>
@@ -555,16 +569,6 @@ export function LandingPage({
                   )}
                 </div>
 
-                {googleOAuthServerReady && (
-                  <a
-                    href="/api/auth/google"
-                    className="apple-btn apple-btn--prominent w-full no-underline"
-                  >
-                    <GoogleColorG />
-                    <span>Continue with Google</span>
-                  </a>
-                )}
-
                 {!serverGoogleClientId && (
                   <div className="flex items-center justify-between gap-2 pt-1">
                     <span className="t-caption-1 t-secondary truncate">
@@ -587,37 +591,25 @@ export function LandingPage({
               </div>
             ) : (
               <div className="space-y-3">
-                {googleOAuthServerReady ? (
-                  <a
-                    href="/api/auth/google"
-                    className="apple-btn apple-btn--prominent w-full no-underline"
-                  >
-                    <GoogleColorG />
-                    <span>Continue with Google</span>
-                  </a>
-                ) : (
-                  <button
-                    type="button"
-                    onClick={() => setIsSetupDrawerOpen((prev) => !prev)}
-                    aria-expanded={isSetupDrawerOpen}
-                    className="apple-btn apple-btn--prominent w-full"
-                  >
-                    <GoogleColorG />
-                    <span>Sign in with Google</span>
-                    <ArrowRight
-                      className="h-4 w-4"
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                  </button>
-                )}
+                <button
+                  type="button"
+                  onClick={() => setIsSetupDrawerOpen((prev) => !prev)}
+                  aria-expanded={isSetupDrawerOpen}
+                  className="apple-btn apple-btn--prominent w-full"
+                >
+                  <GoogleColorG />
+                  <span>Continue with Google</span>
+                  <ArrowRight
+                    className="h-4 w-4"
+                    strokeWidth={2.2}
+                    aria-hidden="true"
+                  />
+                </button>
 
-                {!googleOAuthServerReady && (
-                  <p className="t-caption-1 t-secondary text-center">
-                    Add your free Google Cloud Web Client ID once to enable
-                    instant Google Mail verification.
-                  </p>
-                )}
+                <p className="t-caption-1 t-secondary text-center">
+                  Add your free Google Cloud Web Client ID once to enable
+                  instant Google Mail verification.
+                </p>
               </div>
             )}
 
