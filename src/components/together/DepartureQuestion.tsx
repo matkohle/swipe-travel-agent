@@ -9,12 +9,15 @@ export function DepartureQuestion({
   initial,
   submitLabel,
   skipLabel,
+  isInitiallyOpen,
   onSubmit,
 }: {
   initial: Departure | null;
   submitLabel: string;
   /** What the button says while there is no city. */
   skipLabel: string;
+  /** Puts the cursor in the field, when the person asked for it. */
+  isInitiallyOpen?: boolean;
   onSubmit: (departure: Departure | null) => void;
 }) {
   const [departure, setDeparture] = useState(initial);
@@ -36,6 +39,7 @@ export function DepartureQuestion({
       </div>
       <AirportPicker
         label="Departure city or airport code"
+        isInitiallyOpen={isInitiallyOpen}
         value={departure ?? undefined}
         onChange={({ city, iata, defaultCurrency }) => {
           setIsUnclear(false);

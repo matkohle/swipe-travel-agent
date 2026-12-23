@@ -70,13 +70,10 @@ export function FirstRound({
     };
   }, []);
 
+  // Once the link is there, Escape closes. Before that it would throw answers away.
   useEffect(() => {
-    const handleKey = (e: KeyboardEvent) => {
-      // An open sheet or airport list takes Escape for itself.
-      if (e.key !== "Escape" || e.defaultPrevented) return;
-      if (document.querySelector('[role="dialog"] [role="dialog"], [aria-expanded="true"]')) return;
-      if (round) onClose();
-    };
+    if (!round) return;
+    const handleKey = (e: KeyboardEvent) => e.key === "Escape" && onClose();
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose, round]);
@@ -126,21 +123,19 @@ export function FirstRound({
           </div>
         </TogetherScreen>
       ) : deck && !isTooFew ? (
-        <div className="relative">
-          <TogetherRound
-            places={deck.places}
-            onLogo={onClose}
-            onDone={(answers) =>
-              setRound(
-                newRound(
-                  deck.places.map((place) => place.card.destinationIata),
-                  deck.brief,
-                  answers
-                )
+        <TogetherRound
+          places={deck.places}
+          onLogo={onClose}
+          onDone={(answers) =>
+            setRound(
+              newRound(
+                deck.places.map((place) => place.card.destinationIata),
+                deck.brief,
+                answers
               )
-            }
-          />
-        </div>
+            )
+          }
+        />
       ) : (
         <TogetherScreen onLogo={onClose} aside={close}>
           <div className="space-y-4">

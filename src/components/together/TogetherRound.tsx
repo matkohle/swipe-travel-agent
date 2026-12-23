@@ -91,14 +91,7 @@ export function TogetherRound({
         hideFlight={!current.hasFlight}
         onClose={closeDetails}
         footer={() => (
-          <footer
-            className="flex shrink-0 gap-2 px-4 py-3"
-            style={{
-              background: "var(--bg-cell)",
-              borderTop: "1px solid var(--separator)",
-              paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
-            }}
-          >
+          <>
             {([false, true] as const).map((yes) => (
               <button
                 key={String(yes)}
@@ -112,7 +105,7 @@ export function TogetherRound({
                 {yes ? LABELS.right : LABELS.left}
               </button>
             ))}
-          </footer>
+          </>
         )}
       />
     </>

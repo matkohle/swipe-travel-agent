@@ -45,7 +45,8 @@ export function TogetherResult({
   const [saved, setSaved] = useState(() => loadSavedTrips(email));
   const [said, setSaid] = useState("");
   const [open, setOpen] = useState<SharedPlace | null>(null);
-  const [isAskingCity, setIsAskingCity] = useState(false);
+  /** "answered" sends the focus back to the button that asked. */
+  const [cityQuestion, setCityQuestion] = useState<"closed" | "open" | "answered">("closed");
 
   const [mine, theirs] =
     viewer === "first" ? [round.first, round.second] : [round.second, round.first];
@@ -89,11 +90,12 @@ export function TogetherResult({
         type="button"
         onClick={() => {
           setOpen(null);
-          setIsAskingCity(true);
+          setCityQuestion("open");
         }}
+        aria-label={`Add your city to save ${card.destinationCity}`}
         className={`apple-btn apple-btn--tinted ${className}`}
       >
-        Add city to save
+        Add city
       </button>
     );
   };
@@ -123,20 +125,22 @@ export function TogetherResult({
             ? `Estimates for 2 people from ${departure.city}.`
             : "No flight prices without your city."}
         </p>
-        {isAskingCity ? (
+        {cityQuestion === "open" ? (
           <DepartureQuestion
             initial={departure}
             submitLabel="Show prices"
             skipLabel="Show without prices"
+            isInitiallyOpen
             onSubmit={(next) => {
               onDeparture(next);
-              setIsAskingCity(false);
+              setCityQuestion("answered");
             }}
           />
         ) : (
           <button
             type="button"
-            onClick={() => setIsAskingCity(true)}
+            autoFocus={cityQuestion === "answered"}
+            onClick={() => setCityQuestion("open")}
             className="min-h-[44px] t-subhead font-semibold underline cursor-pointer"
           >
             {departure ? "Change city" : "Add where you fly from"}
@@ -159,7 +163,9 @@ export function TogetherResult({
               <PlacePhoto card={place.card} width={1280} className="aspect-[4/3] w-full" />
               <div className="px-4 pt-2">
                 <PlaceName name={place.card.destinationCity} maxSize={nameSize} />
-                <p className="mt-1 t-title-2 tabular-nums">{priceLine(place)}</p>
+                <p className={`mt-1 tabular-nums ${place.noPrice ? "t-subhead" : "t-title-2"}`}>
+                  {priceLine(place)}
+                </p>
                 {place.hasFlight && (
                   <p className="t-footnote t-secondary">{describeCardPrice(place.card)}</p>
                 )}
@@ -238,19 +244,12 @@ export function TogetherResult({
         hideFlight={open ? !open.hasFlight : false}
         onClose={() => setOpen(null)}
         footer={(chosen) => (
-          <footer
-            className="flex shrink-0 gap-2 px-4 py-3"
-            style={{
-              background: "var(--bg-cell)",
-              borderTop: "1px solid var(--separator)",
-              paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
-            }}
-          >
+          <>
             <button type="button" onClick={() => setOpen(null)} className="apple-btn apple-btn--outline flex-1">
               Close
             </button>
             {open && saveButton(open, chosen, "flex-1")}
-          </footer>
+          </>
         )}
       />
     </div>
