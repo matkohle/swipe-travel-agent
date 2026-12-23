@@ -54,6 +54,7 @@ interface ItineraryDetailSheetProps {
   onRemove?: (card: ItineraryCard) => void;
 }
 
+const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const nameSize = (width: number) => (width > 600 ? 112 : 80);
 
 export function ItineraryDetailSheet({
@@ -124,6 +125,13 @@ export function ItineraryDetailSheet({
   );
   const selectedInclTotal = Math.round(selectedExclTotal + activitiesTotal);
   const budgetStatus = getBudgetStatus(card, selectedStay);
+  const cheapestStay = stayOptions.reduce((best, stay) =>
+    stay.price.amount < best.price.amount ? stay : best
+  );
+  const cheapestStatus =
+    budgetStatus?.isOver && cheapestStay !== selectedStay
+      ? getBudgetStatus(card, cheapestStay)
+      : null;
   const isCopied = copiedId === card.id;
   // Airline, number and times are only real when the fare was looked up.
   const isLiveFlight = card.flight.price.basis !== "estimate";
@@ -234,7 +242,8 @@ export function ItineraryDetailSheet({
               )}
               {budgetStatus && (
                 <p className="mt-1 t-subhead font-semibold tabular-nums">
-                  {budgetStatus.label}, with the stay chosen below
+                  {budgetStatus.label} with the stay chosen below
+                  {cheapestStatus && `, ${lowerFirst(cheapestStatus.label)} with the cheapest one`}
                 </p>
               )}
             </div>

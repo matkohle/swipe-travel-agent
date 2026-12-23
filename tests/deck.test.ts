@@ -4,7 +4,7 @@ import { getBudgetStatus, formatItinerarySummaryText } from "@/components/cardHe
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
-import { recordSwipe } from "@/lib/preferences/engine";
+import { applyDislikeReason, forgetPasses, recordSwipe } from "@/lib/preferences/engine";
 import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { getTripReason } from "@/lib/preferences/reason";
@@ -111,7 +111,7 @@ describe("without a budget", () => {
 
   test("a budget of 100 is allowed and shows the cheapest with the gap", () => {
     const { itineraries, notice } = search({ totalBudget: 100 }, 4);
-    assert.match(notice ?? "", /No trip we found fits €100/);
+    assert.match(notice ?? "", /None of these trips fits €100/);
     const costs = itineraries.map((card) => getTripCost(card).cheapestTotal);
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
     assert.equal(
@@ -205,7 +205,7 @@ describe("the one reason on a card", () => {
   test("puts the budget first when it is a problem", () => {
     const { total, cheapestTotal } = getTripCost(split);
     const tight = Math.round((total + cheapestTotal) / 2);
-    assert.match(reasonOf(split, { totalBudget: tight }), /^Fits your €[\d,]+ budget with the cheapest stay\.$/);
+    assert.match(reasonOf(split, { totalBudget: tight }), /^€[\d,]+ – €[\d,]+ with the cheapest stay, so your €[\d,]+ can be enough\.$/);
     assert.match(reasonOf(split, { totalBudget: total }), /^Good for/);
   });
 });
@@ -316,7 +316,7 @@ describe("the budget covers flight and stay, like the price on the card", () => 
     const withTours = search(student, 4);
     const without = search({ ...student, includeActivities: false }, 4);
     assert.ok(costOf(withTours.itineraries[0]) <= 350);
-    assert.doesNotMatch(withTours.notice ?? "", /No trip we found/);
+    assert.doesNotMatch(withTours.notice ?? "", /None of these/);
     assert.deepEqual(
       withTours.itineraries.map((card) => card.destinationIata),
       without.itineraries.map((card) => card.destinationIata)
@@ -361,4 +361,16 @@ test("a flexible trip of two nights starts on a Friday", () => {
     const [card] = search({ timeframeMode: "flexible", flexibleDays: 2, flexibleWindow }).itineraries;
     assert.equal(new Date(card.resolvedStartDate).getUTCDay(), 5, flexibleWindow);
   }
+});
+
+test("a new search brings passed places back, but not those already visited", () => {
+  const [first, second] = search().itineraries;
+  let taste = recordSwipe(createInitialTasteProfile(), first, "pass");
+  taste = recordSwipe(taste, second, "pass");
+  taste = applyDislikeReason(taste, second, "been-there");
+  assert.equal(taste.excludedDestinations.length, 2);
+  const next = forgetPasses(taste);
+  assert.equal(next.excludedDestinations.length, 1);
+  assert.match(next.excludedDestinations[0], new RegExp(second.destinationIata));
+  assert.deepEqual(next.styleScores, taste.styleScores);
 });

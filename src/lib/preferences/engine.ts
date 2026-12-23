@@ -479,6 +479,21 @@ export function resetLearnedTaste(
   return createInitialTasteProfile();
 }
 
+/** Lets passed places come up again, except those the person has been to. Keeps the taste. */
+export function forgetPasses(profile: LearnedTasteProfile): LearnedTasteProfile {
+  const visited = new Set(
+    profile.recentSignals
+      .filter((signal) => signal.reason === "been-there")
+      .map((signal) => signal.destination)
+  );
+  return {
+    ...profile,
+    excludedDestinations: profile.excludedDestinations.filter((destination) =>
+      visited.has(destination)
+    ),
+  };
+}
+
 function addScores<K extends string>(
   a: Record<K, number>,
   b: Record<K, number>

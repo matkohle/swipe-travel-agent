@@ -218,7 +218,7 @@ describe("when little fits the budget", () => {
       itineraries.map((card) => getTripCost(card).cheapestTotal),
       all.slice(0, 4)
     );
-    assert.match(notice ?? "", /No trip we found fits €300/);
+    assert.match(notice ?? "", /None of these trips fits €300/);
     assert.ok(notice?.includes(`€${all[0] - 300} over budget`));
     assert.match(notice ?? "", /Offline demo mode\./);
     for (const card of itineraries) {
@@ -231,7 +231,7 @@ describe("when little fits the budget", () => {
     const { itineraries, notice } = generateOfflineBatch(
       requestFor({ totalBudget: 700 }, 4)
     );
-    assert.match(notice ?? "", /These trips fit €700 only with their cheapest stay\./);
+    assert.doesNotMatch(notice ?? "", /€700/); // each card says it instead
     for (const card of itineraries) {
       const cost = getTripCost(card);
       assert.ok(cost.cheapestTotal <= 700 && cost.total > 700);

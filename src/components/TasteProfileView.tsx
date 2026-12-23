@@ -19,6 +19,7 @@ import {
   TripBrief,
   formatMoney,
 } from "@/types/travel";
+import { describeWhen } from "@/lib/preferences/tripDates";
 import type { TasteBarItem, TasteInsights } from "@/lib/preferences/engine";
 
 interface TasteProfileViewProps {
@@ -93,7 +94,7 @@ export function TasteProfileView({
 
   const timeframeLabel =
     brief.timeframeMode === "exact" && brief.startDate && brief.endDate
-      ? `${brief.startDate} → ${brief.endDate}`
+      ? describeWhen(brief)
       : `${brief.flexibleDays} nights · ${brief.flexibleWindow}`;
 
   const { flightPercent, stayPercent, activitiesPercent } =

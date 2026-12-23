@@ -33,6 +33,7 @@ export function SavedTripsView({
   onGoToDeck,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const [copyFailedId, setCopyFailedId] = useState<string | null>(null);
   /** The first tap on the bin asks, the second one removes. */
   const [removingId, setRemovingId] = useState<string | null>(null);
 
@@ -45,7 +46,7 @@ export function SavedTripsView({
         2200
       );
     } catch {
-      // The browser did not allow copying
+      setCopyFailedId(card.id);
     }
   };
 
@@ -122,7 +123,11 @@ export function SavedTripsView({
                       ) : (
                         <Copy className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
                       )}
-                      {isCopied ? "Copied" : "Copy summary"}
+                      {isCopied
+                        ? "Copied"
+                        : copyFailedId === card.id
+                          ? "Copying is blocked"
+                          : "Copy summary"}
                     </button>
                     <button
                       type="button"

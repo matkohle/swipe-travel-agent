@@ -30,6 +30,7 @@ import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import {
   applyDislikeReason,
   computeTasteInsights,
+  forgetPasses,
   recordSwipe,
   resetLearnedTaste,
   type TasteInsights,
@@ -1044,6 +1045,12 @@ export function useTravelApp() {
       saveTripBrief(validBrief, email);
       saveOnboarded(true, email);
 
+      // A pass is about one search: wrong for January can be right for July.
+      const taste = forgetPasses(tasteProfileRef.current);
+      tasteProfileRef.current = taste;
+      setTasteProfile(taste);
+      saveTasteProfile(taste, email);
+
       await executeFetch({
         targetBrief: validBrief,
         targetTaste: tasteProfileRef.current,
@@ -1203,18 +1210,7 @@ export function useTravelApp() {
 
   /** Brings passed trips back, except places the person has been to. Keeps the taste. */
   const restartDeck = useCallback(() => {
-    const taste = tasteProfileRef.current;
-    const visited = new Set(
-      taste.recentSignals
-        .filter((signal) => signal.reason === "been-there")
-        .map((signal) => signal.destination)
-    );
-    const nextTaste: LearnedTasteProfile = {
-      ...taste,
-      excludedDestinations: taste.excludedDestinations.filter((destination) =>
-        visited.has(destination)
-      ),
-    };
+    const nextTaste = forgetPasses(tasteProfileRef.current);
     tasteProfileRef.current = nextTaste;
     setTasteProfile(nextTaste);
     saveTasteProfile(nextTaste, userRef.current?.email);

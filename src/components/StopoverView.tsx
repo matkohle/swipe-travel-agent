@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 import { AdvancedHint } from "@/components/AdvancedHint";
 import { StopoverForm } from "@/components/StopoverForm";
@@ -28,6 +28,12 @@ export function StopoverView({
   onRememberRequest,
   onOpenAdvanced,
 }: StopoverViewProps) {
+
+  // The form is longer than the results, so the page would open in the middle of them.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [state.status]);
+
   if (state.status === "idle") {
     const useDemoPrices = isOfflineDemo || needsSetup;
     return (

@@ -30,6 +30,8 @@ export function AirportPicker({
   const inputRef = useRef<HTMLInputElement>(null);
   const [isOpen, setIsOpen] = useState(isInitiallyOpen);
   const [query, setQuery] = useState("");
+  /** The match that Enter picks. */
+  const [activeIndex, setActiveIndex] = useState(0);
 
   const suggestions = useMemo(() => searchAirports(query.trim(), 7), [query]);
   const quickOptions = quickPicks.flatMap(
@@ -39,7 +41,25 @@ export function AirportPicker({
 
   const open = () => {
     setQuery("");
+    setActiveIndex(0);
     setIsOpen(true);
+  };
+  const optionId = (index: number) => `${listboxId}-${index}`;
+  const moveTo = (index: number) => {
+    setActiveIndex(index);
+    document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
+  };
+  /** Someone who typed a city and goes on to the next field meant that city. */
+  const selectTyped = () => {
+    const typed = query.trim().toLowerCase();
+    const [best] = suggestions;
+    if (
+      typed.length >= 3 &&
+      best &&
+      (best.city.toLowerCase().startsWith(typed) || best.iata.toLowerCase() === typed)
+    ) {
+      onChange(best);
+    }
   };
   const select = (airport: AirportOption) => {
     onChange(airport);
@@ -51,6 +71,7 @@ export function AirportPicker({
       <div
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            if (isOpen && !isInitiallyOpen) selectTyped();
             setIsOpen(false);
           }
         }}
@@ -81,12 +102,30 @@ export function AirportPicker({
             autoComplete="off"
             value={text}
             onFocus={open}
+            aria-activedescendant={
+              isOpen && suggestions[activeIndex] ? optionId(activeIndex) : undefined
+            }
+            onKeyDown={(e) => {
+              if (e.key === "Enter") {
+                // Never submit a form around it with the city from before.
+                e.preventDefault();
+                const match = suggestions[activeIndex];
+                if (isOpen && match) select(match);
+              } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
+                e.preventDefault();
+                if (!isOpen) return open();
+                const step = e.key === "ArrowDown" ? 1 : -1;
+                const count = suggestions.length;
+                if (count > 0) moveTo((activeIndex + step + count) % count);
+              }
+            }}
             onChange={(e) => {
               setQuery(e.target.value);
+              setActiveIndex(0);
               setIsOpen(true);
             }}
-            placeholder="Search city or IATA (e.g. Munich, MUC)"
-            className="w-full min-h-[44px] rounded-[var(--radius-sm)] pl-10 pr-10 t-body outline-none"
+            placeholder="City or airport code"
+            className="w-full min-h-[44px] rounded-[var(--radius-sm)] pl-10 pr-10 t-body"
             style={{ background: "var(--fill-2)", color: "var(--label)" }}
           />
           {text && (
@@ -126,15 +165,17 @@ export function AirportPicker({
                 return (
                   <button
                     key={airport.iata}
+                    id={optionId(index)}
                     type="button"
                     role="option"
+                    tabIndex={-1}
                     aria-selected={selected}
                     onClick={() => select(airport)}
                     className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors cursor-pointer"
                     style={{
                       borderTop:
                         index > 0 ? "1px solid var(--separator)" : "none",
-                      background: selected ? "var(--fill-2)" : "transparent",
+                      background: index === activeIndex ? "var(--fill-2)" : "transparent",
                       color: "var(--label)",
                     }}
                   >

@@ -14,18 +14,23 @@ export interface TripCost {
   total: number;
   /** With the cheapest of its stay options. */
   cheapestTotal: number;
+  /** The range that total is the middle of. */
+  cheapestLow: number;
+  cheapestHigh: number;
 }
 
 export function getTripCost(
   card: Pick<ItineraryCard, "flight" | "stay" | "stayOptions">
 ): TripCost {
   const base = card.flight.price.amount;
-  const stays = [card.stay, ...(card.stayOptions ?? [])];
+  const cheapest = [card.stay, ...(card.stayOptions ?? [])]
+    .map((stay) => stay.price)
+    .reduce((best, price) => (price.amount < best.amount ? price : best));
   return {
     total: Math.round(base + card.stay.price.amount),
-    cheapestTotal: Math.round(
-      base + Math.min(...stays.map((stay) => stay.price.amount))
-    ),
+    cheapestTotal: Math.round(base + cheapest.amount),
+    cheapestLow: card.flight.price.low + cheapest.low,
+    cheapestHigh: card.flight.price.high + cheapest.high,
   };
 }
 
@@ -46,29 +51,17 @@ export function fitsBudget(cost: TripCost, budget?: number): boolean {
   return budget === undefined || cost.cheapestTotal <= budget;
 }
 
-/** Says how many of the shown trips miss the budget and by how much. */
+/**
+ * Says so when none of the shown trips fits. Trips that miss the budget come last,
+ * so this stays true for every later card. Each card tells its own gap.
+ */
 export function describeBudgetGap(
   shown: TripCost[],
   budget: number | undefined,
   currency: Currency
 ): string | undefined {
-  if (budget === undefined) return undefined;
-  const limit = formatMoney(budget, currency);
-  const over = shown.filter((cost) => !fitsBudget(cost, budget));
-  if (over.length === 0) {
-    const tight = shown.filter((cost) => cost.total > budget).length;
-    if (tight === 0) return undefined;
-    return tight === shown.length
-      ? `These trips fit ${limit} only with their cheapest stay.`
-      : `${tight} of these trips ${tight === 1 ? "fits" : "fit"} ${limit} only with the cheapest stay.`;
-  }
-
-  const gap = formatMoney(
-    Math.min(...over.map((cost) => cost.cheapestTotal)) - budget,
-    currency
-  );
-  const fitting = shown.length - over.length;
-  return fitting === 0
-    ? `No trip we found fits ${limit}. The cheapest start about ${gap} over budget.`
-    : `Only ${fitting} of these trips ${fitting === 1 ? "fits" : "fit"} ${limit}. The others are the next cheapest, starting about ${gap} over budget with the cheapest stay.`;
+  if (budget === undefined || shown.length === 0) return undefined;
+  if (shown.some((cost) => fitsBudget(cost, budget))) return undefined;
+  const gap = Math.min(...shown.map((cost) => cost.cheapestTotal)) - budget;
+  return `None of these trips fits ${formatMoney(budget, currency)}. The cheapest is about ${formatMoney(gap, currency)} over budget.`;
 }

@@ -1,6 +1,7 @@
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { fitsBudget, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, type FlightRoute } from "@/lib/pricing/flight";
+import { formatPriceRange } from "@/lib/pricing/price";
 import {
   TRAVEL_STYLE_LABELS,
   formatMoney,
@@ -41,9 +42,13 @@ function describeCostProblem(
 ): string | null {
   if (totalBudget === undefined || cost.total <= totalBudget) return null;
   const budget = formatMoney(totalBudget, currency);
-  return fitsBudget(cost, totalBudget)
-    ? `Fits your ${budget} budget with the cheapest stay.`
-    : `About ${formatMoney(cost.cheapestTotal, currency)} with the cheapest stay: ${formatMoney(cost.cheapestTotal - totalBudget, currency)} over budget.`;
+  if (fitsBudget(cost, totalBudget)) {
+    const range = formatPriceRange(cost.cheapestLow, cost.cheapestHigh, currency);
+    return cost.cheapestHigh <= totalBudget
+      ? `${range} with the cheapest stay, so it fits your ${budget}.`
+      : `${range} with the cheapest stay, so your ${budget} can be enough.`;
+  }
+  return `About ${formatMoney(cost.cheapestTotal, currency)} with the cheapest stay: ${formatMoney(cost.cheapestTotal - totalBudget, currency)} over budget.`;
 }
 
 function describeMatch(
