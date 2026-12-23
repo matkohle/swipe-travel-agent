@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { COUNTRY_CODES, isCountryCode } from "@/data/countries";
 
 export const CurrencySchema = z.enum(["EUR", "USD", "GBP", "CNY"]);
 export type Currency = z.infer<typeof CurrencySchema>;
@@ -545,6 +546,11 @@ export const GenerateItinerariesRequestSchema = z.object({
   brief: TripBriefSchema,
   tasteProfile: LearnedTasteProfileSchema.optional(),
   excludeDestinations: z.array(z.string()).default([]),
+  /** ISO codes of countries the person has been to and does not want to see. */
+  excludeCountries: z
+    .array(z.string().refine(isCountryCode, "Unknown country code"))
+    .max(COUNTRY_CODES.length)
+    .optional(),
   count: z.number().int().min(1).max(5).default(4),
   preferredProvider: AIProviderChoiceSchema.optional(),
   batchIndex: z.number().int().min(0).default(0),

@@ -27,6 +27,7 @@ import {
 } from "@/lib/pricing/flight";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
+import { leaveOutCountries } from "@/lib/preferences/beenThere";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
   CURRENCY_RATES_FROM_EUR,
@@ -504,13 +505,34 @@ function buildOfflineCard({
 
 function findTemplates(
   originIata: string,
-  excludeDestinations: string[]
+  excludeDestinations: string[],
+  excludeCountries: string[]
 ): Destination[] {
-  return DESTINATIONS.filter(
+  const open = DESTINATIONS.filter(
     (template) =>
       template.iata !== originIata.toUpperCase() &&
       !isDestinationExcluded(template, excludeDestinations)
   );
+  const byTrip = open.map((template) => ({
+    template,
+    destinationCity: template.city,
+    destinationCountry: template.country,
+    destinationIata: template.iata,
+  }));
+  return leaveOutCountries(byTrip, excludeCountries).map(({ template }) => template);
+}
+
+/** Says why nothing from the wished-for region shows up, if that is the switch. */
+function describeVisitedRegion(
+  { originIata, preferredRegion }: TripBrief,
+  excludeCountries: string[]
+): string | undefined {
+  if (preferredRegion === "anywhere" || excludeCountries.length === 0) {
+    return undefined;
+  }
+  const isThere = (template: Destination) => template.region === preferredRegion;
+  if (findTemplates(originIata, [], excludeCountries).some(isThere)) return undefined;
+  return `Every built-in place in ${REGION_LABELS[preferredRegion]} is in a country you have been to.`;
 }
 
 /** Says what the nearest miss is when nothing in the wished-for region fits. */
@@ -544,6 +566,7 @@ export function generateOfflineBatch(
     brief,
     tasteProfile,
     excludeDestinations = [],
+    excludeCountries = [],
     count = 4,
     batchIndex = 0,
   } = req;
@@ -583,7 +606,8 @@ export function generateOfflineBatch(
   };
   const ranked: RankedTrip[] = findTemplates(
     brief.originIata,
-    excludeDestinations
+    excludeDestinations,
+    excludeCountries
   )
     .map((template) => {
       const trip = priceTemplate(template, brief, dates);
@@ -661,6 +685,7 @@ export function generateOfflineBatch(
       brief.currency
     ),
     describeRegionGap(ranked, brief),
+    describeVisitedRegion(brief, excludeCountries),
     customNotice,
   ]
     .filter(Boolean)

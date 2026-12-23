@@ -1,3 +1,4 @@
+import { countryName } from "@/data/countries";
 import {
   attachVerifiedBookingLinks,
   resolveTripDates,
@@ -5,6 +6,7 @@ import {
 } from "@/lib/booking/links";
 import { resolveDestinationHeroImage } from "@/lib/constants/images";
 import type { LiveSearchSnippet } from "@/lib/search/liveSearch";
+import { leaveOutCountries } from "@/lib/preferences/beenThere";
 import { estimateActivity } from "@/lib/pricing/activity";
 import { describeOpenFlight, estimateFlight } from "@/lib/pricing/flight";
 import { aiPrice } from "@/lib/pricing/price";
@@ -297,6 +299,7 @@ S0 HARD CONSTRAINTS (STRICTLY MANDATORY):
 - Dates & Duration: ${resolvedDates.startDate} to ${resolvedDates.endDate} (${resolvedDates.durationDays} nights / days), timeframe mode: ${brief.timeframeMode}, window note: "${brief.flexibleWindow}"
 - Include Activities: ${brief.includeActivities ? "ON (include 3-6 specific experiences and typical ticket costs)" : "OFF (set activities: [])"}
 - Excluded Destinations (NEVER suggest any of these cities): ${exclusions.length > 0 ? exclusions.join(", ") : "None"}
+- Excluded Countries (NEVER suggest a destination in any of these): ${req.excludeCountries?.length ? req.excludeCountries.map(countryName).join(", ") : "None"}
 
 S1 EXPLICIT PREFERENCES:
 - Preferred Region: ${brief.preferredRegion} (${REGION_LABELS[brief.preferredRegion]}) ${
@@ -979,7 +982,7 @@ export function filterValidUniqueItineraries(
   );
   const seenCities = new Set<string>();
 
-  return cards.filter((card) => {
+  return leaveOutCountries(cards, req.excludeCountries ?? []).filter((card) => {
     const cityKey = card.destinationCity.trim().toLowerCase();
     if (!cityKey || excludedSet.has(cityKey) || seenCities.has(cityKey)) {
       return false;
