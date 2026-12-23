@@ -526,7 +526,9 @@ export function useTravelApp() {
     }
 
     briefRef.current = loadTripBrief(email);
-    hasCompletedOnboardingRef.current = loadOnboarded(email);
+    // Unreadable settings start over, instead of a search nobody chose.
+    hasCompletedOnboardingRef.current =
+      loadOnboarded(email) && hasStoredTripBrief(email);
     tasteProfileRef.current = loadTasteProfile(email);
     savedTripsRef.current = loadSavedTrips(email);
     selectedProviderRef.current = loadPreferredProvider(email);

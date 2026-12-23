@@ -115,6 +115,8 @@ export function TripBriefForm({
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const unclearCity = document.querySelector<HTMLElement>("[data-unresolved]");
+    if (unclearCity) return unclearCity.focus();
     if (hasDateProblem || hasBudgetProblem) return;
     void onSubmit({ ...draft, totalBudget });
   };

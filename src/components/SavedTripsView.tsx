@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useRef, useState } from "react";
 import { Check, Copy, Trash2 } from "lucide-react";
 import { PlaceName } from "@/components/PlaceName";
 import { PlacePhoto } from "@/components/PlacePhoto";
@@ -8,7 +8,7 @@ import {
   describeCardPrice,
   formatDateRange,
   formatItinerarySummaryText,
-  getBudgetStatus,
+  getBudgetFit,
   getPriceRanges,
 } from "@/components/cardHelpers";
 import { placeColor } from "@/lib/constants/images";
@@ -37,6 +37,13 @@ export function SavedTripsView({
   /** The first tap on the bin asks, the second one removes. */
   const [removingId, setRemovingId] = useState<string | null>(null);
 
+  const sectionRef = useRef<HTMLElement>(null);
+  const remove = (id: string) => {
+    // The button disappears, so the focus needs a new home.
+    sectionRef.current?.focus({ preventScroll: true });
+    onRemoveTrip(id);
+  };
+
   const handleCopySummary = async (card: ItineraryCard) => {
     try {
       await navigator.clipboard.writeText(formatItinerarySummaryText(card));
@@ -51,7 +58,12 @@ export function SavedTripsView({
   };
 
   return (
-    <section aria-label="Saved trips" className="space-y-5">
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-label="Saved trips"
+      className="space-y-5 outline-none"
+    >
       <h1 className="t-poster">Saved</h1>
 
       {notice}
@@ -73,7 +85,7 @@ export function SavedTripsView({
       ) : (
         <ul className="grid gap-4 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3">
           {savedTrips.map((card) => {
-            const budgetStatus = getBudgetStatus(card);
+            const budgetFit = getBudgetFit(card);
             const isCopied = copiedId === card.id;
             return (
               <li key={card.id} className="min-w-0">
@@ -104,9 +116,9 @@ export function SavedTripsView({
                       <span className="block t-footnote t-secondary">
                         {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)}
                       </span>
-                      {budgetStatus && (
+                      {budgetFit && (
                         <span className="block t-footnote font-semibold">
-                          {budgetStatus.label}
+                          {budgetFit.charAt(0).toUpperCase() + budgetFit.slice(1)}
                         </span>
                       )}
                     </span>
@@ -133,7 +145,7 @@ export function SavedTripsView({
                       type="button"
                       onClick={() =>
                         removingId === card.id
-                          ? onRemoveTrip(card.id)
+                          ? remove(card.id)
                           : setRemovingId(card.id)
                       }
                       onBlur={() => setRemovingId(null)}

@@ -1,3 +1,4 @@
+import { describeFit } from "@/lib/pricing/budget";
 import { formatPrice, formatPriceRange } from "@/lib/pricing/price";
 import {
   ACCOMMODATION_LABELS,
@@ -8,11 +9,6 @@ import {
   type StaySummary,
   formatMoney,
 } from "@/types/travel";
-
-export interface BudgetStatus {
-  isOver: boolean;
-  label: string;
-}
 
 export interface CardPriceRanges {
   exclRangeLabel: string;
@@ -82,41 +78,22 @@ export function describeStay(stay: StaySummary): string {
 }
 
 /**
- * Compares flight and stay with the budget the trip was found with. That budget is
- * `estimatedTotal + budgetDelta`. Null without a budget.
+ * What flight and stay mean for the budget the trip was found with, e.g. "might fit
+ * your €350". That budget is `estimatedTotal + budgetDelta`. Null without a budget.
  */
-export function getBudgetStatus(
+export function getBudgetFit(
   card: ItineraryCard,
   selectedStay: StaySummary = card.stay
-): BudgetStatus | null {
+): string | null {
   if (card.budgetDelta === undefined) return null;
-  const headroom = Math.round(
-    card.estimatedTotal +
-      card.budgetDelta -
-      card.flight.price.amount -
-      selectedStay.price.amount
+  return describeFit(
+    {
+      low: card.flight.price.low + selectedStay.price.low,
+      high: card.flight.price.high + selectedStay.price.high,
+    },
+    Math.round(card.estimatedTotal + card.budgetDelta),
+    card.currency
   );
-
-  const isEstimate = [card.flight.price, selectedStay.price].some(
-    (price) => price.basis === "estimate"
-  );
-  const about = isEstimate ? "About " : "";
-  if (headroom === 0) {
-    return {
-      isOver: false,
-      label: "On budget",
-    };
-  }
-  if (headroom > 0) {
-    return {
-      isOver: false,
-      label: `${about}${formatMoney(headroom, card.currency)} under budget`,
-    };
-  }
-  return {
-    isOver: true,
-    label: `${about}${formatMoney(Math.abs(headroom), card.currency)} over budget`,
-  };
 }
 
 export function getActivitiesTotal(card: ItineraryCard): number {
@@ -239,7 +216,7 @@ export function formatItinerarySummaryText(
     { ...card, stayOptions: [activeStay] },
     activeStay
   );
-  const budgetLabel = getBudgetStatus(card, activeStay)?.label;
+  const budgetLabel = getBudgetFit(card, activeStay);
   const describe = (price: Price) =>
     `${formatPrice(price)}, ${formatPriceSource(price)}`;
 

@@ -1,10 +1,9 @@
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
-import { fitsBudget, type TripCost } from "@/lib/pricing/budget";
+import { describeFit, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, type FlightRoute } from "@/lib/pricing/flight";
 import { formatPriceRange } from "@/lib/pricing/price";
 import {
   TRAVEL_STYLE_LABELS,
-  formatMoney,
   type LearnedTasteProfile,
   type TravelStyle,
   type TripBrief,
@@ -41,14 +40,8 @@ function describeCostProblem(
   { totalBudget, currency }: TripBrief
 ): string | null {
   if (totalBudget === undefined || cost.total <= totalBudget) return null;
-  const budget = formatMoney(totalBudget, currency);
-  if (fitsBudget(cost, totalBudget)) {
-    const range = formatPriceRange(cost.cheapestLow, cost.cheapestHigh, currency);
-    return cost.cheapestHigh <= totalBudget
-      ? `${range} with the cheapest stay, so it fits your ${budget}.`
-      : `${range} with the cheapest stay, so your ${budget} can be enough.`;
-  }
-  return `About ${formatMoney(cost.cheapestTotal, currency)} with the cheapest stay: ${formatMoney(cost.cheapestTotal - totalBudget, currency)} over budget.`;
+  const range = { low: cost.cheapestLow, high: cost.cheapestHigh };
+  return `${formatPriceRange(range.low, range.high, currency)} with the cheapest stay: ${describeFit(range, totalBudget, currency)}.`;
 }
 
 function describeMatch(
@@ -89,8 +82,6 @@ export function getTripReason(params: {
 }): string {
   const { styles, cost, route, startDate, brief, taste } = params;
   const costProblem = describeCostProblem(cost, brief);
-  if (costProblem) return costProblem;
-
   const isTooCold =
     params.kinds.includes("beach") &&
     isBeachSeason(route.destinationIata, startDate) === false;
@@ -100,6 +91,18 @@ export function getTripReason(params: {
     isTooCold && !askedForBeach
       ? params.kinds.filter((kind) => kind !== "beach")
       : params.kinds;
+  const isMatch =
+    brief.tripKinds.length === 0 ||
+    brief.tripKinds.some((kind) => params.kinds.includes(kind));
+  if (costProblem) {
+    // The money comes with whatever else speaks against the trip.
+    const catchFirst = !isMatch
+      ? "Not what you asked for. "
+      : isTooCold && askedForBeach
+        ? "Too cold to swim. "
+        : "";
+    return catchFirst + costProblem;
+  }
   if (isTooCold && askedForBeach) {
     return `Has a beach, but it is usually too cold to swim in ${MONTH.format(Date.parse(startDate))}.`;
   }
@@ -107,9 +110,11 @@ export function getTripReason(params: {
     ? styles.filter((style) => style !== "beach-sun")
     : styles;
 
+  const match = describeMatch(kinds, likedStyles, brief, taste);
+  if (!isMatch) return match; // long enough for the two lines on a card
   const flightTime = estimateFlightTimeText(route);
   return [
-    describeMatch(kinds, likedStyles, brief, taste),
+    match,
     `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`,
   ]
     .filter(Boolean)

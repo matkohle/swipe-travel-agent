@@ -1,3 +1,4 @@
+import { formatPriceRange } from "@/lib/pricing/price";
 import {
   formatMoney,
   type Currency,
@@ -52,16 +53,32 @@ export function fitsBudget(cost: TripCost, budget?: number): boolean {
 }
 
 /**
- * Says so when none of the shown trips fits. Trips that miss the budget come last,
- * so this stays true for every later card. Each card tells its own gap.
+ * What a range means for a budget. It never claims more than the range allows:
+ * only a trip whose upper end fits is said to fit.
  */
+export function describeFit(
+  range: { low: number; high: number },
+  budget: number,
+  currency: Currency
+): string {
+  const limit = formatMoney(budget, currency);
+  if (range.high <= budget) return `fits your ${limit}`;
+  if (range.low > budget) return `over your ${limit}`;
+  return (range.low + range.high) / 2 <= budget
+    ? `might fit your ${limit}`
+    : `probably over your ${limit}`;
+}
+
+/** Says so when not one of all the trips for a search is likely to fit. */
 export function describeBudgetGap(
-  shown: TripCost[],
+  all: TripCost[],
   budget: number | undefined,
   currency: Currency
 ): string | undefined {
-  if (budget === undefined || shown.length === 0) return undefined;
-  if (shown.some((cost) => fitsBudget(cost, budget))) return undefined;
-  const gap = Math.min(...shown.map((cost) => cost.cheapestTotal)) - budget;
-  return `None of these trips fits ${formatMoney(budget, currency)}. The cheapest is about ${formatMoney(gap, currency)} over budget.`;
+  if (budget === undefined || all.length === 0) return undefined;
+  if (all.some((cost) => fitsBudget(cost, budget))) return undefined;
+  const cheapest = all.reduce((best, cost) =>
+    cost.cheapestTotal < best.cheapestTotal ? cost : best
+  );
+  return `None of these trips is likely to fit ${formatMoney(budget, currency)}. The cheapest is ${formatPriceRange(cheapest.cheapestLow, cheapest.cheapestHigh, currency)}.`;
 }

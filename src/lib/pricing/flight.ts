@@ -109,6 +109,7 @@ export function estimateFlight(
 /** Time in the air without connections, e.g. "about 2h 30m in the air". */
 export function estimateFlightTimeText(route: FlightRoute): string {
   const minutes = Math.round(((routeDistanceKm(route) / 850) * 60 + 30) / 5) * 5;
+  if (minutes < 60) return `about ${minutes} minutes in the air`;
   return `about ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m in the air`;
 }
 

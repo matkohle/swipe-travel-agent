@@ -23,18 +23,42 @@ export function getTravelWindows(today = new Date()): string[] {
 }
 
 /** Why the exact dates cannot be used, or null if they can. */
-export function findDateProblem(startDate = "", endDate = ""): string | null {
+export function findDateProblem(
+  startDate = "",
+  endDate = "",
+  today = isoDateFromToday()
+): string | null {
   if (!startDate || !endDate) return "Choose the day you leave and the day you return.";
+  if (startDate < today) return "That day has passed. Choose a later one.";
   if (endDate <= startDate) return "The return must be after the departure.";
   const days = (Date.parse(endDate) - Date.parse(startDate)) / DAY_MS;
   return days > 21 ? "Drift plans trips of up to 21 days." : null;
 }
 
+/** Exact dates that have passed become a flexible search of the same length. */
+export function renewPastDates(brief: TripBrief, today = isoDateFromToday()): TripBrief {
+  const { timeframeMode, startDate, endDate } = brief;
+  if (timeframeMode !== "exact" || !startDate || startDate >= today) return brief;
+  const nights = endDate
+    ? Math.round((Date.parse(endDate) - Date.parse(startDate)) / DAY_MS)
+    : brief.flexibleDays;
+  return {
+    ...brief,
+    timeframeMode: "flexible",
+    startDate: undefined,
+    endDate: undefined,
+    flexibleDays: Math.min(21, Math.max(2, nights)),
+    flexibleWindow: DEFAULT_WINDOW,
+  };
+}
+
 export function describeWhen(brief: TripBrief): string {
   if (brief.timeframeMode === "exact" && brief.startDate && brief.endDate) {
+    const isThisYear = brief.endDate.startsWith(String(new Date().getFullYear()));
     const format = new Intl.DateTimeFormat("en-GB", {
       day: "numeric",
       month: "short",
+      ...(isThisYear ? {} : { year: "2-digit" }),
       timeZone: "UTC",
     });
     return `${format.format(Date.parse(brief.startDate))} to ${format.format(Date.parse(brief.endDate))}`;

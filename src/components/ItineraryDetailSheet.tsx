@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
 import {
   Award,
   BedDouble,
@@ -36,7 +36,7 @@ import {
   hasEstimates,
   formatItinerarySummaryText,
   getActivitiesTotal,
-  getBudgetStatus,
+  getBudgetFit,
   describeCardPrice,
   getPriceRanges,
   getStayOptions,
@@ -54,7 +54,6 @@ interface ItineraryDetailSheetProps {
   onRemove?: (card: ItineraryCard) => void;
 }
 
-const lowerFirst = (text: string) => text.charAt(0).toLowerCase() + text.slice(1);
 const nameSize = (width: number) => (width > 600 ? 112 : 80);
 
 export function ItineraryDetailSheet({
@@ -69,11 +68,13 @@ export function ItineraryDetailSheet({
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
   const isOpen = card !== null;
+  const closeRef = useRef<HTMLButtonElement>(null);
 
   // Closing puts the focus back on what opened the details.
   useLayoutEffect(() => {
     if (!isOpen) return;
     const opener = document.activeElement;
+    closeRef.current?.focus();
     return () => {
       if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
     };
@@ -124,14 +125,11 @@ export function ItineraryDetailSheet({
     card.flight.price.amount + selectedStay.price.amount
   );
   const selectedInclTotal = Math.round(selectedExclTotal + activitiesTotal);
-  const budgetStatus = getBudgetStatus(card, selectedStay);
+  const budgetFit = getBudgetFit(card, selectedStay);
   const cheapestStay = stayOptions.reduce((best, stay) =>
     stay.price.amount < best.price.amount ? stay : best
   );
-  const cheapestStatus =
-    budgetStatus?.isOver && cheapestStay !== selectedStay
-      ? getBudgetStatus(card, cheapestStay)
-      : null;
+  const cheapestFit = getBudgetFit(card, cheapestStay);
   const isCopied = copiedId === card.id;
   // Airline, number and times are only real when the fare was looked up.
   const isLiveFlight = card.flight.price.basis !== "estimate";
@@ -215,7 +213,7 @@ export function ItineraryDetailSheet({
               <button
                 type="button"
                 onClick={onClose}
-                autoFocus
+                ref={closeRef}
                 aria-label="Close trip details"
                 className="flex h-[48px] w-[48px] shrink-0 items-center justify-center -outline-offset-4 cursor-pointer"
               >
@@ -240,10 +238,10 @@ export function ItineraryDetailSheet({
                   {formatMoney(selectedExclTotal, card.currency)}
                 </p>
               )}
-              {budgetStatus && (
+              {budgetFit && (
                 <p className="mt-1 t-subhead font-semibold tabular-nums">
-                  {budgetStatus.label} with the stay chosen below
-                  {cheapestStatus && `, ${lowerFirst(cheapestStatus.label)} with the cheapest one`}
+                  With the stay chosen below: {budgetFit}.
+                  {cheapestFit !== budgetFit && ` With the cheapest one: ${cheapestFit}.`}
                 </p>
               )}
             </div>
@@ -693,7 +691,7 @@ export function ItineraryDetailSheet({
                 Day by day
               </h3>
               <span className="t-caption-1 t-secondary">
-                {card.durationDays} days
+                {card.stay.nights} {card.stay.nights === 1 ? "night" : "nights"}
               </span>
             </div>
 

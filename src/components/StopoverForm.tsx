@@ -98,6 +98,8 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
+    const unclearCity = document.querySelector<HTMLElement>("[data-unresolved]");
+    if (unclearCity) return unclearCity.focus();
     if (!origin || !destination) {
       setError("Choose where you start and where you want to go.");
       return;
