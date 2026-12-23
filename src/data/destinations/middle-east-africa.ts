@@ -65,7 +65,7 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
       day("Vines", "A day in the winelands.", ["Stellenbosch"], ["wine"]),
       day("Kirstenbosch", "The botanical garden before you leave.", ["Kirstenbosch"]),
     ],
-    sources: [WK + "Cape_Town", "https://www.capetown.travel/"],
+    sources: [WK + "Cape_Town", WP + "Cape_Town"],
   },
   {
     slug: "sal", city: "Sal", country: "Cape Verde", aliases: ["Santa Maria", "Cape Verde"], iata: "SID",
@@ -76,12 +76,15 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
     downside: "The island is flat, dry and windy, with little to see inland.",
     activities: [
       act("salt", "Morning", "4h", 30, "Pedra de Lume salt pans", "Float in the salt lake inside an old crater."),
-      act("sharks", "Afternoon", "2h", 25, "Shark Bay", "Wade out to see young lemon sharks."),
+      act("turtles", "Evening", "3h", 30, "Turtle watching", "Guided night walk to see loggerheads nest.", {
+        months: [7, 8, 9],
+        otherwise: { time: "Afternoon", duration: "3h", eur: 60, title: "Kitesurf taster", about: "A first lesson in the steady wind." },
+      }),
       act("night", "Evening", "3h", 20, "Santa Maria nights", "Bars with live Cape Verdean music.", { night: true }),
     ],
     days: [
       day("Santa Maria", "Swim off the pier and stay for the music.", ["Santa Maria"], ["night"]),
-      day("Salt and sharks", "A round of the island.", ["Pedra de Lume", "Shark Bay"], ["salt", "sharks"]),
+      day("Salt and wildlife", "A round of the island.", ["Pedra de Lume"], ["salt", "turtles"]),
       day("Wind", "Watch the kites at Kite Beach and the afternoon catch.", ["Kite Beach"]),
       day("Palmeira", "The fishing harbour before you leave.", ["Palmeira"]),
     ],
@@ -90,7 +93,7 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
   {
     slug: "hurghada", city: "Hurghada", country: "Egypt", iata: "HRG",
     kinds: ["beach", "relaxing", "nature"], bestMonths: [3, 4, 5, 10, 11], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
-    climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Sahl Hasheesh or Sakkala", roomFactor: 0.95,
+    climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Sahl Hasheesh or Sekalla", roomFactor: 0.95,
     tagline: "Red Sea reefs and desert behind the hotels",
     tags: ["Coral reefs", "Winter sun", "Desert"], contrast: "coral reefs a short boat ride out",
     downside: "It is largely a resort strip, and winter evenings and winds are cool.",
@@ -100,7 +103,7 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
       act("luxor", "Morning", "15h", 90, "Luxor day trip", "Karnak and the Valley of the Kings, a very long day."),
     ],
     days: [
-      day("Sea", "Settle in and swim.", ["Sakkala"]),
+      day("Sea", "Settle in and swim.", ["Sekalla"]),
       day("Reefs", "A boat day to Giftun.", ["Giftun"], ["giftun"]),
       day("Luxor", "Temples and tombs.", ["Luxor"], ["luxor"]),
       day("Old town", "El Dahar market and a last swim.", ["El Dahar"], ["quad"]),

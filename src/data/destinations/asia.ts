@@ -22,7 +22,7 @@ export const ASIA: Entry[] = [
       day("Arashiyama", "Bamboo grove, Tenryu-ji and the river.", ["Arashiyama"]),
       day("Uji", "Tea town by train before you leave.", ["Uji"], ["uji"]),
     ],
-    sources: [WK + "Kyoto", "https://kyoto.travel/en/"],
+    sources: [WK + "Kyoto", WP + "Kyoto"],
   },
   {
     slug: "tokyo", city: "Tokyo", country: "Japan", iata: "HND",
@@ -42,7 +42,7 @@ export const ASIA: Entry[] = [
       day("Market and Ginza", "Tsukiji for breakfast, then Ginza's stores.", ["Tsukiji", "Ginza"], ["tsukiji"]),
       day("Yanaka", "Old streets and small shops before you leave.", ["Yanaka"]),
     ],
-    sources: [WK + "Tokyo", "https://www.gotokyo.org/en/"],
+    sources: [WK + "Tokyo", WP + "Tokyo"],
   },
   {
     slug: "seoul", city: "Seoul", country: "South Korea", iata: "ICN",
@@ -82,7 +82,7 @@ export const ASIA: Entry[] = [
       day("Hot springs", "Beitou and Yangmingshan.", ["Beitou"], ["beitou"]),
       day("Shopping", "Ximending before you leave.", ["Ximending"]),
     ],
-    sources: [WK + "Taipei", "https://www.travel.taipei/en"],
+    sources: [WK + "Taipei", WP + "Taipei"],
   },
   {
     slug: "bangkok", city: "Bangkok", country: "Thailand", iata: "BKK",
@@ -122,7 +122,7 @@ export const ASIA: Entry[] = [
       day("Green", "Botanic Gardens, then Orchard Road.", ["Tanglin", "Orchard Road"], ["botanic"]),
       day("Sentosa", "Cable car to Sentosa before you leave.", ["Sentosa"]),
     ],
-    sources: [WK + "Singapore", "https://www.visitsingapore.com/"],
+    sources: [WK + "Singapore", WP + "Singapore"],
   },
   {
     slug: "bali", city: "Bali", country: "Indonesia", aliases: ["Denpasar", "Ubud"], iata: "DPS",
@@ -182,7 +182,7 @@ export const ASIA: Entry[] = [
       day("Ridge", "Walk Dragon's Back, then a night out.", ["Shek O", "Lan Kwai Fong"], ["dragonsback", "night"]),
       day("Lantau", "Cable car to the Big Buddha before you leave.", ["Lantau"]),
     ],
-    sources: [WK + "Hong_Kong", "https://www.discoverhongkong.com/eng/"],
+    sources: [WK + "Hong_Kong", WP + "Hong_Kong"],
   },
   {
     slug: "hanoi", city: "Hanoi", country: "Vietnam", iata: "HAN",

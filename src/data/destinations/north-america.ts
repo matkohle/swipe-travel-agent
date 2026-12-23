@@ -12,7 +12,7 @@ export const NORTH_AMERICA: Entry[] = [
     tags: ["Museums", "High Line", "Jazz"], contrast: "a city at full speed",
     downside: "Rooms and eating out cost a lot.",
     activities: [
-      act("met", "Morning", "3h", 28, "The Met", "One of the great art museums, on Fifth Avenue."),
+      act("met", "Morning", "3h", 28, "The Met", "A very large art museum on Fifth Avenue."),
       act("highline", "Afternoon", "2h", 0, "High Line and Chelsea Market", "An old rail line turned garden walk."),
       act("jazz", "Evening", "3h", 45, "Village jazz night", "A set in Greenwich Village, bars after.", { night: true }),
     ],
@@ -42,7 +42,7 @@ export const NORTH_AMERICA: Entry[] = [
       day("Bay", "Alcatraz, then the Mission for burritos.", ["Embarcadero", "Mission"], ["alcatraz"]),
       day("Across", "Ferry to Sausalito before you leave.", ["Sausalito"], ["sausalito"]),
     ],
-    sources: [WK + "San_Francisco", "https://www.sftravel.com/"],
+    sources: [WK + "San_Francisco", WP + "San_Francisco"],
   },
   {
     slug: "miami", city: "Miami", country: "United States", aliases: ["Miami Beach"], iata: "MIA",

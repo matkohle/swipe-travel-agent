@@ -20,7 +20,7 @@ export const EUROPE: Entry[] = [
       day("Chiado and Bairro Alto", "Walk up through Chiado to the Miradouro de São Pedro de Alcântara for the evening view.", ["Chiado", "Bairro Alto"]),
       day("Alfama", "Get lost in Alfama's lanes, see São Jorge Castle and end with fado.", ["Alfama", "Graça"], ["fado"]),
       day("Belém", "Ride along the river to Jerónimos Monastery and Belém Tower.", ["Belém"], ["belem"]),
-      day("Tiles, then home", "Visit the Tile Museum and buy snacks at a market before you leave.", ["Xabregas", "Cais do Sodré"], ["tiles"]),
+      day("Tiles, then home", "Visit the Tile Museum and buy snacks at a market before you leave.", ["Alfama", "Cais do Sodré"], ["tiles"]),
     ],
     sources: [WK + "Lisbon", "https://www.visitlisboa.com/en"],
   },
@@ -95,7 +95,7 @@ export const EUROPE: Entry[] = [
       act("palace", "Afternoon", "2h", 15, "Diocletian's Palace", "Walk the cellars and lanes of the Roman emperor's palace."),
       act("pakleni", "Morning", "5h", 40, "Pakleni Islands by boat", "Small boats from Hvar town to swim off the islets.", {
         months: [6, 7, 8, 9],
-        otherwise: { time: "Morning", duration: "2h", eur: 10, title: "Hvar fortress walk", about: "Climb to the Fortica for the view over town and islets." },
+        otherwise: { time: "Morning", duration: "2h", eur: 10, title: "Hvar fortress walk", about: "Climb to the fortress for the view over town and islets." },
       }),
       act("night", "Evening", "3h", 30, "Evening on the Hvar waterfront", "Bars along the harbour, busiest in high summer.", { night: true }),
     ],
@@ -149,7 +149,7 @@ export const EUROPE: Entry[] = [
       day("The bay", "Walk the promenade of La Concha and start on pintxos in the old town.", ["Centro", "Parte Vieja"], ["pintxos"]),
       day("Gros and Igueldo", "Spend the morning in Gros and the afternoon on Monte Igueldo.", ["Gros", "Antiguo"], ["surf", "igueldo"]),
       day("Monte Urgull", "Climb Monte Urgull, then follow the Urumea river back.", ["Parte Vieja"]),
-      day("Market morning", "Buy Idiazabal cheese at La Bretxa market before you leave.", ["Parte Vieja"]),
+      day("Market morning", "Buy Idiazabal cheese at the old town market before you leave.", ["Parte Vieja"]),
     ],
     sources: [WK + "San_Sebasti%C3%A1n", "https://www.sansebastianturismoa.eus/en/"],
   },
@@ -211,7 +211,7 @@ export const EUROPE: Entry[] = [
     days: [
       day("Old Town", "Watch the astronomical clock and cross the Charles Bridge.", ["Staré Město", "Malá Strana"], ["jazz"]),
       day("Castle hill", "Go early to the castle, then walk down through Petřín.", ["Hradčany", "Petřín"], ["castle", "petrin"]),
-      day("Neighbourhoods", "Browse shops and farmers' stalls around Vinohrady and the river bank.", ["Vinohrady", "Náplavka"]),
+      day("Neighbourhoods", "Browse shops around Vinohrady and walk the river bank.", ["Vinohrady", "Vltava"]),
       day("Wenceslas Square", "Last shopping around Wenceslas Square before you leave.", ["Nové Město"]),
     ],
     sources: [WK + "Prague", "https://prague.eu/en/"],
@@ -251,7 +251,7 @@ export const EUROPE: Entry[] = [
     days: [
       day("The Acropolis", "Climb early, cool off in the museum, walk Plaka.", ["Acropolis", "Plaka"], ["acropolis", "museum"]),
       day("Agora and Psyrri", "Walk the Ancient Agora, then stay out in Psyrri.", ["Monastiraki", "Psyrri"], ["night"]),
-      day("Aegina", "Ferry from Piraeus to Aegina for the Temple of Aphaia and pistachios.", ["Piraeus", "Aegina"]),
+      day("Aegina", "Ferry from Piraeus to Aegina for the Temple of Aphaea and pistachios.", ["Piraeus", "Aegina"]),
       day("Lycabettus", "A last view from Lycabettus Hill before you leave.", ["Kolonaki"]),
     ],
     sources: [WK + "Athens", "https://www.thisisathens.org/"],
@@ -420,7 +420,7 @@ export const EUROPE: Entry[] = [
       day("Marais and Montmartre", "Shops in Le Marais, then up to Sacré-Cœur.", ["Le Marais", "Montmartre"]),
       day("Department stores", "Galeries Lafayette and its roof before you leave.", ["Opéra"]),
     ],
-    sources: [WK + "Paris", "https://parisjetaime.com/eng/"],
+    sources: [WK + "Paris", WP + "Paris"],
   },
   {
     slug: "london", city: "London", country: "United Kingdom", iata: "LHR",
@@ -440,7 +440,7 @@ export const EUROPE: Entry[] = [
       day("East", "Brick Lane and Spitalfields, then a night out.", ["Shoreditch"], ["night"]),
       day("Markets", "Borough Market before you leave.", ["Southwark"]),
     ],
-    sources: [WK + "London", "https://www.visitlondon.com/"],
+    sources: [WK + "London", WP + "London"],
   },
 ];
 
@@ -626,7 +626,7 @@ export const EUROPE_SOUTH: Entry[] = [
     climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Santa Cruz", roomFactor: 1.01,
     tagline: "Orange trees, a Moorish palace and tapas until late",
     tags: ["Alcázar", "Flamenco", "Tapas"], contrast: "palace gardens and flamenco",
-    downside: "Summer heat regularly passes 40 degrees.",
+    downside: "Summer heat can pass 40 degrees.",
     activities: [
       act("alcazar", "Morning", "3h", 15, "Real Alcázar", "Tiled halls and gardens, booked ahead."),
       act("flamenco", "Evening", "1h 30m", 25, "Flamenco show", "Song and dance in a small venue."),

@@ -45,7 +45,7 @@ export const OCEANIA: Entry[] = [
       day("Ocean Road", "A long coast day.", ["Great Ocean Road"], ["ocean"]),
       day("St Kilda", "Pier and esplanade before you leave.", ["St Kilda"]),
     ],
-    sources: [WK + "Melbourne", "https://www.visitmelbourne.com/"],
+    sources: [WK + "Melbourne", WP + "Melbourne"],
   },
   {
     slug: "auckland", city: "Auckland", country: "New Zealand", iata: "AKL",
