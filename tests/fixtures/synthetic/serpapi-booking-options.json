@@ -1,0 +1,213 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "SYNTHETIC_SERP_BOOK",
+      "status": "Success",
+      "json_endpoint": "https://serpapi.com/searches/synthetic/SERP_BOOK.json",
+      "created_at": "2026-12-23 10:00:00 UTC",
+      "processed_at": "2026-12-23 10:00:01 UTC",
+      "google_flights_url": "https://www.google.com/travel/flights?hl=en&curr=EUR",
+      "total_time_taken": 1.4
+    },
+    "search_parameters": {
+      "engine": "google_flights",
+      "currency": "EUR",
+      "hl": "en",
+      "adults": 1,
+      "booking_token": "SYNTHETIC_SERP_BOOK_RT_1STOP"
+    },
+    "selected_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 09:00"
+            },
+            "arrival_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-01 13:45"
+            },
+            "duration": 165,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9201",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-01 15:45"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "time": "2027-03-02 07:25"
+            },
+            "duration": 640,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9202",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "layovers": [
+          {
+            "duration": 120,
+            "name": "Istanbul Airport",
+            "id": "IST"
+          }
+        ],
+        "total_duration": 925,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "type": "Round trip",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png"
+      },
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "time": "2027-03-15 23:00"
+            },
+            "arrival_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-16 04:40"
+            },
+            "duration": 640,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9203",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-16 06:50"
+            },
+            "arrival_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-16 07:55"
+            },
+            "duration": 185,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9204",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "layovers": [
+          {
+            "duration": 130,
+            "name": "Istanbul Airport",
+            "id": "IST"
+          }
+        ],
+        "total_duration": 955,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "type": "Round trip",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png"
+      }
+    ],
+    "baggage_prices": {
+      "together": [
+        "1 free carry-on"
+      ]
+    },
+    "booking_options": [
+      {
+        "together": {
+          "book_with": "Turkish Airlines",
+          "airline": true,
+          "airline_logos": [
+            "https://www.gstatic.com/flights/airline_logos/70px/TK.png"
+          ],
+          "marketed_as": [
+            "TK 9201",
+            "TK 9202",
+            "TK 9203",
+            "TK 9204"
+          ],
+          "price": 742,
+          "baggage_prices": [
+            "1 free carry-on",
+            "1st checked bag: 40"
+          ],
+          "booking_request": {
+            "url": "https://www.google.com/travel/clk/f",
+            "post_data": "u=SYNTHETIC_SERP_AIRLINE"
+          }
+        }
+      },
+      {
+        "together": {
+          "book_with": "Mytrip",
+          "airline_logos": [
+            "https://www.gstatic.com/flights/airline_logos/70px/TK.png"
+          ],
+          "marketed_as": [
+            "TK 9201",
+            "TK 9202",
+            "TK 9203",
+            "TK 9204"
+          ],
+          "price": 756,
+          "baggage_prices": [
+            "1 free carry-on",
+            "1st checked bag: 40"
+          ],
+          "booking_request": {
+            "url": "https://www.google.com/travel/clk/f",
+            "post_data": "u=SYNTHETIC_SERP_AGENCY"
+          }
+        }
+      }
+    ],
+    "price_insights": {
+      "lowest_price": 742,
+      "price_level": "typical",
+      "typical_price_range": [
+        600,
+        950
+      ]
+    }
+  }
+}

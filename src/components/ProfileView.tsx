@@ -26,6 +26,7 @@ import {
 import type { TasteInsights } from "@/lib/preferences/engine";
 import type { ProfileSection } from "@/lib/preferences/useTravelApp";
 import { TasteProfileView } from "@/components/TasteProfileView";
+import { DeleteAccountSection } from "@/components/DeleteAccountSection";
 import { KeyVaultView } from "@/components/KeyVaultView";
 
 type ThemePreference = "system" | "light" | "dark";
@@ -40,6 +41,7 @@ interface ProfileViewProps {
   activeSection: ProfileSection;
   onSelectSection: (section: ProfileSection) => void;
   onSignOut: () => void;
+  onDeleteAccount: () => Promise<boolean>;
   brief: TripBrief;
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
@@ -85,6 +87,7 @@ export function ProfileView({
   activeSection,
   onSelectSection,
   onSignOut,
+  onDeleteAccount,
   brief,
   tasteProfile,
   tasteInsights,
@@ -502,6 +505,11 @@ export function ProfileView({
               </ol>
             </div>
           </section>
+
+          <DeleteAccountSection
+            email={user.email}
+            onDeleteAccount={onDeleteAccount}
+          />
         </div>
       )}
     </section>

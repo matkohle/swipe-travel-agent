@@ -1,0 +1,219 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "SYNTHETIC_SERP_HOTELS",
+      "status": "Success",
+      "json_endpoint": "https://serpapi.com/searches/synthetic/SERP_HOTELS.json",
+      "created_at": "2026-12-23 10:00:00 UTC",
+      "processed_at": "2026-12-23 10:00:01 UTC",
+      "google_flights_url": "https://www.google.com/travel/flights?hl=en&curr=EUR",
+      "total_time_taken": 1.4
+    },
+    "search_parameters": {
+      "engine": "google_hotels",
+      "q": "Istanbul hotels",
+      "check_in_date": "2027-03-01",
+      "check_out_date": "2027-03-04",
+      "currency": "EUR",
+      "adults": 1
+    },
+    "search_information": {
+      "total_results": 5
+    },
+    "properties": [
+      {
+        "type": "hotel",
+        "name": "Galata Lantern House",
+        "description": "Invented property for tests.",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_1",
+        "property_token": "SYNTHETIC_SERP_HOTEL_1",
+        "gps_coordinates": {
+          "latitude": 41.0256,
+          "longitude": 28.9741
+        },
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "rate_per_night": {
+          "lowest": "€64",
+          "extracted_lowest": 64,
+          "before_taxes_fees": "€56",
+          "extracted_before_taxes_fees": 56
+        },
+        "total_rate": {
+          "lowest": "€192",
+          "extracted_lowest": 192,
+          "before_taxes_fees": "€168",
+          "extracted_before_taxes_fees": 168
+        },
+        "hotel_class": "3-star hotel",
+        "extracted_hotel_class": 3,
+        "overall_rating": 4.4,
+        "reviews": 812,
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original_image": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ],
+        "amenities": [
+          "Free Wi-Fi"
+        ]
+      },
+      {
+        "type": "hotel",
+        "name": "Bosphorus Quill Hotel",
+        "description": "Invented property for tests.",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_2",
+        "property_token": "SYNTHETIC_SERP_HOTEL_2",
+        "gps_coordinates": {
+          "latitude": 41.0422,
+          "longitude": 29.0083
+        },
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "rate_per_night": {
+          "lowest": "€118",
+          "extracted_lowest": 118,
+          "before_taxes_fees": "€103",
+          "extracted_before_taxes_fees": 103
+        },
+        "total_rate": {
+          "lowest": "€354",
+          "extracted_lowest": 354,
+          "before_taxes_fees": "€309",
+          "extracted_before_taxes_fees": 309
+        },
+        "hotel_class": "4-star hotel",
+        "extracted_hotel_class": 4,
+        "overall_rating": 4.6,
+        "reviews": 1503,
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original_image": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ],
+        "amenities": [
+          "Free Wi-Fi"
+        ]
+      },
+      {
+        "type": "hotel",
+        "name": "Sultanahmet Fig Court",
+        "description": "Invented property for tests.",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_3",
+        "property_token": "SYNTHETIC_SERP_HOTEL_3",
+        "gps_coordinates": {
+          "latitude": 41.0054,
+          "longitude": 28.9768
+        },
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "rate_per_night": {
+          "lowest": "€47",
+          "extracted_lowest": 47,
+          "before_taxes_fees": "€41",
+          "extracted_before_taxes_fees": 41
+        },
+        "total_rate": {
+          "lowest": "€141",
+          "extracted_lowest": 141,
+          "before_taxes_fees": "€123",
+          "extracted_before_taxes_fees": 123
+        },
+        "hotel_class": "3-star hotel",
+        "extracted_hotel_class": 3,
+        "overall_rating": 4.1,
+        "reviews": 366,
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original_image": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ],
+        "amenities": [
+          "Free Wi-Fi"
+        ]
+      },
+      {
+        "type": "hotel",
+        "name": "Pera Meridian Suites",
+        "description": "Invented property for tests.",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_4",
+        "property_token": "SYNTHETIC_SERP_HOTEL_4",
+        "gps_coordinates": {
+          "latitude": 41.0319,
+          "longitude": 28.9751
+        },
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "rate_per_night": {
+          "lowest": "€96",
+          "extracted_lowest": 96,
+          "before_taxes_fees": "€84",
+          "extracted_before_taxes_fees": 84
+        },
+        "total_rate": {
+          "lowest": "€288",
+          "extracted_lowest": 288,
+          "before_taxes_fees": "€252",
+          "extracted_before_taxes_fees": 252
+        },
+        "hotel_class": "4-star hotel",
+        "extracted_hotel_class": 4,
+        "overall_rating": 4.3,
+        "reviews": 974,
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original_image": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ],
+        "amenities": [
+          "Free Wi-Fi"
+        ]
+      },
+      {
+        "type": "hotel",
+        "name": "Kadikoy Ferry Rooms",
+        "description": "Invented property for tests.",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_5",
+        "property_token": "SYNTHETIC_SERP_HOTEL_5",
+        "gps_coordinates": {
+          "latitude": 40.9903,
+          "longitude": 29.0291
+        },
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "rate_per_night": {
+          "lowest": "€39",
+          "extracted_lowest": 39,
+          "before_taxes_fees": "€34",
+          "extracted_before_taxes_fees": 34
+        },
+        "total_rate": {
+          "lowest": "€117",
+          "extracted_lowest": 117,
+          "before_taxes_fees": "€102",
+          "extracted_before_taxes_fees": 102
+        },
+        "hotel_class": "2-star hotel",
+        "extracted_hotel_class": 2,
+        "overall_rating": 3.9,
+        "reviews": 221,
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original_image": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ],
+        "amenities": [
+          "Free Wi-Fi"
+        ]
+      }
+    ]
+  }
+}

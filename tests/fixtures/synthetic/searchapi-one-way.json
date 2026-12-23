@@ -1,0 +1,147 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "search_SYNTHETIC_SA_OW",
+      "status": "Success",
+      "created_at": "2026-12-23T10:00:00Z",
+      "request_time_taken": 1.2,
+      "total_time_taken": 1.3,
+      "request_url": "https://www.google.com/travel/flights",
+      "html_url": "https://www.searchapi.io/api/v1/searches/search_SYNTHETIC_SA_OW.html",
+      "json_url": "https://www.searchapi.io/api/v1/searches/search_SYNTHETIC_SA_OW"
+    },
+    "search_parameters": {
+      "engine": "google_flights",
+      "currency": "EUR",
+      "hl": "en",
+      "adults": "1",
+      "departure_id": "ZRH",
+      "arrival_id": "SIN",
+      "outbound_date": "2027-03-01",
+      "flight_type": "one_way"
+    },
+    "best_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "date": "2027-03-01",
+              "time": "09:00"
+            },
+            "arrival_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "date": "2027-03-01",
+              "time": "13:45"
+            },
+            "duration": 165,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9201",
+            "detected_extensions": {
+              "seat_type": "Average Legroom",
+              "legroom_short": "31 in"
+            },
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "date": "2027-03-01",
+              "time": "15:45"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "date": "2027-03-02",
+              "time": "07:25"
+            },
+            "duration": 640,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9202",
+            "detected_extensions": {
+              "seat_type": "Average Legroom",
+              "legroom_short": "31 in"
+            },
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "layovers": [
+          {
+            "duration": 120,
+            "name": "Istanbul Airport",
+            "id": "IST"
+          }
+        ],
+        "total_duration": 925,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 437,
+        "type": "One way",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+        "booking_token": "SYNTHETIC_SA_BOOK_OW_1STOP"
+      }
+    ],
+    "other_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "date": "2027-03-01",
+              "time": "11:00"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "date": "2027-03-02",
+              "time": "06:10"
+            },
+            "duration": 730,
+            "airplane": "Airbus A350",
+            "airline": "Swiss",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/LX.png",
+            "travel_class": "Economy",
+            "flight_number": "LX 9176",
+            "detected_extensions": {
+              "seat_type": "Average Legroom",
+              "legroom_short": "31 in"
+            },
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "total_duration": 730,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 604,
+        "type": "One way",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/LX.png",
+        "booking_token": "SYNTHETIC_SA_BOOK_OW_NONSTOP"
+      }
+    ]
+  }
+}

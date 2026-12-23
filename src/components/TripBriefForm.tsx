@@ -3,10 +3,6 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   Check,
-  MapPin,
-  Minus,
-  Plus,
-  Search,
   Sparkles,
   X,
 } from "lucide-react";
@@ -19,8 +15,10 @@ import {
   TripBrief,
   formatMoney,
 } from "@/types/travel";
-import { AirportOption, searchAirports } from "@/lib/constants/airports";
+import type { AirportOption } from "@/lib/constants/airports";
+import { AirportPicker } from "@/components/AirportPicker";
 import { DriftLogo } from "@/components/DriftLogo";
+import { StepperRow } from "@/components/StepperRow";
 
 interface TripBriefFormProps {
   mode: "onboarding" | "modal";
@@ -70,15 +68,9 @@ export function TripBriefForm({
   onClose,
 }: TripBriefFormProps) {
   const titleId = useId();
-  const listboxId = useId();
-  const airportInputRef = useRef<HTMLInputElement>(null);
   const sheetRef = useRef<HTMLDivElement>(null);
 
   const [draft, setDraft] = useState<TripBrief>(initialBrief);
-  const [airportQuery, setAirportQuery] = useState<string>(
-    `${initialBrief.originCity} (${initialBrief.originIata})`
-  );
-  const [isAirportOpen, setIsAirportOpen] = useState(false);
   const [budgetText, setBudgetText] = useState<string>(
     String(initialBrief.totalBudget)
   );
@@ -91,32 +83,17 @@ export function TripBriefForm({
     typeof window === "undefined" ? "" : toIsoDate(new Date())
   );
 
-  // Escape to close dropdown first, then modal in modal mode
+  // An open airport list handles Escape itself, so this only closes the modal.
   useEffect(() => {
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        if (isAirportOpen) {
-          e.preventDefault();
-          setIsAirportOpen(false);
-          return;
-        }
-        if (mode === "modal" && onClose) {
-          e.preventDefault();
-          onClose();
-        }
+      if (e.key === "Escape" && mode === "modal" && onClose) {
+        e.preventDefault();
+        onClose();
       }
     };
     window.addEventListener("keydown", handleKey);
     return () => window.removeEventListener("keydown", handleKey);
-  }, [isAirportOpen, mode, onClose]);
-
-  const airportSuggestions = useMemo(() => {
-    const cleaned = airportQuery.replace(/\s*\([A-Z]{3}\)\s*$/i, "").trim();
-    const isExactCurrent =
-      cleaned.toLowerCase() === draft.originCity.toLowerCase() &&
-      airportQuery.includes(`(${draft.originIata})`);
-    return searchAirports(isExactCurrent ? "" : cleaned, 7);
-  }, [airportQuery, draft.originCity, draft.originIata]);
+  }, [mode, onClose]);
 
   const flexibleWindowOptions = useMemo(
     () => ["Next 3 months", "Next month", ...upcomingMonths],
@@ -163,8 +140,6 @@ export function TripBriefForm({
       originCity: option.city,
       originIata: option.iata,
     }));
-    setAirportQuery(`${option.city} (${option.iata})`);
-    setIsAirportOpen(false);
   };
 
   const handleBudgetSliderChange = (value: number) => {
@@ -249,174 +224,12 @@ export function TripBriefForm({
             border: "0.5px solid var(--separator)",
           }}
         >
-          <div
-            onBlur={(e) => {
-              if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-                setIsAirportOpen(false);
-                setAirportQuery(`${draft.originCity} (${draft.originIata})`);
-              }
-            }}
-          >
-            <div className="relative">
-              <Search
-                className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 t-secondary"
-                strokeWidth={1.85}
-                aria-hidden="true"
-              />
-              <input
-                ref={airportInputRef}
-                type="text"
-                role="combobox"
-                aria-expanded={isAirportOpen}
-                aria-controls={listboxId}
-                aria-autocomplete="list"
-                aria-label="Departure city or airport code"
-                value={airportQuery}
-                onFocus={() => {
-                  setIsAirportOpen(true);
-                  if (airportQuery.includes(`(${draft.originIata})`)) {
-                    setAirportQuery("");
-                  }
-                }}
-                onChange={(e) => {
-                  setAirportQuery(e.target.value);
-                  setIsAirportOpen(true);
-                }}
-                placeholder="Search city or IATA (e.g. Munich, MUC)"
-                className="w-full min-h-[44px] rounded-[14px] pl-10 pr-10 t-body outline-none"
-                style={{
-                  background: "var(--fill-2)",
-                  color: "var(--label)",
-                }}
-              />
-              {airportQuery && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    setAirportQuery("");
-                    setIsAirportOpen(true);
-                    airportInputRef.current?.focus();
-                  }}
-                  aria-label="Clear departure search"
-                  className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
-                  style={{ color: "var(--label-2)" }}
-                >
-                  <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-
-            {isAirportOpen && (
-              <div
-                id={listboxId}
-                role="listbox"
-                aria-label="Matching departure airports"
-                className="mt-2.5 max-h-[240px] overflow-y-auto rounded-[16px]"
-                style={{
-                  background: "var(--bg-grouped)",
-                  border: "0.5px solid var(--separator)",
-                }}
-              >
-                {airportSuggestions.length === 0 ? (
-                  <div className="px-4 py-3 t-subhead t-secondary">
-                    No matching airports found. Try a major city or 3-letter IATA code.
-                  </div>
-                ) : (
-                  airportSuggestions.map((airport, index) => {
-                    const selected = airport.iata === draft.originIata;
-                    return (
-                      <button
-                        key={airport.iata}
-                        type="button"
-                        role="option"
-                        aria-selected={selected}
-                        onClick={() => handleSelectAirport(airport)}
-                        className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors cursor-pointer"
-                        style={{
-                          borderTop:
-                            index > 0 ? "0.5px solid var(--separator)" : "none",
-                          background: selected ? "var(--fill-2)" : "transparent",
-                          color: "var(--label)",
-                        }}
-                      >
-                        <span className="flex min-w-0 items-center gap-2.5">
-                          <MapPin
-                            className="h-4 w-4 shrink-0 t-secondary"
-                            strokeWidth={1.85}
-                            aria-hidden="true"
-                          />
-                          <span className="min-w-0">
-                            <span className="t-subhead font-medium block truncate">
-                              {airport.city}
-                            </span>
-                            <span className="t-caption-1 t-secondary block truncate">
-                              {airport.country}
-                            </span>
-                          </span>
-                        </span>
-                        <span className="flex items-center gap-2 shrink-0">
-                          <span
-                            className="t-caption-1 tabular-nums font-semibold rounded-[8px] px-2 py-1"
-                            style={{
-                              background: "var(--bg-cell)",
-                              color: "var(--accent-text)",
-                              border: "0.5px solid var(--separator)",
-                            }}
-                          >
-                            {airport.iata}
-                          </span>
-                          {selected && (
-                            <Check
-                              className="h-4 w-4"
-                              style={{ color: "var(--accent-text)" }}
-                              strokeWidth={2.4}
-                              aria-hidden="true"
-                            />
-                          )}
-                        </span>
-                      </button>
-                    );
-                  })
-                )}
-              </div>
-            )}
-          </div>
-
-          {!isAirportOpen && (
-            <div className="mt-2.5 flex flex-wrap gap-1.5">
-              {[
-                { city: "Munich", country: "Germany", iata: "MUC", region: "europe" as const, defaultCurrency: "EUR" as const },
-                { city: "Berlin", country: "Germany", iata: "BER", region: "europe" as const, defaultCurrency: "EUR" as const },
-                { city: "Paris", country: "France", iata: "CDG", region: "europe" as const, defaultCurrency: "EUR" as const },
-                { city: "Beijing", country: "China", iata: "PEK", region: "asia" as const, defaultCurrency: "CNY" as const },
-                { city: "New York", country: "United States", iata: "JFK", region: "north-america" as const, defaultCurrency: "USD" as const },
-              ].map((quick) => {
-                const isSelected = draft.originIata === quick.iata;
-                return (
-                  <button
-                    key={quick.iata}
-                    type="button"
-                    aria-pressed={isSelected}
-                    onClick={() => handleSelectAirport(quick)}
-                    className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 t-caption-1 font-medium transition-colors cursor-pointer"
-                    style={{
-                      background: isSelected
-                        ? "var(--accent-fill)"
-                        : "var(--fill-2)",
-                      color: isSelected ? "#ffffff" : "var(--label)",
-                    }}
-                  >
-                    {isSelected && (
-                      <Check className="h-3.5 w-3.5 shrink-0" strokeWidth={2.5} aria-hidden="true" />
-                    )}
-                    <span>
-                      {quick.city} · {quick.iata}
-                    </span>
-                  </button>
-                );
-              })}
-            </div>
-          )}
+          <AirportPicker
+            label="Departure city or airport code"
+            value={{ city: draft.originCity, iata: draft.originIata }}
+            onChange={handleSelectAirport}
+            quickPicks={["MUC", "BER", "CDG", "PEK", "JFK"]}
+          />
         </div>
       </section>
 
@@ -589,57 +402,17 @@ export function TripBriefForm({
 
           {draft.timeframeMode === "flexible" ? (
             <>
-              {/* Flexible Days Stepper */}
-              <div
-                className="px-3.5 py-3 flex items-center justify-between gap-3"
-                style={{ borderTop: "0.5px solid var(--separator)" }}
-              >
-                <div>
-                  <div className="t-subhead font-medium">Trip length</div>
-                  <div className="t-caption-1 t-secondary">2 to 21 days</div>
-                </div>
-                <div className="flex items-center gap-2">
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        flexibleDays: Math.max(2, prev.flexibleDays - 1),
-                      }))
-                    }
-                    disabled={draft.flexibleDays <= 2}
-                    aria-label="Decrease trip length"
-                    className="flex h-[44px] w-[44px] items-center justify-center rounded-[12px] transition-opacity disabled:opacity-35 cursor-pointer"
-                    style={{
-                      background: "var(--fill-2)",
-                      color: "var(--label)",
-                    }}
-                  >
-                    <Minus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                  <span className="w-[62px] text-center t-headline tabular-nums">
-                    {draft.flexibleDays}d
-                  </span>
-                  <button
-                    type="button"
-                    onClick={() =>
-                      setDraft((prev) => ({
-                        ...prev,
-                        flexibleDays: Math.min(21, prev.flexibleDays + 1),
-                      }))
-                    }
-                    disabled={draft.flexibleDays >= 21}
-                    aria-label="Increase trip length"
-                    className="flex h-[44px] w-[44px] items-center justify-center rounded-[12px] transition-opacity disabled:opacity-35 cursor-pointer"
-                    style={{
-                      background: "var(--fill-2)",
-                      color: "var(--label)",
-                    }}
-                  >
-                    <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-                  </button>
-                </div>
-              </div>
+              <StepperRow
+                title="Trip length"
+                hint="2 to 21 days"
+                value={draft.flexibleDays}
+                min={2}
+                max={21}
+                unit="d"
+                onChange={(flexibleDays) =>
+                  setDraft((prev) => ({ ...prev, flexibleDays }))
+                }
+              />
 
               {/* Flexible Window Chips */}
               <div
@@ -742,57 +515,16 @@ export function TripBriefForm({
             </div>
           )}
 
-          {/* Travelers Stepper */}
-          <div
-            className="px-3.5 py-3 flex items-center justify-between gap-3"
-            style={{ borderTop: "0.5px solid var(--separator)" }}
-          >
-            <div>
-              <div className="t-subhead font-medium">Travelers</div>
-              <div className="t-caption-1 t-secondary">1 to 10 guests</div>
-            </div>
-            <div className="flex items-center gap-2">
-              <button
-                type="button"
-                onClick={() =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    travelers: Math.max(1, prev.travelers - 1),
-                  }))
-                }
-                disabled={draft.travelers <= 1}
-                aria-label="Decrease travelers"
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-[12px] transition-opacity disabled:opacity-35 cursor-pointer"
-                style={{
-                  background: "var(--fill-2)",
-                  color: "var(--label)",
-                }}
-              >
-                <Minus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-              </button>
-              <span className="w-[62px] text-center t-headline tabular-nums">
-                {draft.travelers}
-              </span>
-              <button
-                type="button"
-                onClick={() =>
-                  setDraft((prev) => ({
-                    ...prev,
-                    travelers: Math.min(10, prev.travelers + 1),
-                  }))
-                }
-                disabled={draft.travelers >= 10}
-                aria-label="Increase travelers"
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-[12px] transition-opacity disabled:opacity-35 cursor-pointer"
-                style={{
-                  background: "var(--fill-2)",
-                  color: "var(--label)",
-                }}
-              >
-                <Plus className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
-              </button>
-            </div>
-          </div>
+          <StepperRow
+            title="Travelers"
+            hint="1 to 10 guests"
+            value={draft.travelers}
+            min={1}
+            max={10}
+            onChange={(travelers) =>
+              setDraft((prev) => ({ ...prev, travelers }))
+            }
+          />
         </div>
       </section>
 

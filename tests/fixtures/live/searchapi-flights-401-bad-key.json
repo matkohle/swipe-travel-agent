@@ -1,0 +1,9 @@
+{
+  "capturedAt": "2026-12-23",
+  "live": true,
+  "request": "GET https://www.searchapi.io/api/v1/search?engine=google_flights (ZRH-LIS, api_key=invalid)",
+  "status": 401,
+  "body": {
+    "error": "Invalid API key."
+  }
+}

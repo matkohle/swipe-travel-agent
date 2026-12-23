@@ -14,6 +14,12 @@
 - **Bring Your Own API Key (BYOK) Vault (`Keys` Tab)**:
   - **AI Brains**: Gemini API Key (`gemini-3.5-flash-lite` with automatic model cascade fallback, resolving the legacy `gemini-2.5-flash` 404 for new users) and DeepSeek API Key.
   - **Live Flights & Exact Airbnb/Hotel Listings**: SerpApi (`google_flights` + `booking_token` checkout handoff, `airbnb`, `google_hotels`), SearchApi (`google_flights` + direct `airbnb.com/rooms/<id>` listings & photos), and optional Apify token — each with an instant **Test** verification button.
+- **First-Start Key Setup & Account Deletion**:
+  - New users are guided page by page to the keys the server does not already provide, with links and a key check. Every step can be skipped.
+  - **Profile → Settings → Delete Account** signs out and deletes that person's data from the current browser. Drift stores no account data on its server.
+- **A to B with Stopover (Search tab)**:
+  - Compares the normal round trip with trips that stop for a few days on the way, on one multi-city ticket or separate tickets, including the cost of the extra nights.
+  - Uses at most 14 provider searches per comparison. Prices come only from SerpApi or SearchApi; the AI only describes the cities. Offline demo prices are labelled as such.
 - **Verified City Photography**:
   - Replaced static placeholder URLs with live Wikipedia/Wikimedia Commons REST API city photography (`fetchVerifiedCityPhoto`) plus real Airbnb/Google Hotels property photo galleries and editorial SVG fallbacks.
 - **Strict S0 Budget Gate**:
@@ -46,7 +52,7 @@ AI_PROVIDER=auto
 GEMINI_API_KEY=
 GEMINI_MODEL=gemini-3.5-flash-lite
 DEEPSEEK_API_KEY=
-DEEPSEEK_MODEL=deepseek-chat
+DEEPSEEK_MODEL=deepseek-flash
 TAVILY_API_KEY=
 
 # Live Fares & Exact Listings (or enter per-user in the in-app Keys tab)
@@ -72,6 +78,7 @@ Verification checks:
 ```bash
 npx tsc --noEmit
 npm run lint
+npm test
 npm run build
 node .agents/skills/apple-design/scripts/contrast.mjs src/app/globals.css --tokens .agents/skills/apple-design/references/tokens.md
 ```
@@ -88,7 +95,7 @@ node .agents/skills/apple-design/scripts/contrast.mjs src/app/globals.css --toke
 
 ### Adding API Keys (In-App BYOK or Vercel)
 - **Fastest (In-App)**: Sign in with Google, open the **Keys** tab, paste your **Gemini**, **SerpApi**, or **SearchApi** key, click **Test**, then **Save Keys & Refresh Trips**.
-- **Server-Wide (Vercel)**: Add `GEMINI_API_KEY`, `SERPAPI_API_KEY`, or `SEARCHAPI_API_KEY` in **Vercel Dashboard → Project → Settings → Environment Variables** and redeploy.
+- **Server-Wide (Vercel)**: Add `GEMINI_API_KEY`, `SERPAPI_API_KEY`, or `SEARCHAPI_API_KEY` in **Vercel Dashboard → Project → Settings → Environment Variables** and redeploy. Everyone who signs in then shares that key's searches. Leave the travel keys empty if each person should use their own.
 
 ---
 

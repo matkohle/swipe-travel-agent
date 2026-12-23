@@ -1,4 +1,4 @@
-import type { Currency } from "@/types/travel";
+import type { FlightSearchSpec } from "@/types/travel";
 
 const ISO_DATE_RE = /^\d{4}-\d{2}-\d{2}$/;
 const IATA_RE = /^[A-Z]{3}$/;
@@ -70,54 +70,54 @@ function toBase64Url(bytes: number[]): string {
   return base64.replaceAll("+", "-").replaceAll("/", "_").replaceAll("=", "");
 }
 
-/**
- * Encodes a Google Flights round-trip search into Google's native protobuf `tfs=` query format
- * so clicking opens exact origin/destination IATA codes, outbound/return dates, and passenger count.
- */
-export function buildGoogleFlightsTfsUrl(params: {
-  originIata: string;
-  destinationIata: string;
-  startDate: string;
-  endDate: string;
-  travelers: number;
-  currency: Currency;
-}): string | null {
-  const origin = params.originIata.trim().toUpperCase();
-  const dest = params.destinationIata.trim().toUpperCase();
-  const start = params.startDate.trim();
-  const end = params.endDate.trim();
-  const travelers = Math.min(9, Math.max(1, Math.round(params.travelers)));
+/** Google's trip type codes in the `tfs` payload (field 19). */
+const TRIP_TYPE_CODES: Record<FlightSearchSpec["tripType"], number> = {
+  "round-trip": 1,
+  "one-way": 2,
+  "multi-city": 3,
+};
 
+/**
+ * Encodes a flight search into Google's native protobuf `tfs=` format, so the link opens
+ * the exact airports, dates and passenger count. Returns null if a leg is malformed.
+ */
+export function buildGoogleFlightsTfsUrl(
+  search: FlightSearchSpec
+): string | null {
+  const legs = search.legs.map((leg) => ({
+    from: leg.originIata.trim().toUpperCase(),
+    to: leg.destinationIata.trim().toUpperCase(),
+    date: leg.date.trim(),
+  }));
   if (
-    !IATA_RE.test(origin) ||
-    !IATA_RE.test(dest) ||
-    !ISO_DATE_RE.test(start) ||
-    !ISO_DATE_RE.test(end)
+    legs.length === 0 ||
+    legs.some(
+      ({ from, to, date }) =>
+        !IATA_RE.test(from) || !IATA_RE.test(to) || !ISO_DATE_RE.test(date)
+    )
   ) {
     return null;
   }
 
-  const outboundLeg = encodeFlightLeg(start, origin, dest);
-  const returnLeg = encodeFlightLeg(end, dest, origin);
-
+  const travelers = Math.min(9, Math.max(1, Math.round(search.travelers)));
   const infoBytes: number[] = [
     ...encodeVarintField(1, 28),
     ...encodeVarintField(2, 2),
-    ...encodeBytesField(3, outboundLeg),
-    ...encodeBytesField(3, returnLeg),
   ];
-
+  for (const { from, to, date } of legs) {
+    infoBytes.push(...encodeBytesField(3, encodeFlightLeg(date, from, to)));
+  }
   // Field 8: repeated Passenger enum (1 = ADULT)
   for (let i = 0; i < travelers; i++) {
     infoBytes.push(...encodeVarintField(8, 1));
   }
-
-  // Field 9: Seat (1 = Economy), Field 19: Trip (1 = Round-trip)
+  // Field 9: Seat (1 = Economy)
   infoBytes.push(...encodeVarintField(9, 1));
-  infoBytes.push(...encodeVarintField(19, 1));
+  infoBytes.push(...encodeVarintField(19, TRIP_TYPE_CODES[search.tripType]));
 
   const tfs = toBase64Url(infoBytes);
-  return `https://www.google.com/travel/flights?tfs=${encodeURIComponent(
+  // Without "/search", Google drops the airports of one-way and multi-city trips.
+  return `https://www.google.com/travel/flights/search?tfs=${encodeURIComponent(
     tfs
-  )}&hl=en&curr=${encodeURIComponent(params.currency)}`;
+  )}&hl=en&curr=${encodeURIComponent(search.currency)}`;
 }

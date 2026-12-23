@@ -1,5 +1,6 @@
 "use client";
 
+import { buildByokHeaders } from "@/lib/api/byokHeaders";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AIProviderChoiceSchema,
@@ -10,6 +11,7 @@ import {
   KeyTestResponseSchema,
   ProviderStatusSchema,
   TripBriefSchema,
+  type StopoverRequest,
   type AIProviderChoice,
   type DislikeReason,
   type GenerateItinerariesRequest,
@@ -42,7 +44,9 @@ import {
   clearApiKeys as clearStoredApiKeys,
   createInitialTasteProfile,
   hasStoredTripBrief,
+  deleteUserData,
   loadApiKeys,
+  loadKeySetupDone,
   loadCustomGoogleClientId,
   loadOnboarded,
   loadPreferredProvider,
@@ -51,6 +55,7 @@ import {
   loadTripBrief,
   normalizeUserApiKeys,
   saveApiKeys as saveStoredApiKeys,
+  saveKeySetupDone,
   saveCustomGoogleClientId,
   saveOnboarded,
   savePreferredProvider,
@@ -188,27 +193,6 @@ function mapAuthErrorMessage(rawCode: string): string {
   return AUTH_ERROR_MESSAGES[trimmed] ?? trimmed;
 }
 
-function buildByokHeaders(keys: UserApiKeys): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  const geminiKey = keys.geminiApiKey?.trim();
-  const geminiModel = keys.geminiModel?.trim();
-  const deepseekKey = keys.deepseekApiKey?.trim();
-  const serpApiKey = keys.serpApiKey?.trim();
-  const searchApiKey = keys.searchApiKey?.trim();
-  const apifyToken = keys.apifyApiToken?.trim();
-
-  if (geminiKey) headers["x-gemini-key"] = geminiKey;
-  if (geminiModel) headers["x-gemini-model"] = geminiModel;
-  if (deepseekKey) headers["x-deepseek-key"] = deepseekKey;
-  if (serpApiKey) headers["x-serpapi-key"] = serpApiKey;
-  if (searchApiKey) headers["x-searchapi-key"] = searchApiKey;
-  if (apifyToken) headers["x-apify-key"] = apifyToken;
-
-  return headers;
-}
-
 /**
  * Primary state, Google-account isolation, BYOK key vault, and preference-learning hook for Drift.
  */
@@ -246,6 +230,7 @@ export function useTravelApp() {
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
   const [apiKeys, setApiKeysState] = useState<UserApiKeys>({});
+  const [isKeySetupPending, setIsKeySetupPending] = useState(false);
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(
     null
   );
@@ -493,6 +478,7 @@ export function useTravelApp() {
     setDeck([]);
     setSelectedProviderState("auto");
     setApiKeysState({});
+    setIsKeySetupPending(false);
     setError(null);
     setNotice(null);
     setDiagnostics(null);
@@ -538,6 +524,8 @@ export function useTravelApp() {
       setSavedTrips(storedSaved);
       setSelectedProviderState(storedProvider);
       setApiKeysState(storedApiKeys);
+      // Only for a first start in this browser, never for someone already using Drift here.
+      setIsKeySetupPending(!effectiveOnboarded && !loadKeySetupDone(email));
       setDeck([]);
       setError(null);
       setNotice(null);
@@ -860,6 +848,33 @@ export function useTravelApp() {
     resetInMemoryWorkspace();
   }, [resetInMemoryWorkspace]);
 
+  /**
+   * Signs out and deletes everything stored for this person in this browser. Drift keeps no
+   * account data on its server. Returns false, with nothing deleted, if signing out failed.
+   */
+  const deleteAccount = useCallback(async (): Promise<boolean> => {
+    const email = userRef.current?.email;
+    if (!email) return false;
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) return false;
+    } catch {
+      return false;
+    }
+    authEpochRef.current += 1;
+    userRef.current = null;
+    resetInMemoryWorkspace();
+    deleteUserData(email);
+    setUser(null);
+    setAuthError(null);
+    return true;
+  }, [resetInMemoryWorkspace]);
+
+  const finishKeySetup = useCallback(() => {
+    saveKeySetupDone(userRef.current?.email);
+    setIsKeySetupPending(false);
+  }, []);
+
   const setSelectedProvider = useCallback(
     (
       provider: AIProviderChoice,
@@ -1100,6 +1115,19 @@ export function useTravelApp() {
     },
     [dismissPassPrompt, executeFetch]
   );
+
+  /** Remembers the A to B inputs without starting a new swipe search. */
+  const rememberStopoverRequest = useCallback((request: StopoverRequest) => {
+    const nextBrief: TripBrief = {
+      ...briefRef.current,
+      destinationIata: request.destination.iata,
+      minStopoverNights: request.minStopoverNights,
+      maxStopoverNights: request.maxStopoverNights,
+    };
+    briefRef.current = nextBrief;
+    setBrief(nextBrief);
+    saveTripBrief(nextBrief, userRef.current?.email);
+  }, []);
 
   const loadDemoBrief = useCallback(async () => {
     await submitBrief(DEMO_TRIP_BRIEF);
@@ -1465,6 +1493,9 @@ export function useTravelApp() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
+    isKeySetupPending,
+    finishKeySetup,
+    deleteAccount,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,
@@ -1481,6 +1512,7 @@ export function useTravelApp() {
     lastGroundingMode,
     lastPassPrompt,
     submitBrief,
+    rememberStopoverRequest,
     loadDemoBrief,
     swipeRight,
     swipeLeft,

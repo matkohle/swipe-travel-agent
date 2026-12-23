@@ -1,0 +1,9 @@
+{
+  "capturedAt": "2026-12-23",
+  "live": true,
+  "request": "GET https://serpapi.com/search.json?engine=google_flights (ZRH-LIS, no api_key)",
+  "status": 401,
+  "body": {
+    "error": "Invalid API key. Your API key should be here: https://serpapi.com/manage-api-key"
+  }
+}

@@ -1,0 +1,297 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "SYNTHETIC_SERP_RT_OUT",
+      "status": "Success",
+      "json_endpoint": "https://serpapi.com/searches/synthetic/SERP_RT_OUT.json",
+      "created_at": "2026-12-23 10:00:00 UTC",
+      "processed_at": "2026-12-23 10:00:01 UTC",
+      "google_flights_url": "https://www.google.com/travel/flights?hl=en&curr=EUR",
+      "total_time_taken": 1.4
+    },
+    "search_parameters": {
+      "engine": "google_flights",
+      "currency": "EUR",
+      "hl": "en",
+      "adults": 1,
+      "departure_id": "ZRH",
+      "arrival_id": "SIN",
+      "outbound_date": "2027-03-01",
+      "return_date": "2027-03-15",
+      "type": "1"
+    },
+    "best_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 11:00"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "time": "2027-03-02 06:10"
+            },
+            "duration": 730,
+            "airplane": "Airbus A350",
+            "airline": "Swiss",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/LX.png",
+            "travel_class": "Economy",
+            "flight_number": "LX 9176",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "total_duration": 730,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 918,
+        "type": "Round trip",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/LX.png",
+        "departure_token": "SYNTHETIC_SERP_DEP_NONSTOP"
+      },
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 09:00"
+            },
+            "arrival_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-01 13:45"
+            },
+            "duration": 165,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9201",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-01 15:45"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "time": "2027-03-02 07:25"
+            },
+            "duration": 640,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9202",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "layovers": [
+          {
+            "duration": 120,
+            "name": "Istanbul Airport",
+            "id": "IST"
+          }
+        ],
+        "total_duration": 925,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 742,
+        "type": "Round trip",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+        "departure_token": "SYNTHETIC_SERP_DEP_1STOP_2H"
+      }
+    ],
+    "other_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 08:30"
+            },
+            "arrival_airport": {
+              "name": "Hamad International Airport",
+              "id": "DOH",
+              "time": "2027-03-01 13:20"
+            },
+            "duration": 170,
+            "airplane": "Airbus A350",
+            "airline": "Qatar Airways",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/QR.png",
+            "travel_class": "Economy",
+            "flight_number": "QR 9310",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Hamad International Airport",
+              "id": "DOH",
+              "time": "2027-03-01 19:20"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "time": "2027-03-02 07:20"
+            },
+            "duration": 420,
+            "airplane": "Airbus A350",
+            "airline": "Qatar Airways",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/QR.png",
+            "travel_class": "Economy",
+            "flight_number": "QR 9311",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "layovers": [
+          {
+            "duration": 360,
+            "name": "Hamad International Airport",
+            "id": "DOH"
+          }
+        ],
+        "total_duration": 950,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 589,
+        "type": "Round trip",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/QR.png",
+        "departure_token": "SYNTHETIC_SERP_DEP_1STOP_6H"
+      },
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 07:00"
+            },
+            "arrival_airport": {
+              "name": "Vienna International Airport",
+              "id": "VIE",
+              "time": "2027-03-01 08:15"
+            },
+            "duration": 75,
+            "airplane": "Airbus A350",
+            "airline": "Austrian",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/OS.png",
+            "travel_class": "Economy",
+            "flight_number": "OS 9401",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Vienna International Airport",
+              "id": "VIE",
+              "time": "2027-03-01 09:15"
+            },
+            "arrival_airport": {
+              "name": "Dubai International Airport",
+              "id": "DXB",
+              "time": "2027-03-01 17:45"
+            },
+            "duration": 330,
+            "airplane": "Airbus A350",
+            "airline": "Emirates",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EK.png",
+            "travel_class": "Economy",
+            "flight_number": "EK 9402",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          },
+          {
+            "departure_airport": {
+              "name": "Dubai International Airport",
+              "id": "DXB",
+              "time": "2027-03-01 18:45"
+            },
+            "arrival_airport": {
+              "name": "Singapore Changi Airport",
+              "id": "SIN",
+              "time": "2027-03-02 05:45"
+            },
+            "duration": 420,
+            "airplane": "Airbus A350",
+            "airline": "Emirates",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/EK.png",
+            "travel_class": "Economy",
+            "flight_number": "EK 9403",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "layovers": [
+          {
+            "duration": 60,
+            "name": "Vienna International Airport",
+            "id": "VIE"
+          },
+          {
+            "duration": 60,
+            "name": "Dubai International Airport",
+            "id": "DXB"
+          }
+        ],
+        "total_duration": 945,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 655,
+        "type": "Round trip",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/OS.png",
+        "departure_token": "SYNTHETIC_SERP_DEP_2STOP"
+      }
+    ],
+    "price_insights": {
+      "lowest_price": 589,
+      "price_level": "typical",
+      "typical_price_range": [
+        600,
+        950
+      ]
+    }
+  }
+}

@@ -31,6 +31,7 @@ Welcome to the **AI-Native Learning** team repo! We use a clean `main` + `dev` +
    ```bash
    npx tsc --noEmit
    npm run lint
+   npm test
    npm run build
    node .agents/skills/apple-design/scripts/contrast.mjs src/app/globals.css --tokens .agents/skills/apple-design/references/tokens.md
    ```
