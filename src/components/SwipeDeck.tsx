@@ -1,666 +1,410 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
+import React, { useCallback, useEffect, useRef, useState } from "react";
 import {
   AnimatePresence,
-  PanInfo,
   motion,
   useMotionValue,
+  useMotionValueEvent,
   useReducedMotion,
   useTransform,
+  type MotionValue,
+  type PanInfo,
 } from "framer-motion";
+import { ArrowLeft, ArrowRight, Undo2, X } from "lucide-react";
+import { TripCard } from "@/components/TripCard";
+import { getTripCost } from "@/lib/pricing/budget";
+import { getTripReason } from "@/lib/preferences/reason";
 import {
-  Compass,
-  Eye,
-  Heart,
-  RefreshCw,
-  SlidersHorizontal,
-  Sparkles,
-  WifiOff,
-  X,
-} from "lucide-react";
-import {
-  DISLIKE_REASON_LABELS,
-  DislikeReason,
-  ItineraryCard,
-  ItineraryDiagnostics,
+  kindsOf,
+  type ItineraryCard,
+  type LearnedTasteProfile,
+  type TripBrief,
 } from "@/types/travel";
-import { AdvancedHint } from "@/components/AdvancedHint";
-import { ItineraryCardView } from "@/components/ItineraryCardView";
+
+type Direction = "left" | "right";
 
 interface SwipeDeckProps {
   deck: ItineraryCard[];
-  isLoadingInitial: boolean;
-  isPrefetching: boolean;
+  brief: TripBrief;
+  tasteProfile: LearnedTasteProfile;
+  savedCount: number;
+  isLoading: boolean;
   loadingStage: string;
   error: string | null;
-  diagnostics?: ItineraryDiagnostics | null;
-  hasLiveTravelEngine?: boolean;
-  lastPassPrompt: { card: ItineraryCard } | null;
+  /** Something about this search the person should know, e.g. that nothing fits. */
+  notice: string | null;
+  /** The trips come from the built-in list, so asking again finds nothing new. */
+  isBuiltIn: boolean;
+  canUndo: boolean;
   isInteractive: boolean;
+  /** How far the top card has been dragged, from 0 to 1. Colours the room. */
+  drift: MotionValue<number>;
   onSwipeRight: (card: ItineraryCard) => void;
   onSwipeLeft: (card: ItineraryCard) => void;
-  onSelectDislikeReason: (reason: DislikeReason) => void;
-  onDismissPassPrompt: () => void;
+  onUndo: () => void;
   onOpenDetails: (card: ItineraryCard) => void;
   onRetry: () => void;
-  onClearError: () => void;
-  onOpenBriefEditor: () => void;
-  onOpenAdvanced: () => void;
-  onEnableOfflineDemo: () => void;
+  onUseBuiltIn: () => void;
+  onRestart: () => void;
+  onEditBrief: () => void;
+  onOpenSaved: () => void;
+  onDismissNotice: () => void;
 }
 
-const DISLIKE_REASONS: DislikeReason[] = [
-  "too-far",
-  "too-pricey",
-  "been-there",
-  "not-my-vibe",
-];
-
-const LIVE_LOADING_STAGES = [
-  "Querying live flights...",
-  "Fetching stays & photos...",
-  "Calibrating to your budget...",
-];
-
-const AI_LOADING_STAGES = [
-  "Searching routes with AI...",
-  "Checking stays & budgets...",
-  "Curating itineraries...",
-];
-
-interface DraggableTopCardProps {
-  card: ItineraryCard;
-  custom?: "left" | "right" | null;
-  prefersReducedMotion: boolean;
-  onSwipeRight: (card: ItineraryCard) => void;
-  onSwipeLeft: (card: ItineraryCard) => void;
-  onOpenDetails: (card: ItineraryCard) => void;
-  onPrepareExit: (dir: "left" | "right") => void;
-}
+const SWIPE_DISTANCE = 100;
+const SWIPE_VELOCITY = 480;
+const EASE = [0.32, 0.72, 0, 1] as const;
 
 const cardVariants = {
-  enter: (prefersReducedMotion: boolean) =>
-    prefersReducedMotion
-      ? { opacity: 0 }
-      : { scale: 0.97, y: 10, opacity: 0 },
-  center: {
-    scale: 1,
-    y: 0,
-    opacity: 1,
-    transition: { duration: 0.26, ease: [0.32, 0.72, 0, 1] as const },
-  },
-  exit: (payload: {
-    dir: "left" | "right" | null;
-    prefersReducedMotion: boolean;
-  }) =>
-    payload.prefersReducedMotion
-      ? { opacity: 0, transition: { duration: 0.12 } }
+  waiting: { x: 0, opacity: 1 },
+  exit: ({ direction, isCalm }: { direction: Direction; isCalm: boolean }) =>
+    isCalm
+      ? { opacity: 0, zIndex: 20, transition: { duration: 0.12 } }
       : {
-          x: payload.dir === "right" ? 420 : payload.dir === "left" ? -420 : 0,
-          rotate: payload.dir === "right" ? 14 : payload.dir === "left" ? -14 : 0,
-          opacity: 0,
-          transition: { duration: 0.24, ease: [0.32, 0.72, 0, 1] as const },
+          x: (direction === "right" ? 1 : -1) * (window.innerWidth + 60),
+          zIndex: 20,
+          transition: { duration: 0.32, ease: EASE, zIndex: { duration: 0 } },
         },
 };
 
-function DraggableTopCard({
+function SwipeCard({
   card,
-  custom,
-  prefersReducedMotion,
-  onSwipeRight,
-  onSwipeLeft,
+  reason,
+  isTop,
+  isCalm,
+  drift,
+  onSwipe,
   onOpenDetails,
-  onPrepareExit,
-}: DraggableTopCardProps) {
+}: {
+  card: ItineraryCard;
+  reason: string;
+  isTop: boolean;
+  isCalm: boolean;
+  drift: MotionValue<number>;
+  onSwipe: (direction: Direction) => void;
+  onOpenDetails: () => void;
+}) {
   const x = useMotionValue(0);
-  const rotate = useTransform(
-    x,
-    [-220, 0, 220],
-    prefersReducedMotion ? [0, 0, 0] : [-9, 0, 9]
-  );
-  const saveOpacity = useTransform(x, [24, 110], [0, 1]);
-  const passOpacity = useTransform(x, [-110, -24], [1, 0]);
+  const rotate = useTransform(x, [-300, 0, 300], isCalm ? [0, 0, 0] : [-4, 0, 4]);
+  const saveOpacity = useTransform(x, [20, SWIPE_DISTANCE], [0, 1]);
+  const passOpacity = useTransform(x, [-SWIPE_DISTANCE, -20], [1, 0]);
   const isDraggingRef = useRef(false);
 
-  const handleDragEnd = (
-    _event: MouseEvent | TouchEvent | PointerEvent,
-    info: PanInfo
-  ) => {
-    const swipedRight = info.offset.x > 105 || info.velocity.x > 480;
-    const swipedLeft = info.offset.x < -105 || info.velocity.x < -480;
+  useMotionValueEvent(x, "change", (value) => {
+    if (isDraggingRef.current) drift.set(Math.min(1, Math.abs(value) / 260));
+  });
 
-    if (swipedRight) {
-      onPrepareExit("right");
-      onSwipeRight(card);
-    } else if (swipedLeft) {
-      onPrepareExit("left");
-      onSwipeLeft(card);
-    }
-
-    setTimeout(() => {
+  const handleDragEnd = (_event: unknown, { offset, velocity }: PanInfo) => {
+    const isRight = offset.x > SWIPE_DISTANCE || velocity.x > SWIPE_VELOCITY;
+    const isLeft = offset.x < -SWIPE_DISTANCE || velocity.x < -SWIPE_VELOCITY;
+    if (isRight || isLeft) {
       isDraggingRef.current = false;
+      onSwipe(isRight ? "right" : "left");
+      return;
+    }
+    // The click that ends a drag must not open the details.
+    window.setTimeout(() => {
+      isDraggingRef.current = false;
+      drift.set(0);
     }, 60);
   };
 
   return (
     <motion.div
-      key={card.id}
-      style={{ x, rotate, touchAction: "pan-y" }}
-      drag="x"
+      style={{ x, rotate, zIndex: isTop ? 10 : 0, touchAction: "pan-y" }}
+      drag={isTop ? "x" : false}
       dragConstraints={{ left: 0, right: 0 }}
-      dragElastic={0.85}
+      dragElastic={0.9}
       onDragStart={() => {
         isDraggingRef.current = true;
       }}
       onDragEnd={handleDragEnd}
-      custom={{ dir: custom ?? null, prefersReducedMotion }}
       variants={cardVariants}
-      initial={
-        prefersReducedMotion ? { opacity: 0 } : { scale: 0.97, y: 10, opacity: 0 }
-      }
-      animate="center"
+      initial={false}
+      animate="waiting"
       exit="exit"
-      className="relative z-10 w-full cursor-grab active:cursor-grabbing"
+      inert={!isTop}
+      className="absolute inset-0 cursor-grab active:cursor-grabbing"
     >
-      {/* Drag Stamp: SAVE */}
-      <motion.div
-        style={{ opacity: saveOpacity }}
-        className="pointer-events-none absolute top-5 left-5 z-20"
-        aria-hidden="true"
-      >
-        <div
-          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 shadow-md"
-          style={{
-            background: "var(--bg-cell)",
-            border: "2px solid var(--green-text)",
-            color: "var(--green-text)",
-          }}
-        >
-          <Heart className="h-4.5 w-4.5 fill-current" strokeWidth={2.2} />
-          <span className="t-headline font-bold tracking-wide">SAVE</span>
-        </div>
-      </motion.div>
-
-      {/* Drag Stamp: PASS */}
-      <motion.div
-        style={{ opacity: passOpacity }}
-        className="pointer-events-none absolute top-5 right-5 z-20"
-        aria-hidden="true"
-      >
-        <div
-          className="inline-flex items-center gap-1.5 rounded-full px-3.5 py-1.5 shadow-md"
-          style={{
-            background: "var(--bg-cell)",
-            border: "2px solid var(--red-text)",
-            color: "var(--red-text)",
-          }}
-        >
-          <X className="h-4.5 w-4.5" strokeWidth={2.5} />
-          <span className="t-headline font-bold tracking-wide">PASS</span>
-        </div>
-      </motion.div>
-
-      <ItineraryCardView
+      <TripCard
         card={card}
+        reason={reason}
         onOpenDetails={() => {
-          if (!isDraggingRef.current) {
-            onOpenDetails(card);
-          }
+          if (!isDraggingRef.current) onOpenDetails();
         }}
       />
+      {(
+        [
+          { label: "Save", side: "left-4", opacity: saveOpacity },
+          { label: "Pass", side: "right-4", opacity: passOpacity },
+        ] as const
+      ).map(({ label, side, opacity }) => (
+        <motion.span
+          key={label}
+          aria-hidden="true"
+          style={{
+            opacity,
+            background: "var(--action)",
+            color: "var(--on-action)",
+          }}
+          className={`pointer-events-none absolute top-4 ${side} px-4 py-2 t-title-1`}
+        >
+          {label}
+        </motion.span>
+      ))}
     </motion.div>
+  );
+}
+
+/** A full-size message in place of the deck. */
+function DeckMessage({
+  title,
+  text,
+  children,
+}: {
+  title: string;
+  text: string;
+  children: React.ReactNode;
+}) {
+  return (
+    <section className="mx-auto flex w-full max-w-[640px] flex-1 flex-col justify-end gap-3 px-4 pb-6 min-[900px]:justify-center">
+      <h1 className="t-poster">{title}</h1>
+      <p className="t-body max-w-[46ch]">{text}</p>
+      <div className="mt-3 flex flex-col gap-2">{children}</div>
+    </section>
   );
 }
 
 export function SwipeDeck({
   deck,
-  isLoadingInitial,
-  isPrefetching,
+  brief,
+  tasteProfile,
+  savedCount,
+  isLoading,
   loadingStage,
   error,
-  diagnostics,
-  hasLiveTravelEngine,
-  lastPassPrompt,
+  notice,
+  isBuiltIn,
+  canUndo,
   isInteractive,
+  drift,
   onSwipeRight,
   onSwipeLeft,
-  onSelectDislikeReason,
-  onDismissPassPrompt,
+  onUndo,
   onOpenDetails,
   onRetry,
-  onClearError,
-  onOpenBriefEditor,
-  onOpenAdvanced,
-  onEnableOfflineDemo,
+  onUseBuiltIn,
+  onRestart,
+  onEditBrief,
+  onOpenSaved,
+  onDismissNotice,
 }: SwipeDeckProps) {
-  const prefersReducedMotion = Boolean(useReducedMotion());
-  const [exitDirection, setExitDirection] = useState<"left" | "right" | null>(
-    null
+  const isCalm = Boolean(useReducedMotion());
+  const [direction, setDirection] = useState<Direction>("right");
+  const topCard = deck[0];
+
+  const swipe = useCallback(
+    (nextDirection: Direction) => {
+      if (!topCard) return;
+      setDirection(nextDirection);
+      drift.set(0);
+      if (nextDirection === "right") onSwipeRight(topCard);
+      else onSwipeLeft(topCard);
+    },
+    [drift, onSwipeLeft, onSwipeRight, topCard]
   );
 
-  const topCard = deck[0] ?? null;
-  const nextCard = deck[1] ?? null;
-
-  // Keyboard shortcuts on Discover tab when no modal/input is focused
   useEffect(() => {
-    if (!isInteractive || !topCard) return;
-
+    if (!isInteractive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      const tag = target?.tagName;
-      if (
-        tag === "INPUT" ||
-        tag === "TEXTAREA" ||
-        tag === "SELECT" ||
-        target?.isContentEditable
-      ) {
-        return;
-      }
-
-      if (e.key === "ArrowLeft") {
-        e.preventDefault();
-        setExitDirection("left");
-        onSwipeLeft(topCard);
-      } else if (e.key === "ArrowRight") {
-        e.preventDefault();
-        setExitDirection("right");
-        onSwipeRight(topCard);
-      } else if (e.key === "ArrowUp") {
-        e.preventDefault();
-        onOpenDetails(topCard);
-      } else if (e.key === "Enter" && tag !== "BUTTON" && tag !== "A") {
-        e.preventDefault();
-        onOpenDetails(topCard);
-      }
+      const isTyping =
+        e.target instanceof Element &&
+        e.target.closest("input, textarea, select, [contenteditable]") !== null;
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
+      if (e.key === "ArrowLeft") swipe("left");
+      else if (e.key === "ArrowRight") swipe("right");
+      else if (e.key === "ArrowUp" && topCard) onOpenDetails(topCard);
+      else if (e.key === "ArrowDown") onUndo();
+      else return;
+      e.preventDefault();
     };
-
     window.addEventListener("keydown", handleKeyDown);
     return () => window.removeEventListener("keydown", handleKeyDown);
-  }, [isInteractive, topCard, onSwipeLeft, onSwipeRight, onOpenDetails]);
+  }, [isInteractive, onOpenDetails, onUndo, swipe, topCard]);
 
-  const handleActionPass = () => {
-    if (!topCard) return;
-    setExitDirection("left");
-    onSwipeLeft(topCard);
-  };
+  // The start flow and used-up buttons take the focus with them when they go.
+  const sectionRef = useRef<HTMLElement>(null);
+  const topCardId = topCard?.id;
+  useEffect(() => {
+    if (topCardId && isInteractive && document.activeElement === document.body) {
+      sectionRef.current?.focus({ preventScroll: true });
+    }
+  }, [topCardId, isInteractive]);
 
-  const handleActionSave = () => {
-    if (!topCard) return;
-    setExitDirection("right");
-    onSwipeRight(topCard);
-  };
+  const undoButton = (
+    <button
+      type="button"
+      onClick={onUndo}
+      // Not `disabled`: that would drop the keyboard focus after each undo.
+      aria-disabled={!canUndo}
+      aria-label="Undo the last swipe"
+      title="Undo (down arrow)"
+      className="apple-btn apple-btn--tinted shrink-0 aria-disabled:opacity-35 aria-disabled:cursor-default"
+      style={{ padding: "0 16px", minHeight: 52 }}
+    >
+      <Undo2 className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
+    </button>
+  );
 
-  // Loading Skeleton Screen
-  if (isLoadingInitial && deck.length === 0) {
-    const stages = LIVE_LOADING_STAGES.includes(loadingStage)
-      ? LIVE_LOADING_STAGES
-      : AI_LOADING_STAGES;
-    const activeStageIndex = Math.max(0, stages.indexOf(loadingStage));
-
+  if (!topCard && isLoading) {
     return (
       <section
         aria-busy="true"
-        aria-label="Loading curated trips"
-        className="mx-auto max-w-[540px]"
+        role="status"
+        className="flex flex-1 flex-col justify-end px-4 pb-6"
       >
-        <div className="apple-card overflow-hidden">
-          <div
-            className="aspect-[16/10] w-full animate-pulse relative flex flex-col justify-end p-5"
-            style={{ background: "var(--fill-2)" }}
-          >
-            <div className="space-y-2">
-              <div
-                className="h-7 w-44 rounded-lg"
-                style={{ background: "var(--fill)" }}
-              />
-              <div
-                className="h-4 w-64 rounded-lg"
-                style={{ background: "var(--fill)" }}
-              />
-            </div>
-          </div>
-
-          <div className="p-5 space-y-4">
-            <div
-              className="rounded-[16px] p-4 space-y-3"
-              style={{ background: "var(--bg-grouped)" }}
-            >
-              <div className="flex items-center gap-2.5">
-                <Sparkles
-                  className="h-4.5 w-4.5 animate-pulse"
-                  style={{ color: "var(--accent-text)" }}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span className="t-headline">{loadingStage}</span>
-              </div>
-
-              <div className="grid grid-cols-3 gap-2">
-                {stages.map((stage, idx) => {
-                  const done = idx <= activeStageIndex;
-                  return (
-                    <div key={stage} className="space-y-1.5">
-                      <div
-                        className="h-1.5 w-full rounded-full transition-colors"
-                        style={{
-                          background: done ? "var(--accent-fill)" : "var(--fill)",
-                        }}
-                      />
-                      <span
-                        className={`t-caption-2 block truncate ${
-                          done ? "font-semibold" : "t-secondary"
-                        }`}
-                      >
-                        {stage.replace("...", "")}
-                      </span>
-                    </div>
-                  );
-                })}
-              </div>
-            </div>
-
-            <div className="flex gap-2">
-              <div
-                className="h-8 w-24 rounded-[10px] animate-pulse"
-                style={{ background: "var(--fill-2)" }}
-              />
-              <div
-                className="h-8 w-24 rounded-[10px] animate-pulse"
-                style={{ background: "var(--fill-2)" }}
-              />
-              <div
-                className="h-8 w-28 rounded-[10px] animate-pulse"
-                style={{ background: "var(--fill-2)" }}
-              />
-            </div>
-
-            <div
-              className="h-14 w-full rounded-[14px] animate-pulse"
-              style={{ background: "var(--fill-2)" }}
-            />
-          </div>
-        </div>
+        <p className="t-poster">Finding trips</p>
+        <p className="t-body mt-3">{loadingStage}…</p>
       </section>
     );
   }
 
-  // Error State (when deck empty)
-  if (error && !topCard) {
+  if (!topCard && error) {
     return (
-      <section className="mx-auto max-w-[540px]">
-        <div className="apple-card p-6 text-center space-y-4">
-          <div
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
-            style={{ background: "var(--fill-2)", color: "var(--orange-text)" }}
-          >
-            <Compass className="h-7 w-7" strokeWidth={1.85} aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="t-title-3">Could not load itineraries</h2>
-            <p className="t-subhead t-secondary">{error}</p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                onClearError();
-                onRetry();
-              }}
-              className="apple-btn apple-btn--prominent"
-            >
-              <RefreshCw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Try Again</span>
-            </button>
-            <button
-              type="button"
-              onClick={onEnableOfflineDemo}
-              className="apple-btn apple-btn--tinted"
-            >
-              <WifiOff className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Show Built-In Trips</span>
-            </button>
-          </div>
-        </div>
-      </section>
+      <DeckMessage title="That did not work." text={error}>
+        <button type="button" onClick={onRetry} className="apple-btn apple-btn--prominent">
+          Try again
+        </button>
+        <button type="button" onClick={onUseBuiltIn} className="apple-btn apple-btn--tinted">
+          Show built-in trips
+        </button>
+      </DeckMessage>
     );
   }
 
-  // Empty Deck State
   if (!topCard) {
     return (
-      <section className="mx-auto max-w-[540px]">
-        <div className="apple-card p-6 text-center space-y-4">
-          <div
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
-            style={{ background: "var(--fill-2)", color: "var(--accent-text)" }}
+      <DeckMessage
+        title="You have seen them all."
+        text={
+          isBuiltIn
+            ? "Drift has no more built-in trips for this search. Look at what you saved, or go through the ones you passed on again."
+            : "Ask for new ideas, or change what you are looking for."
+        }
+      >
+        {!isBuiltIn && (
+          <button type="button" onClick={onRetry} className="apple-btn apple-btn--prominent">
+            Find more trips
+          </button>
+        )}
+        {savedCount > 0 && (
+          <button
+            type="button"
+            onClick={onOpenSaved}
+            className={`apple-btn ${isBuiltIn ? "apple-btn--prominent" : "apple-btn--tinted"}`}
           >
-            <Compass className="h-7 w-7" strokeWidth={1.85} aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="t-title-3">You&apos;ve seen this batch</h2>
-            <p className="t-subhead t-secondary">
-              Pull fresh destinations tailored to your updated taste profile or
-              widen your trip brief.
-            </p>
-          </div>
-          <div className="flex flex-col sm:flex-row gap-2.5 justify-center pt-1">
-            <button
-              type="button"
-              onClick={onRetry}
-              className="apple-btn apple-btn--prominent"
-            >
-              <RefreshCw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Discover More Trips</span>
-            </button>
-            <button
-              type="button"
-              onClick={onOpenBriefEditor}
-              className="apple-btn apple-btn--tinted"
-            >
-              <SlidersHorizontal
-                className="h-4 w-4"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              <span>Edit Trip Brief</span>
-            </button>
-          </div>
+            See {savedCount === 1 ? "your saved trip" : `your ${savedCount} saved trips`}
+          </button>
+        )}
+        {isBuiltIn && (
+          <button type="button" onClick={onRestart} className="apple-btn apple-btn--tinted">
+            Show passed trips again
+          </button>
+        )}
+        <div className="flex gap-2">
+          <button type="button" onClick={onEditBrief} className="apple-btn apple-btn--tinted flex-1">
+            Change the search
+          </button>
+          {canUndo && undoButton}
         </div>
-      </section>
+      </DeckMessage>
     );
   }
+
+  const reasonFor = (card: ItineraryCard) =>
+    getTripReason({
+      kinds: kindsOf(card),
+      styles: card.styles,
+      cost: getTripCost(card),
+      route: {
+        originIata: card.flight.originIata,
+        destinationIata: card.destinationIata,
+        ...(card.region !== "anywhere" ? { destinationRegion: card.region } : {}),
+      },
+      startDate: card.resolvedStartDate,
+      brief,
+      taste: tasteProfile,
+    });
 
   return (
     <section
-      aria-label="Discover trip itineraries"
-      className="mx-auto max-w-[540px] space-y-4"
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-label="Trips to swipe"
+      className="outline-none flex min-h-0 flex-1 flex-col"
     >
-      {/* Top inline error banner if deck still has cards */}
-      {error && (
-        <div
-          role="alert"
-          className="apple-card px-4 py-3 flex items-center justify-between gap-3"
-        >
-          <span className="t-footnote" style={{ color: "var(--orange-text)" }}>
-            {error}
-          </span>
+      {notice && (
+        <div className="flex shrink-0 items-start gap-1 pl-4 pr-1 pb-1">
+          <p role="status" className="max-h-[72px] flex-1 overflow-y-auto pt-1 t-footnote font-medium">
+            {notice}
+          </p>
           <button
             type="button"
-            onClick={() => {
-              onClearError();
-              onRetry();
-            }}
-            className="min-h-[44px] min-w-[44px] px-3 t-footnote font-semibold shrink-0 cursor-pointer"
-            style={{ color: "var(--accent-text)" }}
+            onClick={onDismissNotice}
+            aria-label="Dismiss this message"
+            className="-mt-2 flex h-[44px] w-[44px] shrink-0 items-center justify-center cursor-pointer"
           >
-            Retry
+            <X className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
       )}
 
-      {/* Card Stack */}
-      <div className="relative">
-        {nextCard && (
-          <div
-            aria-hidden="true"
-            className="pointer-events-none absolute inset-x-0 top-0 z-0 origin-top opacity-85"
-            style={{
-              transform: "scale(0.96) translateY(12px)",
-            }}
-          >
-            <ItineraryCardView
-              card={nextCard}
-              onOpenDetails={() => {}}
-              showTapHint={false}
+      <div className="relative mx-auto min-h-0 w-full max-w-[1080px] flex-1">
+        <AnimatePresence custom={{ direction, isCalm }}>
+          {deck.slice(0, 2).map((card, index) => (
+            <SwipeCard
+              key={card.id}
+              card={card}
+              reason={reasonFor(card)}
+              isTop={index === 0}
+              isCalm={isCalm}
+              drift={drift}
+              onSwipe={swipe}
+              onOpenDetails={() => onOpenDetails(card)}
             />
-          </div>
-        )}
-
-        <AnimatePresence mode="popLayout" custom={exitDirection}>
-          <DraggableTopCard
-            key={topCard.id}
-            card={topCard}
-            custom={exitDirection}
-            prefersReducedMotion={prefersReducedMotion}
-            onSwipeRight={onSwipeRight}
-            onSwipeLeft={onSwipeLeft}
-            onOpenDetails={onOpenDetails}
-            onPrepareExit={setExitDirection}
-          />
+          ))}
         </AnimatePresence>
       </div>
+      <p className="visually-hidden" aria-live="polite">
+        {topCard.destinationCity}, {topCard.destinationCountry}
+      </p>
 
-      {/* Tactile Liquid Glass Action Dock (Floating Control Layer) */}
       <div
-        className="flex items-center justify-center gap-5 pt-2"
         role="group"
-        aria-label="Itinerary swipe actions"
+        aria-label={`Decide on ${topCard.destinationCity}`}
+        className="mx-auto flex w-full max-w-[1080px] shrink-0 gap-2 px-4 py-2.5 min-[900px]:px-6 min-[900px]:py-4"
       >
         <button
           type="button"
-          onClick={handleActionPass}
-          aria-label={`Pass on ${topCard.destinationCity}`}
-          className="glass flex h-[56px] w-[56px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-          style={{ color: "var(--red-text)" }}
+          onClick={() => swipe("left")}
+          className="apple-btn apple-btn--outline flex-1"
+          style={{ minHeight: 52 }}
         >
-          <X className="h-6 w-6" strokeWidth={2.4} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenDetails(topCard)}
-          aria-label={`View full details for ${topCard.destinationCity}`}
-          className="glass flex h-[48px] w-[48px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-          style={{ color: "var(--accent-text)" }}
-        >
-          <Eye className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-        </button>
-
-        <button
-          type="button"
-          onClick={handleActionSave}
-          aria-label={`Save ${topCard.destinationCity}`}
-          className="glass flex h-[56px] w-[56px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-          style={{ color: "var(--green-text)" }}
-        >
-          <Heart className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
-        </button>
-      </div>
-
-      {/* Desktop Keyboard Hints */}
-      <div className="hidden min-[900px]:flex items-center justify-center gap-5 t-caption-1 t-secondary">
-        <span>
-          <kbd className="font-semibold" style={{ color: "var(--label)" }}>
-            ←
-          </kbd>{" "}
+          <ArrowLeft className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
           Pass
-        </span>
-        <span>
-          <kbd className="font-semibold" style={{ color: "var(--label)" }}>
-            ↑
-          </kbd>{" "}
-          Details
-        </span>
-        <span>
-          <kbd className="font-semibold" style={{ color: "var(--label)" }}>
-            →
-          </kbd>{" "}
+        </button>
+        {undoButton}
+        <button
+          type="button"
+          onClick={() => swipe("right")}
+          className="apple-btn apple-btn--prominent flex-1"
+          style={{ minHeight: 52 }}
+        >
           Save
-        </span>
+          <ArrowRight className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+        </button>
       </div>
-
-      {(!hasLiveTravelEngine || diagnostics?.warningDetail) && (
-        <AdvancedHint onOpenAdvanced={onOpenAdvanced}>
-          {diagnostics?.warningDetail ??
-            "Prices here are estimates; you can switch on live prices and AI trip ideas in Profile → Advanced."}
-        </AdvancedHint>
-      )}
-
-      {/* Subtle Prefetch Indicator */}
-      {isPrefetching && (
-        <div className="flex justify-center">
-          <span
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 t-caption-1 t-secondary"
-            style={{
-              background: "var(--bg-cell)",
-              border: "0.5px solid var(--separator)",
-            }}
-          >
-            <Sparkles className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-            <span>Curating next matches...</span>
-          </span>
-        </div>
-      )}
-
-      {/* Floating Non-Blocking Quick-Reason Pill after Left Swipe */}
-      <AnimatePresence>
-        {lastPassPrompt && (
-          <motion.div
-            initial={
-              prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 14 }
-            }
-            animate={{ opacity: 1, y: 0 }}
-            exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
-            transition={{ duration: 0.2 }}
-            className="glass fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+88px)] min-[900px]:bottom-6 z-[25] w-[min(92vw,460px)] rounded-[22px] px-3.5 py-2.5 shadow-xl"
-            role="region"
-            aria-label={`Optional pass reason for ${lastPassPrompt.card.destinationCity}`}
-          >
-            <div className="flex items-center justify-between gap-2 mb-2">
-              <span className="t-caption-1 font-semibold">
-                Why pass on {lastPassPrompt.card.destinationCity}?
-              </span>
-              <button
-                type="button"
-                onClick={onDismissPassPrompt}
-                aria-label="Dismiss feedback prompt"
-                className="flex h-[44px] w-[44px] -my-2 -mr-2 items-center justify-center rounded-full cursor-pointer"
-                style={{ color: "var(--label-2)" }}
-              >
-                <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              </button>
-            </div>
-            <div className="flex flex-wrap gap-1.5">
-              {DISLIKE_REASONS.map((reason) => (
-                <button
-                  key={reason}
-                  type="button"
-                  onClick={() => onSelectDislikeReason(reason)}
-                  className="min-h-[44px] rounded-full px-3 py-1.5 t-caption-1 font-semibold transition-transform active:scale-95 cursor-pointer"
-                  style={{
-                    background: "var(--bg-cell)",
-                    color: "var(--label)",
-                    border: "0.5px solid var(--separator)",
-                  }}
-                >
-                  {DISLIKE_REASON_LABELS[reason]}
-                </button>
-              ))}
-            </div>
-          </motion.div>
-        )}
-      </AnimatePresence>
     </section>
   );
 }

@@ -12,119 +12,119 @@ interface CuratedVisual {
 const CITY_VISUALS: Record<string, CuratedVisual> = {
   lis: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Lisbon_%2836831596786%29_%28cropped%29.jpg/3840px-Lisbon_%2836831596786%29_%28cropped%29.jpg",
-    accentColor: "#C86D51",
+    accentColor: "#D9577A",
   },
   opo: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Puente_Don_Luis_I%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_13.JPG/3840px-Puente_Don_Luis_I%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_13.JPG",
-    accentColor: "#3D6A8A",
+    accentColor: "#7A8A2E",
   },
   kix: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg/3840px-Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg",
-    accentColor: "#A64B3A",
+    accentColor: "#A8324A",
   },
   hnd: {
     url: "https://upload.wikimedia.org/wikipedia/commons/b/b2/Skyscrapers_of_Shinjuku_2009_January.jpg",
-    accentColor: "#2C5E8A",
+    accentColor: "#3E8FB0",
   },
   eas: {
     url: "https://upload.wikimedia.org/wikipedia/commons/f/f4/San_Sebasti%C3%A1n_-_Ayuntamiento_10.jpg",
-    accentColor: "#1F6E8C",
+    accentColor: "#C79A1E",
   },
   lju: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Ljubljana_Old_Town%2C_Slovenia_%28Old_Camera%29_%2833286165680%29.jpg/3840px-Ljubljana_Old_Town%2C_Slovenia_%28Old_Camera%29_%2833286165680%29.jpg",
-    accentColor: "#2E6F5E",
+    accentColor: "#E2542C",
   },
   cph: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/15/2018_-_Christiansborg_from_the_Marble_Bridge.jpg/3840px-2018_-_Christiansborg_from_the_Marble_Bridge.jpg",
-    accentColor: "#2D5B7C",
+    accentColor: "#176C9C",
   },
   rak: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/35/%22Ein_lebendiger_Ort%2C_der_von_Touristen_und_Einheimischen_gleicherma%C3%9Fen_gesch%C3%A4tzt_wird%22._08.jpg/3840px-%22Ein_lebendiger_Ort%2C_der_von_Touristen_und_Einheimischen_gleicherma%C3%9Fen_gesch%C3%A4tzt_wird%22._08.jpg",
-    accentColor: "#B85D3B",
+    accentColor: "#C9821F",
   },
   spu: {
     url: "https://upload.wikimedia.org/wikipedia/commons/a/ab/Split_080620-133710-IMG_0968x.jpg",
-    accentColor: "#1E6F9E",
+    accentColor: "#2F8A9A",
   },
   icn: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/3/30/%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg/3840px-%EC%A4%91%ED%99%94%EC%A0%84%EC%9D%98_%EB%82%AE.jpg",
-    accentColor: "#3A547A",
+    accentColor: "#C4511F",
   },
   blq: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/d/dd/Torri_di_Bologna%2C_Bologna.jpg/3840px-Torri_di_Bologna%2C_Bologna.jpg",
-    accentColor: "#A9533B",
+    accentColor: "#B96048",
   },
   kef: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/0/04/Reykjav%C3%ADk%2C_view_from_Hallgr%C3%ADmskirkja_%282%29.jpg/3840px-Reykjav%C3%ADk%2C_view_from_Hallgr%C3%ADmskirkja_%282%29.jpg",
-    accentColor: "#295C73",
+    accentColor: "#3D8C6B",
   },
   oax: {
     url: "https://upload.wikimedia.org/wikipedia/commons/e/ea/MonteAlbanWest.jpg",
-    accentColor: "#A4553E",
+    accentColor: "#5E8A35",
   },
   bcn: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a6/Evening_light_over_Barcelona.jpg/3840px-Evening_light_over_Barcelona.jpg",
-    accentColor: "#B55D3C",
+    accentColor: "#D98A4E",
   },
   fco: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/c/c7/Rom_%28IT%29%2C_Kolosseum_--_2024_--_0610.jpg/3840px-Rom_%28IT%29%2C_Kolosseum_--_2024_--_0610.jpg",
-    accentColor: "#9A6242",
+    accentColor: "#B87A2E",
   },
   cdg: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/4b/La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg/3840px-La_Tour_Eiffel_vue_de_la_Tour_Saint-Jacques%2C_Paris_ao%C3%BBt_2014_%282%29.jpg",
-    accentColor: "#425C7C",
+    accentColor: "#5C86A8",
   },
   ath: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/6/68/Athens_Acropolis_at_Daybreak.jpg/3840px-Athens_Acropolis_at_Daybreak.jpg",
-    accentColor: "#2F6690",
+    accentColor: "#3B4FA8",
   },
   ist: {
     url: "https://upload.wikimedia.org/wikipedia/commons/c/cb/Historical_peninsula_and_modern_skyline_of_Istanbul.jpg",
-    accentColor: "#8A5442",
+    accentColor: "#C08A3A",
   },
   bkk: {
     url: "https://upload.wikimedia.org/wikipedia/commons/7/7d/4Y1A1159_Bangkok_%2833536795515%29.jpg",
-    accentColor: "#9E6A34",
+    accentColor: "#2E6DB4",
   },
   sin: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/1/16/Marina_Bay_Singapore-3499.jpg/3840px-Marina_Bay_Singapore-3499.jpg",
-    accentColor: "#1F6878",
+    accentColor: "#8A3FA8",
   },
   jfk: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/7/7a/View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg/3840px-View_of_Empire_State_Building_from_Rockefeller_Center_New_York_City_dllu_%28cropped%29.jpg",
-    accentColor: "#2F4E73",
+    accentColor: "#1F9D57",
   },
   sfo: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/bf/Golden_Gate_Bridge_as_seen_from_Battery_East.jpg/3840px-Golden_Gate_Bridge_as_seen_from_Battery_East.jpg",
-    accentColor: "#B34B39",
+    accentColor: "#C4412E",
   },
   syd: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/53/Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg/3840px-Sydney_Opera_House_and_Harbour_Bridge_Dusk_%282%29_2019-06-21.jpg",
-    accentColor: "#1E6B99",
+    accentColor: "#5B56B8",
   },
   prg: {
     url: "https://upload.wikimedia.org/wikipedia/commons/a/a7/Prague_%286365119737%29.jpg",
-    accentColor: "#8A5643",
+    accentColor: "#C7821E",
   },
   vie: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/5/55/Palais_Schwarzenberg_Wien_Sept_2020_1.jpg/3840px-Palais_Schwarzenberg_Wien_Sept_2020_1.jpg",
-    accentColor: "#485E7A",
+    accentColor: "#4F8A3A",
   },
   nce: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/b/ba/Promenade_des_Anglais_Nice_IMG_1255.jpg/3840px-Promenade_des_Anglais_Nice_IMG_1255.jpg",
-    accentColor: "#1F6E9A",
+    accentColor: "#1FA0C9",
   },
   tpe: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/ea/Taipei_Skyline_2022.06.29.jpg/3840px-Taipei_Skyline_2022.06.29.jpg",
-    accentColor: "#335B78",
+    accentColor: "#1F9A8C",
   },
   krk: {
     url: "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/a3/Krakow_Rynek_Glowny_panorama_2.jpg/3840px-Krakow_Rynek_Glowny_panorama_2.jpg",
-    accentColor: "#8F5A42",
+    accentColor: "#4C63A6",
   },
   vlc: {
     url: "https://upload.wikimedia.org/wikipedia/commons/f/fe/Malvarrosa_Beach%2C_Valencia%2C_Spain_%2829812271043%29.jpg",
-    accentColor: "#1E6F9E",
+    accentColor: "#8A6FB0",
   },
 };
 
@@ -322,3 +322,37 @@ export function resolveDestinationHeroImage(
     accentColor,
   };
 }
+
+/** The colour a place brings to the screen, chosen from its photo. */
+export function placeColor(card: {
+  destinationIata: string;
+  heroAccentColor: string;
+}): string {
+  // Looked up again because saved trips keep the colour of the day they were saved.
+  return (
+    CITY_VISUALS[card.destinationIata.toLowerCase()]?.accentColor ??
+    card.heroAccentColor
+  );
+}
+
+/** One of the widths Wikimedia serves. The originals are 2 to 5 MB each. */
+export type PhotoWidth = 500 | 1280 | 1920;
+
+/** The same Wikimedia photo at a sensible size. Other addresses stay as they are. */
+export function photoAtWidth(url: string, width: PhotoWidth): string {
+  if (!/^https:\/\/(upload|thumb)\.wikimedia\.org\//.test(url)) return url;
+  if (url.includes("/thumb/")) return url.replace(/\/\d+px-/, `/${width}px-`);
+  return url.replace(
+    /\/commons\/(\w\/\w{2})\/([^/]+)$/,
+    `/commons/thumb/$1/$2/${width}px-$2`
+  );
+}
+
+/** The room while no place is on screen. */
+export const DEFAULT_ROOM_COLOR = CITY_VISUALS.nce.accentColor;
+/** One colour for each of the three questions at the start. */
+export const START_COLORS = [
+  CITY_VISUALS.nce.accentColor,
+  CITY_VISUALS.lis.accentColor,
+  CITY_VISUALS.lju.accentColor,
+] as const;

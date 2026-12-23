@@ -128,6 +128,11 @@ function extractMonthFromWindow(windowText: string): {
   return { monthIndex: null, explicitYear };
 }
 
+/** The next Friday, so that a trip of up to three nights is a weekend. */
+function nextFriday(date: Date): Date {
+  return addDaysUtc(date, (5 - date.getUTCDay() + 7) % 7);
+}
+
 function alignToThuOrFriAroundTarget(target: Date, minStart: Date): Date {
   const day = target.getUTCDay(); // 0=Sun..6=Sat
   if (day === 4 || day === 5) return target;
@@ -250,6 +255,7 @@ export function resolveTripDates(brief: TripBrief): {
         : baseStart;
   }
 
+  if (durationDays <= 3) startDateObj = nextFriday(startDateObj);
   const endDateObj = addDaysUtc(startDateObj, durationDays);
 
   return {

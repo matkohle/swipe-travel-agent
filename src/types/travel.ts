@@ -7,7 +7,7 @@ export const CURRENCY_SYMBOLS: Record<Currency, string> = {
   EUR: "€",
   USD: "$",
   GBP: "£",
-  CNY: "¥",
+  CNY: "CN¥",
 };
 
 export const CURRENCY_RATES_FROM_EUR: Record<Currency, number> = {
@@ -45,6 +45,46 @@ export const TRAVEL_STYLE_LABELS: Record<TravelStyle, string> = {
   nightlife: "Nightlife",
   "relaxed-pace": "Relaxed Pace",
 };
+
+/** What a person asks for. Travel styles above are what Drift learns from swipes. */
+export const TripKindSchema = z.enum([
+  "city",
+  "beach",
+  "party",
+  "culture",
+  "food",
+  "nature",
+  "shopping",
+  "relaxing",
+]);
+export type TripKind = z.infer<typeof TripKindSchema>;
+
+export const TRIP_KIND_LABELS: Record<TripKind, string> = {
+  city: "City",
+  beach: "Beach",
+  party: "Party",
+  culture: "Culture",
+  food: "Food",
+  nature: "Nature & adventure",
+  shopping: "Shopping",
+  relaxing: "Relaxing",
+};
+
+const KINDS_OF_STYLE: Record<TravelStyle, TripKind[]> = {
+  "city-culture": ["city", "culture"],
+  "food-coffee": ["food"],
+  "nature-hiking": ["nature"],
+  "beach-sun": ["beach"],
+  "hidden-gems": [],
+  "art-design": ["culture"],
+  nightlife: ["party"],
+  "relaxed-pace": ["relaxing"],
+};
+
+/** For trips and settings from before there were kinds. No style means shopping. */
+export function kindsFromStyles(styles: TravelStyle[]): TripKind[] {
+  return [...new Set(styles.flatMap((style) => KINDS_OF_STYLE[style]))];
+}
 
 export const RegionPreferenceSchema = z.enum([
   "anywhere",
@@ -185,14 +225,29 @@ export type KeyTestResponse = z.infer<typeof KeyTestResponseSchema>;
 
 /* ---------- Trip Brief & Taste Profile ---------- */
 
-export const TripBriefSchema = z.object({
+export const MIN_BUDGET = 50;
+export const MAX_BUDGET = 50_000;
+
+/** Settings stored before trip kinds existed have travel styles instead. */
+function readOldTravelStyles(raw: unknown): unknown {
+  if (!raw || typeof raw !== "object" || "tripKinds" in raw) return raw;
+  const styles = z
+    .object({ travelStyles: z.array(TravelStyleSchema) })
+    .safeParse(raw);
+  return styles.success
+    ? { ...raw, tripKinds: kindsFromStyles(styles.data.travelStyles) }
+    : raw;
+}
+
+export const TripBriefSchema = z.preprocess(readOldTravelStyles, z.object({
   originCity: z.string().trim().min(2).max(100),
   originIata: z
     .string()
     .trim()
     .length(3)
     .transform((val) => val.toUpperCase()),
-  totalBudget: z.number().min(200).max(50000),
+  /** Optional. Without it nothing is filtered or compared with a budget. */
+  totalBudget: z.number().min(MIN_BUDGET).max(MAX_BUDGET).optional(),
   currency: CurrencySchema,
   timeframeMode: z.enum(["exact", "flexible"]),
   startDate: z
@@ -207,13 +262,14 @@ export const TripBriefSchema = z.object({
   flexibleWindow: z.string().trim().min(2).max(60),
   travelers: z.number().int().min(1).max(10),
   preferredRegion: RegionPreferenceSchema.default("anywhere"),
-  travelStyles: z.array(TravelStyleSchema).default([]),
+  /** Empty means anything. */
+  tripKinds: z.array(TripKindSchema).default([]),
   includeActivities: z.boolean().default(true),
   /** Only used by the "A to B with stopover" search. */
   destinationIata: z.string().regex(/^[A-Z]{3}$/).optional(),
   minStopoverNights: z.number().int().min(1).max(10).optional(),
   maxStopoverNights: z.number().int().min(1).max(10).optional(),
-});
+}));
 export type TripBrief = z.infer<typeof TripBriefSchema>;
 
 export const SwipeSignalSchema = z.object({
@@ -383,6 +439,8 @@ export type ActivityItem = z.infer<typeof ActivityItemSchema>;
 
 export const DayPlanSchema = z.object({
   day: z.number().int().min(1).max(30),
+  /** Set when the entry covers several days, e.g. free ones. */
+  lastDay: z.number().int().min(2).max(30).optional(),
   title: z.string().min(1),
   summary: z.string().min(1),
   neighborhoods: z.array(z.string()).default([]),
@@ -414,9 +472,12 @@ export const ItineraryCardSchema = z.object({
   resolvedEndDate: z.string(),
   currency: CurrencySchema,
   estimatedTotal: z.number().nonnegative(),
-  budgetDelta: z.number(),
+  /** Budget minus total. Missing when the trip was found without a budget. */
+  budgetDelta: z.number().optional(),
   vibeTags: z.array(z.string()).min(1).max(6),
   styles: z.array(TravelStyleSchema).min(1),
+  /** Missing on trips saved before kinds existed; read it with `kindsOf`. */
+  kinds: z.array(TripKindSchema).optional(),
   climate: ClimateSchema,
   pace: PaceSchema,
   honestTradeOff: z.string().min(1),
@@ -446,6 +507,10 @@ export const ItineraryCardSchema = z.object({
   groundingMode: GroundingModeSchema,
 });
 export type ItineraryCard = z.infer<typeof ItineraryCardSchema>;
+
+export function kindsOf(card: Pick<ItineraryCard, "kinds" | "styles">): TripKind[] {
+  return card.kinds?.length ? card.kinds : kindsFromStyles(card.styles);
+}
 
 export const AIProviderChoiceSchema = z.enum(["auto", "gemini", "deepseek"]);
 export type AIProviderChoice = z.infer<typeof AIProviderChoiceSchema>;
@@ -516,7 +581,7 @@ export const StopoverRequestSchema = z
     startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
     totalNights: z.number().int().min(3).max(21),
     travelers: z.number().int().min(1).max(9),
-    totalBudget: z.number().min(200).max(50000),
+    totalBudget: z.number().min(MIN_BUDGET).max(MAX_BUDGET).optional(),
     currency: CurrencySchema,
     minStopoverNights: z.number().int().min(1).max(10).default(1),
     maxStopoverNights: z.number().int().min(1).max(10).default(4),

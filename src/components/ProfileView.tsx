@@ -84,12 +84,9 @@ export function ProfileView({
   };
 
   return (
-    <section aria-label="Profile" className="space-y-5">
-      <header className="px-1">
-        <h1 className="t-large-title tracking-tight">Profile</h1>
-        <p className="t-subhead t-secondary mt-0.5">
-          Your travel taste, settings and data.
-        </p>
+    <section aria-label="Profile" className="max-w-[720px] space-y-5">
+      <header>
+        <h1 className="t-poster">Profile</h1>
       </header>
 
       {/* Who is here: an account, or just this browser */}
@@ -205,7 +202,6 @@ export function ProfileView({
       {/* Active Section Content */}
       {activeSection === "taste" && (
         <TasteProfileView
-          embedded
           brief={brief}
           tasteProfile={tasteProfile}
           tasteInsights={tasteInsights}
@@ -223,7 +219,7 @@ export function ProfileView({
           <section aria-labelledby={`${sectionId}-appearance`}>
             <h3
               id={`${sectionId}-appearance`}
-              className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+              className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
             >
               Appearance
             </h3>
@@ -267,7 +263,7 @@ export function ProfileView({
           <section aria-labelledby={`${sectionId}-install`}>
             <h3
               id={`${sectionId}-install`}
-              className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+              className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
             >
               Install on iPhone (Safari)
             </h3>
@@ -287,7 +283,7 @@ export function ProfileView({
               <ol className="space-y-2 t-footnote t-secondary">
                 <li className="flex items-center gap-2.5">
                   <span
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full t-caption-2 font-bold"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] t-caption-2 font-bold"
                     style={{
                       background: "var(--fill-2)",
                       color: "var(--label)",
@@ -303,7 +299,7 @@ export function ProfileView({
                 </li>
                 <li className="flex items-center gap-2.5">
                   <span
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full t-caption-2 font-bold"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] t-caption-2 font-bold"
                     style={{
                       background: "var(--fill-2)",
                       color: "var(--label)",
@@ -325,7 +321,7 @@ export function ProfileView({
                 </li>
                 <li className="flex items-center gap-2.5">
                   <span
-                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-full t-caption-2 font-bold"
+                    className="inline-flex h-6 w-6 shrink-0 items-center justify-center rounded-[var(--radius-sm)] t-caption-2 font-bold"
                     style={{
                       background: "var(--fill-2)",
                       color: "var(--label)",

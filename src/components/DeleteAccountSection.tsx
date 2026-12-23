@@ -21,7 +21,7 @@ export function DeleteAccountSection({
   const handleDelete = async () => {
     setStage("deleting");
     setHasFailed(false);
-    // On success the app returns to Discover and this section disappears.
+    // On success the app returns to the start and this section disappears.
     if (!(await onDelete())) {
       setStage("confirming");
       setHasFailed(true);
@@ -32,7 +32,7 @@ export function DeleteAccountSection({
     <section aria-labelledby={headingId}>
       <h3
         id={headingId}
-        className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+        className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
       >
         Your Data
       </h3>

@@ -424,15 +424,15 @@ export function computeTasteInsights(
   if (profile.totalSwipes <= 2) {
     learningStage = "Warming up";
     stageDescription =
-      "Swipe a few itineraries to teach Drift your ideal pace, climate, and neighborhood style.";
+      "Swipe a few trips and Drift starts to learn what you like.";
   } else if (profile.totalSwipes <= 5) {
     learningStage = "Learning your taste";
     stageDescription =
-      "Early patterns are forming across your saved styles, stays, and trip pacing.";
+      "Drift has a first idea of what you like.";
   } else {
     learningStage = "Tuned to you";
     stageDescription =
-      "Your taste model is actively steering destination picks, pacing, and budget balance.";
+      "What you saved and passed on now decides which trips come first.";
   }
 
   const dislikeBreakdown = DislikeReasonSchema.options
@@ -477,6 +477,21 @@ export function resetLearnedTaste(
 ): LearnedTasteProfile {
   removeStoredKey(getScopedStorageKey("taste", email));
   return createInitialTasteProfile();
+}
+
+/** Lets passed places come up again, except those the person has been to. Keeps the taste. */
+export function forgetPasses(profile: LearnedTasteProfile): LearnedTasteProfile {
+  const visited = new Set(
+    profile.recentSignals
+      .filter((signal) => signal.reason === "been-there")
+      .map((signal) => signal.destination)
+  );
+  return {
+    ...profile,
+    excludedDestinations: profile.excludedDestinations.filter((destination) =>
+      visited.has(destination)
+    ),
+  };
 }
 
 function addScores<K extends string>(

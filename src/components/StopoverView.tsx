@@ -1,6 +1,6 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
 import { AdvancedHint } from "@/components/AdvancedHint";
 import { StopoverForm } from "@/components/StopoverForm";
@@ -28,10 +28,16 @@ export function StopoverView({
   onRememberRequest,
   onOpenAdvanced,
 }: StopoverViewProps) {
+
+  // The form is longer than the results, so the page would open in the middle of them.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [state.status]);
+
   if (state.status === "idle") {
     const useDemoPrices = isOfflineDemo || needsSetup;
     return (
-      <div className="mx-auto w-full max-w-[640px] space-y-5">
+      <div className="w-full max-w-[640px] space-y-5">
         {needsSetup && (
           <AdvancedHint onOpenAdvanced={onOpenAdvanced}>
             This comparison uses estimates; for live fares, add a flight key in
@@ -51,8 +57,8 @@ export function StopoverView({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[640px] space-y-4">
-      <header className="px-1 flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full max-w-[640px] space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="t-title-2 font-bold">
           {state.status === "ready"
             ? `${state.result.request.origin.city} to ${state.result.request.destination.city}`
@@ -72,10 +78,10 @@ export function StopoverView({
       {state.status === "loading" && (
         <div
           role="status"
-          className="rounded-[22px] px-4 py-10 flex flex-col items-center gap-3 text-center"
+          className="rounded-[var(--radius-lg)] px-4 py-10 flex flex-col items-center gap-3 text-center"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <Loader2
@@ -89,10 +95,10 @@ export function StopoverView({
 
       {state.status === "failed" && (
         <div
-          className="rounded-[22px] p-4 space-y-3"
+          className="rounded-[var(--radius-lg)] p-4 space-y-3"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <p role="alert" className="t-subhead">

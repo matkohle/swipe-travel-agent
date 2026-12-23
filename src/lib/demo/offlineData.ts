@@ -10,6 +10,7 @@ import { estimateActivity } from "@/lib/pricing/activity";
 import {
   describeBudgetGap,
   fitsBudget,
+  getFullTotal,
   getTripCost,
   type TripCost,
 } from "@/lib/pricing/budget";
@@ -19,12 +20,11 @@ import {
   routeDistanceKm,
 } from "@/lib/pricing/flight";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
+import { isBeachSeason } from "@/lib/preferences/beachSeason";
+import { getTripReason } from "@/lib/preferences/reason";
 import {
-  CLIMATE_LABELS,
   CURRENCY_RATES_FROM_EUR,
-  PACE_LABELS,
   REGION_LABELS,
-  TRAVEL_STYLE_LABELS,
   formatMoney,
   type AccommodationType,
   type ActivityItem,
@@ -39,6 +39,7 @@ import {
   type StaySummary,
   type TravelStyle,
   type TripBrief,
+  type TripKind,
 } from "@/types/travel";
 
 interface TemplateActivity {
@@ -69,6 +70,7 @@ interface OfflineTemplate {
   tagline: string;
   vibeTags: string[];
   styles: TravelStyle[];
+  kinds: TripKind[];
   climate: Climate;
   pace: Pace;
   stayType: AccommodationType;
@@ -90,6 +92,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Sun-washed hills, azulejo courtyards & late-night tascas",
     vibeTags: ["Tilework & Trams", "Specialty Coffee", "Ocean Light"],
     styles: ["city-culture", "food-coffee", "art-design"],
+    kinds: ["city", "culture", "food"],
     climate: "warm",
     pace: "balanced",
     stayType: "boutique-hotel",
@@ -178,6 +181,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Granite riverbanks, Douro terraced vines & slow studio streets",
     vibeTags: ["Douro Wine", "Tile & Granite", "Laid-Back Rhythm"],
     styles: ["food-coffee", "city-culture", "hidden-gems", "relaxed-pace"],
+    kinds: ["city", "culture", "food", "relaxing"],
     climate: "mild",
     pace: "relaxed",
     stayType: "airbnb-apartment",
@@ -266,6 +270,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Terracotta porticoes, handmade tortellini & aperitivo lanes",
     vibeTags: ["Culinary Capital", "Covered Porticoes", "No Mass Crowds"],
     styles: ["food-coffee", "city-culture", "hidden-gems", "relaxed-pace"],
+    kinds: ["city", "culture", "food", "relaxing"],
     climate: "mild",
     pace: "relaxed",
     stayType: "airbnb-apartment",
@@ -354,6 +359,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Emerald alpine valleys, car-free river cafés & Julian trails",
     vibeTags: ["Alpine Lakes", "Car-Free Old Town", "Hidden Gem"],
     styles: ["nature-hiking", "hidden-gems", "relaxed-pace"],
+    kinds: ["nature", "relaxing"],
     climate: "alpine",
     pace: "balanced",
     stayType: "boutique-hotel",
@@ -442,6 +448,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Roman limestone palaces, Adriatic coves & lavender island nights",
     vibeTags: ["Island Hopping", "Adriatic Sun", "Sunset Terraces"],
     styles: ["beach-sun", "nature-hiking", "relaxed-pace", "nightlife"],
+    kinds: ["beach", "party", "nature", "relaxing"],
     climate: "warm",
     pace: "relaxed",
     stayType: "resort-villa",
@@ -530,6 +537,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Harbour architecture, cardamom buns & Nordic design lanes",
     vibeTags: ["Nordic Design", "Bakery Crawl", "Bike-Friendly"],
     styles: ["art-design", "food-coffee", "city-culture"],
+    kinds: ["city", "culture", "food"],
     climate: "cool",
     pace: "balanced",
     stayType: "design-hotel",
@@ -618,6 +626,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Crescent bay beaches, pintxos bars & Atlantic surf energy",
     vibeTags: ["Pintxos Crawl", "La Concha Bay", "Slow Basque Pace"],
     styles: ["food-coffee", "beach-sun", "relaxed-pace"],
+    kinds: ["beach", "food", "relaxing"],
     climate: "mild",
     pace: "relaxed",
     stayType: "boutique-hotel",
@@ -706,6 +715,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Gothic market squares, Kazimierz cafés & candlelit jazz cellars",
     vibeTags: ["Historic Squares", "Indie Bookshops", "High Value"],
     styles: ["city-culture", "food-coffee", "hidden-gems", "nightlife"],
+    kinds: ["city", "culture", "food", "party", "shopping"],
     climate: "cool",
     pace: "balanced",
     stayType: "design-hotel",
@@ -794,6 +804,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Turia sunken gardens, wood-fired paella & golden Malvarrosa sand",
     vibeTags: ["Beach & City", "Turia Bike Park", "Real Paella"],
     styles: ["beach-sun", "food-coffee", "relaxed-pace", "art-design"],
+    kinds: ["city", "beach", "food", "relaxing"],
     climate: "warm",
     pace: "relaxed",
     stayType: "boutique-hotel",
@@ -882,6 +893,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Spire-filled river bends, Vinohrady cafés & timeless bookshops",
     vibeTags: ["Vltava Views", "Specialty Roasters", "Storybook Lanes"],
     styles: ["city-culture", "food-coffee", "art-design", "hidden-gems"],
+    kinds: ["city", "culture", "food", "shopping"],
     climate: "cool",
     pace: "balanced",
     stayType: "design-hotel",
@@ -970,6 +982,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Secessionist galleries, marble coffeehouses & hillside heurigen",
     vibeTags: ["Museum Quarter", "Heuriger Wine", "Café Culture"],
     styles: ["art-design", "city-culture", "food-coffee", "relaxed-pace"],
+    kinds: ["city", "culture", "food", "shopping", "relaxing"],
     climate: "mild",
     pace: "relaxed",
     stayType: "boutique-hotel",
@@ -1058,12 +1071,13 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Marble hills at twilight, Koukaki bistros & Saronic cove ferries",
     vibeTags: ["Acropolis Dusk", "Meze Tavernas", "Island Day Hop"],
     styles: ["city-culture", "food-coffee", "beach-sun", "nightlife"],
+    kinds: ["city", "culture", "beach", "food", "party"],
     climate: "warm",
     pace: "balanced",
     stayType: "design-hotel",
     stayNeighborhood: "Psyrri / Koukaki",
     honestTradeOff:
-      "Midday summer heat radiates off limestone hills — schedule Acropolis walks for opening hour or golden dusk and linger over shaded lunches.",
+      "In summer, midday heat radiates off limestone hills — schedule Acropolis walks for opening hour or golden dusk and linger over shaded lunches.",
     contrastNote:
       "Ancient marble vistas paired with vibrant street-art neighborhoods and nearby island swims",
     activities: [
@@ -1146,6 +1160,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Turquoise Mediterranean bays, pastel old town & perched hilltop villages",
     vibeTags: ["Riviera Coast", "Market Socca", "Village Hops"],
     styles: ["beach-sun", "food-coffee", "relaxed-pace", "art-design"],
+    kinds: ["beach", "food", "relaxing"],
     climate: "warm",
     pace: "relaxed",
     stayType: "boutique-hotel",
@@ -1234,6 +1249,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Modernist facades, vermouth bars & sunset Barceloneta boardwalks",
     vibeTags: ["Gaudí & Design", "Vermouth Hours", "City + Sea"],
     styles: ["art-design", "city-culture", "food-coffee", "nightlife"],
+    kinds: ["city", "culture", "beach", "food", "party"],
     climate: "warm",
     pace: "active",
     stayType: "design-hotel",
@@ -1322,6 +1338,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Geothermal lagoons, black basalt coasts & crisp northern light",
     vibeTags: ["Geothermal Pools", "Volcanic Nature", "Nordic Calm"],
     styles: ["nature-hiking", "hidden-gems", "art-design"],
+    kinds: ["nature", "relaxing"],
     climate: "cool",
     pace: "active",
     stayType: "design-hotel",
@@ -1410,6 +1427,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Terracotta riads, spice souks & Atlas dusk from rooftop terraces",
     vibeTags: ["Courtyard Riads", "Spice & Craft", "Desert Horizons"],
     styles: ["city-culture", "art-design", "food-coffee", "hidden-gems"],
+    kinds: ["city", "culture", "food", "shopping"],
     climate: "warm",
     pace: "active",
     stayType: "boutique-hotel",
@@ -1498,6 +1516,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Cedar temples, craft kissaten & lantern-lit backstreets",
     vibeTags: ["Design Machiya", "Matcha & Izakaya", "Dawn Shrines"],
     styles: ["city-culture", "food-coffee", "art-design", "hidden-gems"],
+    kinds: ["city", "culture", "food"],
     climate: "mild",
     pace: "active",
     stayType: "design-hotel",
@@ -1586,6 +1605,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Nakameguro listening bars, Yanaka alleyways & precision izakayas",
     vibeTags: ["Vinyl & Kissaten", "Design Districts", "Street Izakayas"],
     styles: ["city-culture", "food-coffee", "art-design", "nightlife"],
+    kinds: ["city", "culture", "food", "party", "shopping"],
     climate: "mild",
     pace: "active",
     stayType: "design-hotel",
@@ -1674,6 +1694,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Hanok rooftops, Seongsu design cafés & neon late-night markets",
     vibeTags: ["Design Cafés", "Night Markets", "Street Culture"],
     styles: ["city-culture", "food-coffee", "nightlife", "art-design"],
+    kinds: ["city", "culture", "food", "party", "shopping"],
     climate: "cool",
     pace: "active",
     stayType: "design-hotel",
@@ -1762,6 +1783,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Mountain tea houses, lively night markets & cypress hot springs",
     vibeTags: ["Night Markets", "Oolong Tea", "Hot Springs"],
     styles: ["food-coffee", "nature-hiking", "hidden-gems", "city-culture"],
+    kinds: ["city", "food", "nature", "shopping"],
     climate: "warm",
     pace: "balanced",
     stayType: "boutique-hotel",
@@ -1850,6 +1872,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Chao Phraya ferries, Charoenkrung galleries & spice-forward markets",
     vibeTags: ["Canal Boats", "Street Kitchens", "Creative Warehouses"],
     styles: ["food-coffee", "city-culture", "nightlife", "hidden-gems"],
+    kinds: ["city", "culture", "food", "party", "shopping"],
     climate: "warm",
     pace: "active",
     stayType: "design-hotel",
@@ -1938,6 +1961,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Seven-mole kitchens, Zapotec ruins & agave-lined valleys",
     vibeTags: ["Mole & Mezcal", "Textile Craft", "Courtyard Hues"],
     styles: ["food-coffee", "city-culture", "art-design", "hidden-gems"],
+    kinds: ["city", "culture", "food"],
     climate: "warm",
     pace: "balanced",
     stayType: "resort-villa",
@@ -2026,6 +2050,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Brooklyn brownstone cafés, Chelsea galleries & skyline twilight walks",
     vibeTags: ["Art Galleries", "Bagels & Coffee", "Neighborhood Loops"],
     styles: ["city-culture", "art-design", "food-coffee", "nightlife"],
+    kinds: ["city", "culture", "food", "party", "shopping"],
     climate: "cool",
     pace: "active",
     stayType: "design-hotel",
@@ -2114,6 +2139,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Coastal fog trails, Mission tartines & Golden Gate headlands",
     vibeTags: ["Sourdough & Coffee", "Headland Hikes", "Bay Views"],
     styles: ["food-coffee", "nature-hiking", "art-design", "city-culture"],
+    kinds: ["city", "nature", "food", "culture"],
     climate: "cool",
     pace: "balanced",
     stayType: "boutique-hotel",
@@ -2202,6 +2228,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     tagline: "Harbour ferries, sandstone Bondi walks & Surry Hills roasters",
     vibeTags: ["Harbour Ferries", "Coastal Walks", "Flat Whites"],
     styles: ["beach-sun", "nature-hiking", "food-coffee", "relaxed-pace"],
+    kinds: ["city", "beach", "nature", "food", "relaxing"],
     climate: "warm",
     pace: "balanced",
     stayType: "design-hotel",
@@ -2384,7 +2411,11 @@ function priceTemplate(
     ? template.activities.map((activity) => ({
         id: activity.idSuffix,
         title: activity.title,
-        day: Math.min(activity.day, durationDays),
+        // The last prepared day moves to the end of a longer trip.
+        day:
+          activity.day >= template.dayPlans.length
+            ? durationDays
+            : Math.min(activity.day, durationDays),
         timeOfDay: activity.timeOfDay,
         durationText: activity.durationText,
         description: activity.description,
@@ -2407,7 +2438,7 @@ function priceTemplate(
     stay,
     stayOptions,
     activities,
-    cost: getTripCost({ flight, stay, stayOptions, activities }),
+    cost: getTripCost({ flight, stay, stayOptions }),
     isLongHaul: routeDistanceKm(route) > LONG_HAUL_KM,
   };
 }
@@ -2420,6 +2451,7 @@ function scoreTrip(
   tasteProfile?: LearnedTasteProfile
 ): number {
   const budget = brief.totalBudget;
+  const rate = CURRENCY_RATES_FROM_EUR[brief.currency];
   const originRegion = regionOfAirport(brief.originIata) ?? "europe";
   let score = 0;
 
@@ -2428,18 +2460,20 @@ function scoreTrip(
     score += template.region === brief.preferredRegion ? 40 : -20;
   } else if (originRegion === template.region) {
     // Gentle preference for natural regional proximity on tight budgets
-    score += budget / CURRENCY_RATES_FROM_EUR[brief.currency] < 1400 ? 6 : 2;
+    score += budget !== undefined && budget / rate < 1400 ? 6 : 2;
   }
 
-  // S1: Explicit travel styles
-  for (const style of brief.travelStyles) {
-    if (template.styles.includes(style)) {
+  // S1: The more of the wished kinds a trip covers, the better
+  for (const kind of brief.tripKinds) {
+    if (template.kinds.includes(kind)) {
       score += 9;
     }
   }
 
   // S1: Fits as shown, or only with the simplest stay
-  if (cost.total <= budget) {
+  if (budget === undefined) {
+    // Nothing to compare with
+  } else if (cost.total <= budget) {
     score += 8;
   } else if (fitsBudget(cost, budget)) {
     score += 4;
@@ -2451,8 +2485,13 @@ function scoreTrip(
     score -= 6 * Math.min(3, tooFarCount);
   }
   const tooPriceyCount = tasteProfile?.dislikeReasonCounts["too-pricey"] ?? 0;
-  if (tooPriceyCount > 0 && cost.total > budget * 0.88) {
-    score -= 3 * Math.min(3, tooPriceyCount);
+  if (tooPriceyCount > 0) {
+    if (budget === undefined) {
+      const eurPerPerson = cost.total / rate / brief.travelers;
+      score -= Math.min(3, tooPriceyCount) * (eurPerPerson / 500);
+    } else if (cost.total > budget * 0.88) {
+      score -= 3 * Math.min(3, tooPriceyCount);
+    }
   }
 
   // S2: Learned taste affinities
@@ -2483,8 +2522,7 @@ function lowercaseFirst(text: string): string {
 function selectWildcardCandidate(
   remaining: PricedTrip[],
   primary: PricedTrip[],
-  brief: TripBrief,
-  tasteProfile?: LearnedTasteProfile
+  brief: TripBrief
 ): { candidate: PricedTrip; wildcardReason: string } | null {
   if (remaining.length === 0) return null;
 
@@ -2499,18 +2537,6 @@ function selectWildcardCandidate(
   const primaryPaces = new Set(primary.map((p) => p.template.pace));
   const primaryRegions = new Set(primary.map((p) => p.template.region));
   const primaryStyles = new Set(primary.flatMap((p) => p.template.styles));
-
-  let dominantLearnedStyle: TravelStyle | null = null;
-  if (tasteProfile) {
-    const sorted = (
-      Object.entries(tasteProfile.styleScores) as Array<[TravelStyle, number]>
-    )
-      .filter(([, val]) => val > 0)
-      .sort(([, a], [, b]) => b - a);
-    if (sorted.length > 0) {
-      dominantLearnedStyle = sorted[0][0];
-    }
-  }
 
   const rankedWildcards = candidatePool
     .map((candidate) => {
@@ -2527,7 +2553,7 @@ function selectWildcardCandidate(
         (s) => !primaryStyles.has(s)
       ).length;
       contrastScore += novelStyles * 4;
-      if (candidate.cost.total <= brief.totalBudget * 0.92) {
+      if (candidate.cost.total <= (brief.totalBudget ?? Infinity) * 0.92) {
         contrastScore += 4;
       }
       return { candidate, contrastScore };
@@ -2535,111 +2561,46 @@ function selectWildcardCandidate(
     .sort((a, b) => b.contrastScore - a.contrastScore);
 
   const chosen = rankedWildcards[0].candidate;
-  const referenceStyle =
-    dominantLearnedStyle ??
-    brief.travelStyles[0] ??
-    primary[0]?.template.styles[0];
-  const referenceLabel = referenceStyle
-    ? TRAVEL_STYLE_LABELS[referenceStyle].toLowerCase()
-    : "urban";
-
-  const wildcardReason = `Fresh contrast to your ${referenceLabel} picks — ${lowercaseFirst(chosen.template.contrastNote)}.`;
+  const wildcardReason = `Something different: ${lowercaseFirst(chosen.template.contrastNote)}.`;
 
   return { candidate: chosen, wildcardReason };
 }
 
-function describeBudgetFit(cost: TripCost, brief: TripBrief): string {
-  const budget = formatMoney(brief.totalBudget, brief.currency);
-  const gapTo = (total: number) =>
-    formatMoney(Math.abs(brief.totalBudget - total), brief.currency);
-  if (cost.total <= brief.totalBudget) {
-    return `about ${gapTo(cost.total)} under your ${budget} budget by our estimate`;
-  }
-  if (fitsBudget(cost, brief.totalBudget)) {
-    return `within your ${budget} budget with a simple stay, about ${gapTo(cost.total)} over with a comfortable one`;
-  }
-  return `about ${gapTo(cost.cheapestTotal)} over your ${budget} budget even with a simple stay`;
-}
-
-function buildWhyThisFits(
-  trip: PricedTrip,
-  brief: TripBrief,
-  durationDays: number,
-  isWildcard: boolean,
-  tasteProfile?: LearnedTasteProfile
-): string {
-  const { template, cost } = trip;
-  const matchedBriefStyles = brief.travelStyles
-    .filter((s) => template.styles.includes(s))
-    .map((s) => TRAVEL_STYLE_LABELS[s]);
-
-  let topLearnedPhrase = "";
-  if (tasteProfile && tasteProfile.totalSwipes >= 2) {
-    const learnedClimate = tasteProfile.climateScores[template.climate] ?? 0;
-    const learnedPace = tasteProfile.paceScores[template.pace] ?? 0;
-
-    if (learnedClimate > 0) {
-      topLearnedPhrase = `Matches your affinity for ${CLIMATE_LABELS[template.climate].toLowerCase()} weather`;
-    } else if (learnedPace > 0) {
-      topLearnedPhrase = `Fits your ${PACE_LABELS[template.pace].toLowerCase()} travel rhythm`;
-    }
-  }
-
-  const budgetSummary = describeBudgetFit(cost, brief);
-
-  if (isWildcard) {
-    return `Wildcard pick from ${brief.originCity} (${brief.originIata}) for ${durationDays} days: ${lowercaseFirst(template.contrastNote)}, ${budgetSummary}.`;
-  }
-
-  if (matchedBriefStyles.length > 0 && topLearnedPhrase) {
-    return `${topLearnedPhrase} and aligns with your ${matchedBriefStyles.join(" & ")} brief from ${brief.originCity}, ${budgetSummary}.`;
-  }
-
-  if (matchedBriefStyles.length > 0) {
-    return `Built around your ${matchedBriefStyles.join(" & ")} brief for ${durationDays} days from ${brief.originCity} (${brief.originIata}), ${budgetSummary}.`;
-  }
-
-  if (topLearnedPhrase) {
-    return `${topLearnedPhrase} across ${durationDays} days from ${brief.originCity}, ${budgetSummary}.`;
-  }
-
-  return `Well-balanced ${durationDays}-day escape from ${brief.originCity} (${brief.originIata}) pairing ${template.stayNeighborhood} character, ${budgetSummary}.`;
-}
-
+/**
+ * The prepared days, with the last one kept for the way home. Days nobody planned
+ * become one block of free days instead of made-up filler.
+ */
 function buildDayByDay(
   template: OfflineTemplate,
   durationDays: number,
   includedActivityIds: Set<string>,
   cardPrefix: string
 ): DayPlan[] {
-  const days: DayPlan[] = [];
-  for (let d = 1; d <= durationDays; d++) {
-    const basePlan = template.dayPlans[d - 1];
-    if (basePlan) {
-      const activityIds = basePlan.activitySuffixes
-        .map((suffix) => `${cardPrefix}-${suffix}`)
-        .filter((id) => includedActivityIds.has(id));
-      days.push({
-        day: d,
-        title: basePlan.title,
-        summary: basePlan.summary,
-        neighborhoods: basePlan.neighborhoods,
-        activityIds,
-      });
-    } else {
-      const fallbackNeighborhood =
-        template.dayPlans[(d - 1) % template.dayPlans.length]?.neighborhoods ??
-        [template.stayNeighborhood];
-      days.push({
-        day: d,
-        title: `Slow ${template.city} Exploration — Day ${d}`,
-        summary: `Flexible extra day to linger around ${fallbackNeighborhood[0]}, revisit favorite cafés, or take an unhurried regional excursion.`,
-        neighborhoods: fallbackNeighborhood,
-        activityIds: [],
-      });
-    }
-  }
-  return days;
+  const plans = template.dayPlans;
+  const freeDays = durationDays - plans.length;
+  const days = plans.slice(0, durationDays).map((plan, index) => ({
+    day: freeDays > 0 && index === plans.length - 1 ? durationDays : index + 1,
+    title: plan.title,
+    summary: plan.summary,
+    neighborhoods: plan.neighborhoods,
+    activityIds: plan.activitySuffixes
+      .map((suffix) => `${cardPrefix}-${suffix}`)
+      .filter((id) => includedActivityIds.has(id)),
+  }));
+  if (freeDays <= 0) return days;
+  const firstFree = plans.length;
+  return [
+    ...days.slice(0, -1),
+    {
+      day: firstFree,
+      ...(freeDays > 1 ? { lastDay: firstFree + freeDays - 1 } : {}),
+      title: freeDays === 1 ? "A free day" : `${freeDays} free days`,
+      summary: "Nothing planned. Go back to what you liked, or do nothing.",
+      neighborhoods: [],
+      activityIds: [],
+    },
+    days[days.length - 1],
+  ];
 }
 
 interface BuildOfflineCardParams {
@@ -2650,14 +2611,6 @@ interface BuildOfflineCardParams {
   batchIndex: number;
   isWildcard: boolean;
   wildcardReason?: string;
-  idPrefix: "offline" | "discover";
-}
-
-function addDaysToIso(isoDate: string, daysToAdd: number): string {
-  const base = new Date(`${isoDate}T12:00:00Z`);
-  if (Number.isNaN(base.getTime())) return isoDate;
-  base.setUTCDate(base.getUTCDate() + Math.max(1, daysToAdd));
-  return base.toISOString().slice(0, 10);
 }
 
 function buildOfflineCard({
@@ -2668,11 +2621,10 @@ function buildOfflineCard({
   batchIndex,
   isWildcard,
   wildcardReason,
-  idPrefix,
 }: BuildOfflineCardParams): ItineraryCard {
   const { template, flight, stay, stayOptions, cost } = trip;
   const { startDate, endDate, durationDays } = dates;
-  const cardId = `${idPrefix}-${template.slug}-${flight.originIata.toLowerCase()}-${startDate}-b${batchIndex}`;
+  const cardId = `offline-${template.slug}-${flight.originIata.toLowerCase()}-${startDate}-b${batchIndex}`;
   const heroVisual = resolveDestinationHeroImage(
     template.city,
     template.country,
@@ -2684,6 +2636,7 @@ function buildOfflineCard({
     id: `${cardId}-${activity.id}`,
   }));
 
+  const fullTotal = getFullTotal(trip);
   const baseCard: ItineraryCard = {
     id: cardId,
     destinationCity: template.city,
@@ -2696,20 +2649,30 @@ function buildOfflineCard({
     resolvedStartDate: startDate,
     resolvedEndDate: endDate,
     currency: brief.currency,
-    estimatedTotal: cost.total,
-    budgetDelta: Math.round(brief.totalBudget - cost.total),
+    estimatedTotal: fullTotal,
+    ...(brief.totalBudget !== undefined
+      ? { budgetDelta: Math.round(brief.totalBudget - fullTotal) }
+      : {}),
     vibeTags: template.vibeTags,
     styles: template.styles,
+    kinds: template.kinds,
     climate: template.climate,
     pace: template.pace,
-    honestTradeOff: template.honestTradeOff,
-    whyThisFits: buildWhyThisFits(
-      trip,
-      brief,
-      durationDays,
-      isWildcard,
-      tasteProfile
-    ),
+    honestTradeOff:
+      template.kinds.includes("beach") &&
+      isBeachSeason(template.iata, startDate) === false
+        ? `It is usually too cold to swim at this time of year, so skip the swimming in the plan. ${template.honestTradeOff}`
+        : template.honestTradeOff,
+    whyThisFits: getTripReason({
+      kinds: template.kinds,
+      styles: template.styles,
+      cost,
+      route: { ...flight, destinationRegion: template.region },
+      startDate,
+      // The card and the price say what the budget means for this trip.
+      brief: { ...brief, totalBudget: undefined },
+      taste: tasteProfile,
+    }),
     isWildcard,
     ...(isWildcard && wildcardReason ? { wildcardReason } : {}),
     heroImageUrl: heroVisual.url,
@@ -2750,15 +2713,18 @@ function describeRegionGap(
   trips: PricedTrip[],
   brief: TripBrief
 ): string | undefined {
-  if (brief.preferredRegion === "anywhere") return undefined;
-  const [cheapest] = trips
-    .filter((trip) => trip.template.region === brief.preferredRegion)
-    .sort((a, b) => a.cost.cheapestTotal - b.cost.cheapestTotal);
-  if (!cheapest || fitsBudget(cheapest.cost, brief.totalBudget)) {
+  const { totalBudget, currency, preferredRegion } = brief;
+  if (preferredRegion === "anywhere" || totalBudget === undefined) {
     return undefined;
   }
-  const gap = cheapest.cost.cheapestTotal - brief.totalBudget;
-  return `Nothing in ${REGION_LABELS[brief.preferredRegion]} fits ${formatMoney(brief.totalBudget, brief.currency)}: the cheapest there is ${cheapest.template.city}, about ${formatMoney(gap, brief.currency)} over budget.`;
+  const [cheapest] = trips
+    .filter((trip) => trip.template.region === preferredRegion)
+    .sort((a, b) => a.cost.cheapestTotal - b.cost.cheapestTotal);
+  if (!cheapest || fitsBudget(cheapest.cost, totalBudget)) {
+    return undefined;
+  }
+  const gap = cheapest.cost.cheapestTotal - totalBudget;
+  return `Nothing in ${REGION_LABELS[preferredRegion]} fits ${formatMoney(totalBudget, currency)}: the cheapest there is ${cheapest.template.city}, about ${formatMoney(gap, currency)} over budget.`;
 }
 
 /**
@@ -2784,13 +2750,13 @@ export function generateOfflineBatch(
 
   const respond = (
     itineraries: ItineraryCard[],
-    notice: string
+    notice?: string
   ): GenerateItinerariesResponse => ({
     itineraries,
     providerUsed: "demo",
     groundingMode: "offline-demo",
     generatedAt: new Date().toISOString(),
-    notice,
+    ...(notice ? { notice } : {}),
     diagnostics: {
       aiProvider: "none",
       travelDataEngine: "none",
@@ -2799,6 +2765,16 @@ export function generateOfflineBatch(
     },
   });
 
+  /** 2 for a match, 1 for a beach in the cold season, 0 for no match. */
+  const kindMatch = ({ template }: PricedTrip) => {
+    if (brief.tripKinds.length === 0) return 2;
+    const matches = brief.tripKinds.filter((kind) => template.kinds.includes(kind));
+    if (matches.length === 0) return 0;
+    const isOnlyColdBeach =
+      matches.every((kind) => kind === "beach") &&
+      isBeachSeason(template.iata, dates.startDate) === false;
+    return isOnlyColdBeach ? 1 : 2;
+  };
   const ranked: RankedTrip[] = findTemplates(
     brief.originIata,
     excludeDestinations
@@ -2811,6 +2787,8 @@ export function generateOfflineBatch(
       };
     })
     .sort((a, b) => {
+      const byKind = kindMatch(b) - kindMatch(a);
+      if (byKind !== 0) return byKind;
       if (Math.abs(b.score - a.score) > 0.01) {
         return b.score - a.score;
       }
@@ -2819,13 +2797,7 @@ export function generateOfflineBatch(
       return bHash - aHash;
     });
 
-  if (ranked.length === 0) {
-    return respond(
-      [],
-      customNotice ??
-        `You've seen all built-in trips for this search. Reset your taste profile to see them again.`
-    );
-  }
+  if (ranked.length === 0) return respond([], customNotice);
 
   const isWishedRegion = (trip: PricedTrip) =>
     Number(trip.template.region === brief.preferredRegion);
@@ -2839,14 +2811,17 @@ export function generateOfflineBatch(
     );
 
   const targetCount = Math.max(1, count);
-  const hasRoomForWildcard = targetCount >= 2 && fitting.length >= targetCount;
+  // Someone who asked for a kind of trip gets that kind, not a surprise.
+  const hasRoomForWildcard =
+    brief.tripKinds.length === 0 &&
+    targetCount >= 2 &&
+    fitting.length >= targetCount;
   const primary = fitting.slice(0, targetCount - (hasRoomForWildcard ? 1 : 0));
   const wildcard = hasRoomForWildcard
     ? selectWildcardCandidate(
         fitting.slice(primary.length),
         primary,
-        brief,
-        tasteProfile
+        brief
       )
     : null;
 
@@ -2869,8 +2844,7 @@ export function generateOfflineBatch(
       brief.currency
     ),
     describeRegionGap(ranked, brief),
-    customNotice ??
-      "Built-in trips. Prices are rough estimates, not checked fares.",
+    customNotice,
   ]
     .filter(Boolean)
     .join(" ");
@@ -2885,124 +2859,8 @@ export function generateOfflineBatch(
         batchIndex,
         isWildcard: wildcardReason !== undefined,
         wildcardReason,
-        idPrefix: "offline",
       })
     ),
     notice
   );
-}
-
-export type DiscoverFilter =
-  | "for-you"
-  | "weekend"
-  | "under-budget"
-  | "city-culture"
-  | "food-coffee"
-  | "beach-sun"
-  | "nature-hiking"
-  | "hidden-gems";
-
-export interface GenerateDiscoverFeedParams {
-  brief: TripBrief;
-  tasteProfile?: LearnedTasteProfile;
-  excludeDestinations?: string[];
-  filter?: DiscoverFilter;
-  seed?: number;
-  count?: number;
-}
-
-function seededSlugJitter(slug: string, seed: number): number {
-  let hash = 2166136261 ^ (seed * 16777619);
-  for (let i = 0; i < slug.length; i++) {
-    hash ^= slug.charCodeAt(i);
-    hash = Math.imul(hash, 16777619);
-  }
-  const normalized = (hash >>> 0) / 0xffffffff;
-  return (normalized - 0.5) * 14;
-}
-
-/**
- * Generates an instant, scrollable Discover feed tailored to the user's LearnedTasteProfile
- * and quick feed filter without blocking on LLM calls.
- */
-export function generateDiscoverFeed({
-  brief,
-  tasteProfile,
-  excludeDestinations = [],
-  filter = "for-you",
-  seed = 0,
-  count = 8,
-}: GenerateDiscoverFeedParams): ItineraryCard[] {
-  const baseDates = resolveTripDates(brief);
-  const startDate = baseDates.startDate;
-  const endDate =
-    filter === "weekend"
-      ? addDaysToIso(startDate, 3)
-      : baseDates.endDate;
-  const durationDays =
-    filter === "weekend" ? 3 : Math.min(30, baseDates.durationDays);
-  const dates: TripDates = { startDate, endDate, durationDays };
-  const feedBrief: TripBrief =
-    filter === "weekend"
-      ? {
-          ...brief,
-          timeframeMode: "exact",
-          startDate,
-          endDate,
-          flexibleDays: 3,
-        }
-      : brief;
-
-  const styleFilters = new Set<TravelStyle>([
-    "city-culture",
-    "food-coffee",
-    "beach-sun",
-    "nature-hiking",
-    "hidden-gems",
-  ]);
-
-  let pool = findTemplates(feedBrief.originIata, excludeDestinations);
-
-  if (styleFilters.has(filter as TravelStyle)) {
-    const matched = pool.filter((template) =>
-      template.styles.includes(filter as TravelStyle)
-    );
-    if (matched.length > 0) {
-      pool = matched;
-    }
-  }
-
-  const ranked: RankedTrip[] = pool
-    .map((template) => {
-      const trip = priceTemplate(template, feedBrief, dates);
-      const score =
-        scoreTrip(trip, feedBrief, durationDays, tasteProfile) +
-        (fitsBudget(trip.cost, feedBrief.totalBudget) ? 6 : 0) +
-        seededSlugJitter(template.slug, seed);
-      return { ...trip, score };
-    })
-    .filter(
-      (trip) =>
-        filter !== "under-budget" || trip.cost.total <= feedBrief.totalBudget
-    )
-    .sort((a, b) => b.score - a.score);
-
-  return ranked.slice(0, count).map((trip, idx) => {
-    const isWildcard = filter === "for-you" && idx % 5 === 4;
-    return buildOfflineCard({
-      trip,
-      brief: feedBrief,
-      tasteProfile,
-      dates,
-      batchIndex: seed,
-      isWildcard,
-      ...(isWildcard
-        ? {
-            wildcardReason:
-              "Fresh exploration pick tailored to broaden your Discover feed.",
-          }
-        : {}),
-      idPrefix: "discover",
-    });
-  });
 }

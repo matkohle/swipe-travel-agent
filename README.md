@@ -1,6 +1,6 @@
-# Drift — Travel, Distilled
+# Drift: swipe your next trip
 
-**Drift** is a swipe-based travel discovery app: swipe your next trip, with honest prices and no sign-up. It opens straight into built-in trips whose prices are labelled estimates. Google sign-in and your own API keys (Gemini, DeepSeek, SerpApi, SearchApi, Apify) are optional and add live prices, AI trip ideas and live stopover search. Built for personal use and the *"AI-Native Learning"* project.
+**Drift** is a swipe-based travel discovery app: swipe your next trip, with honest prices and no sign-up. Three questions (from where, when, what kind of trip) lead to a deck of built-in trips whose prices are labelled estimates. Google sign-in and your own API keys (Gemini, DeepSeek, SerpApi, SearchApi, Apify) are optional and add live prices, AI trip ideas and live stopover search. Built for personal use and the *"AI-Native Learning"* project.
 
 ---
 
@@ -14,15 +14,21 @@
   - Every account has its own data, stored under its email. A visitor's data is stored without an email. After signing in, Drift asks before it adds a visitor's trips to the account, because on a shared computer they may be someone else's.
   - Signing out hides the account's data until the same person signs in again. **Profile → Settings → Your Data** deletes the data of the account, or of the visitor, from this browser.
   - **AI trip ideas**: a Gemini or DeepSeek key. **Live flight and stay prices**: a SerpApi or SearchApi key, and optionally an Apify token. Each key has a **Test** button.
-- **A to B with Stopover (Search tab)**:
+- **The Deck**:
+  - One photo, one place, one price range and one reason per card. Everything else is in the detail view.
+  - Swipe, press Pass and Save, or use the arrow keys: left passes, right saves, up opens the details, down undoes the last swipe.
+  - The reason only repeats what is known: the kind of trip asked for, saved trips, the budget, and the estimated flight time.
+- **A to B with Stopover (search settings → Add a stopover)**:
   - Compares the normal round trip with trips that stop for a few days on the way, on one multi-city ticket or separate tickets, including the cost of the extra nights.
   - Uses at most 14 provider searches per comparison. Live prices come only from SerpApi or SearchApi; the AI only describes the cities. Without a key the comparison uses estimates and says so.
 - **Verified City Photography**:
   - Replaced static placeholder URLs with live Wikipedia/Wikimedia Commons REST API city photography (`fetchVerifiedCityPhoto`) plus real Airbnb/Google Hotels property photo galleries and editorial SVG fallbacks.
-- **Honest Budget**:
-  - The budget filters and ranks trips. It never sets a price, and Drift says so when nothing fits.
-- **True iOS 26 Liquid Glass Navigation**:
-  - Floating morphing Liquid Glass top navigation dock on desktop and bottom floating Liquid Glass dock on mobile, strictly following `dickwu/apple-design-skill` two-layer Liquid Glass rules and `>= 4.5:1` WCAG AA contrast in Light & Dark modes.
+- **Optional, Honest Budget**:
+  - A budget filters and ranks trips. It never sets a price, and Drift says so when nothing fits. Without one, budgets are not mentioned.
+- **A Look of Its Own**:
+  - The interface is ink on paper and square-edged. Colour comes from the place on screen, and the room takes on the next place's colour as a card is dragged.
+  - One typeface, [Archivo](https://fonts.google.com/specimen/Archivo) (SIL Open Font License, self-hosted through `next/font`), whose width axis stretches each place name across its poster.
+  - All tokens are in `src/app/globals.css`. `tests/look.test.ts` checks that text stays at `>= 4.5:1` on every place colour, light and dark.
 
 ---
 

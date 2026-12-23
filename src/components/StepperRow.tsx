@@ -16,7 +16,7 @@ interface StepperRowProps {
 }
 
 const BUTTON_CLASS =
-  "flex h-[44px] w-[44px] items-center justify-center rounded-[12px] transition-opacity disabled:opacity-35 cursor-pointer";
+  "flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-sm)] transition-opacity disabled:opacity-35 cursor-pointer";
 const BUTTON_STYLE = { background: "var(--fill-2)", color: "var(--label)" };
 
 export function StepperRow({
@@ -34,7 +34,7 @@ export function StepperRow({
     <div
       className="px-3.5 py-3 flex items-center justify-between gap-3"
       style={
-        hasDivider ? { borderTop: "0.5px solid var(--separator)" } : undefined
+        hasDivider ? { borderTop: "1px solid var(--separator)" } : undefined
       }
     >
       <div>

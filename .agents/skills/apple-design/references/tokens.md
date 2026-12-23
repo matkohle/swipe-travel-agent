@@ -69,9 +69,9 @@ The palette in `assets/apple-style.css` uses the semantic names above with value
 | Standard materials for the content layer: ultra-thin, thin, regular (default), thick | `materials.md › Standard materials` | Apple text |
 | Concentric margins between rounded shapes and the container edge | `live-activities.md › Creating Live Activity layouts` | Apple text, stated for Live Activities; applying it to web radii is a skill suggestion |
 
-## Tokens in `assets/apple-style.css`
+## Tokens in Drift's `src/app/globals.css`
 
-The table is generated from the stylesheet and matches it value for value.
+This table was changed for Drift: it lists the values of `src/app/globals.css`, not those of the skill's own `assets/apple-style.css`.
 
 <!-- repository-only -->
 In the repository, `scripts/contrast.mjs --tokens` fails if the two differ.
@@ -79,17 +79,16 @@ In the repository, `scripts/contrast.mjs --tokens` fails if the two differ.
 
 | Token | Claro | Escuro | Source class | Checked | Note |
 | --- | --- | --- | --- | --- | --- |
-| `--accent` | `#007aff` | `#0a84ff` | Skill suggestion | 2026-12-04 | Focus ring and icon accents. Not used for body text. |
-| `--accent-fill` | `#0071ec` | `#0974df` | Computed | 2026-12-04 | Background of the prominent button; white text reaches 4.5:1 or more. |
-| `--accent-text` | `#0062ce` | `#3f9eff` | Computed | 2026-12-04 | Blue text on tinted and cell backgrounds; 4.5:1 or more. |
-| `--label` | `#000000` | `#ffffff` | Not verifiable here | 2026-12-04 | Apple semantic name (`label`); the value is in an image on the color page. |
-| `--label-2` | `rgba(60, 60, 67, 0.73)` | `rgba(235, 235, 245, 0.6)` | Computed | 2026-12-04 | Secondary text; 4.5:1 or more on cell and grouped backgrounds. Light value raised from 60% to 73% for this. |
-| `--placeholder` | `rgba(60, 60, 67, 0.76)` | `rgba(235, 235, 245, 0.6)` | Computed | 2026-12-04 | Field hint text; 4.5:1 or more on the field. Light value raised from 30% to 76%. |
-| `--bg-cell` | `#ffffff` | `#1c1c1e` | Not verifiable here | 2026-12-04 | Apple semantic name (`secondarySystemGroupedBackground`). |
-| `--bg-grouped` | `#f2f2f7` | `#000000` | Not verifiable here | 2026-12-04 | Apple semantic name (`systemGroupedBackground`). |
-| `--fill-2` | `rgba(120, 120, 128, 0.12)` | `rgba(120, 120, 128, 0.24)` | Skill suggestion | 2026-12-04 | Tinted control fill and field fill. |
+| `--accent` | `#14181b` | `#f2f5f6` | Drift's own | 2026-12-24 | Focus ring. |
+| `--accent-fill` | `#14181b` | `#56616a` | Drift's own | 2026-12-24 | Selected controls; white text reaches 4.5:1 or more. |
+| `--accent-text` | `#14181b` | `#f2f5f6` | Drift's own | 2026-12-24 | Text on tinted buttons. |
+| `--label` | `#14181b` | `#f2f5f6` | Drift's own | 2026-12-24 | Ink. |
+| `--label-2` | `rgba(20, 24, 27, 0.72)` | `rgba(242, 245, 246, 0.7)` | Drift's own | 2026-12-24 | Secondary text. |
+| `--placeholder` | `rgba(20, 24, 27, 0.72)` | `rgba(242, 245, 246, 0.7)` | Drift's own | 2026-12-24 | Field hint text. |
+| `--bg-cell` | `#ffffff` | `#1a1f22` | Drift's own | 2026-12-24 | Sheets and cards. |
+| `--bg-grouped` | `#eef1f2` | `#0f1214` | Drift's own | 2026-12-24 | Page. |
+| `--fill-2` | `rgba(20, 24, 27, 0.07)` | `rgba(242, 245, 246, 0.1)` | Drift's own | 2026-12-24 | Tinted control fill and field fill. |
 
-Changes on 2026-12-04: light `--label-2` raised to 73%, light `--placeholder` raised to 76%, and `--accent-fill` and `--accent-text` added so that white text on blue and blue text on light backgrounds reach 4.5:1. The system blue `#007aff` gives only 4.02:1 with white text.
 
 ## Spacing, radii, and motion
 

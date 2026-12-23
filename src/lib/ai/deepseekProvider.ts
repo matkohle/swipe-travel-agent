@@ -8,7 +8,7 @@ import {
 import { runLiveWebSearch } from "@/lib/search/liveSearch";
 import {
   REGION_LABELS,
-  TRAVEL_STYLE_LABELS,
+  TRIP_KIND_LABELS,
   type GenerateItinerariesRequest,
   type GenerateItinerariesResponse,
   type GroundingMode,
@@ -43,10 +43,10 @@ function buildSearchQueries(
       : REGION_LABELS[brief.preferredRegion];
 
   const stylesLabel =
-    brief.travelStyles.length > 0
-      ? brief.travelStyles
+    brief.tripKinds.length > 0
+      ? brief.tripKinds
           .slice(0, 3)
-          .map((style) => TRAVEL_STYLE_LABELS[style])
+          .map((kind) => TRIP_KIND_LABELS[kind])
           .join(" ")
       : "city culture food";
 

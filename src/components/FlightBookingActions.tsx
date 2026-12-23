@@ -158,7 +158,9 @@ export function FlightBookingActions({
             } text-[0.9375rem] no-underline`}
             style={BUTTON_STYLE}
           >
-            <span>{lookup ? "Google Flights" : searchLink.label}</span>
+            <span>{searchLink.kind === "partner-search"
+                ? `Search on ${searchLink.provider}`
+                : searchLink.label}</span>
             <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
           </a>
         )}

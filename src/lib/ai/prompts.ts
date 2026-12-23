@@ -6,7 +6,7 @@ import {
 import { resolveDestinationHeroImage } from "@/lib/constants/images";
 import type { LiveSearchSnippet } from "@/lib/search/liveSearch";
 import { estimateActivity } from "@/lib/pricing/activity";
-import { estimateFlight } from "@/lib/pricing/flight";
+import { describeOpenFlight, estimateFlight } from "@/lib/pricing/flight";
 import { aiPrice } from "@/lib/pricing/price";
 import { buildComfortStays, defaultStay, roomsFor } from "@/lib/pricing/stay";
 import { maxReasonableFlightMinutes } from "@/lib/search/geo";
@@ -19,6 +19,8 @@ import {
   PACE_LABELS,
   REGION_LABELS,
   TRAVEL_STYLE_LABELS,
+  TRIP_KIND_LABELS,
+  TripKindSchema,
   type AccommodationType,
   type ActivityItem,
   type Climate,
@@ -33,6 +35,7 @@ import {
   type TravelStyle,
   type TripBrief,
 } from "@/types/travel";
+import { z } from "zod";
 
 const VALID_STYLES = new Set<TravelStyle>([
   "city-culture",
@@ -196,6 +199,12 @@ export function buildItineraryPrompt(
   const highConfidenceCount = targetCount > 1 ? targetCount - 1 : 1;
   const includeWildcard = targetCount > 1;
 
+  const { totalBudget, currency } = brief;
+  const budgetRule =
+    totalBudget !== undefined
+      ? `Use the ${totalBudget} ${currency} budget only to choose destinations. `
+      : "";
+
   const systemInstruction = `You are Drift's senior travel discovery planner and pricing analyst.
 Your job is to propose realistic, distinctive, bookable trip concepts grounded in real flight corridors, real neighborhoods, and realistic market pricing.
 
@@ -207,7 +216,7 @@ ANTI-HALLUCINATION & PRICING HONESTY RULES:
 1. NEVER invent booking confirmation numbers, PNR codes, exact seat numbers, or guaranteed live ticket prices.
 2. Prices are estimates in ${brief.currency}. Write what the flight, room or ticket typically costs on the market. If you are not sure, omit the price: the app has its own estimate.
 3. NEVER use placeholder, example.com, or localhost URLs. NEVER name a hotel or listing: describe stays only by comfort level and area.
-4. THE BUDGET NEVER SETS A PRICE: Use the ${brief.totalBudget} ${brief.currency} budget only to choose destinations. The same trip must get the same price for any budget. Never lower a price to make a trip fit, and never raise one to use the budget up. Prefer destinations whose typical total fits; if few do, propose the cheapest ones with their real typical prices.
+4. THE BUDGET NEVER SETS A PRICE: ${budgetRule}The same trip must get the same price for any budget. Never lower a price to make a trip fit, and never raise one to use the budget up. Prefer destinations whose typical total fits the budget, if there is one; if few do, propose the cheapest ones with their real typical prices.
 5. REASONABLE FLIGHTS ONLY: NEVER propose flights with 2+ stops, layovers over 3 hours, or 18h-20h detours for short/medium routes. Propose only convenient nonstop (0 stops) or realistic 1-stop connections.
 6. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals). Neither may quote a price or a budget amount.
 
@@ -220,6 +229,7 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
   "tagline": string (5-10 words capturing the trip's editorial vibe),
   "vibeTags": string[] (3 to 5 concise tags),
   "styles": Array<"city-culture" | "food-coffee" | "nature-hiking" | "beach-sun" | "hidden-gems" | "art-design" | "nightlife" | "relaxed-pace">,
+  "kinds": Array<"city" | "beach" | "party" | "culture" | "food" | "nature" | "shopping" | "relaxing"> (what the trip is really good for, best first),
   "climate": "warm" | "mild" | "cool" | "alpine",
   "pace": "relaxed" | "balanced" | "active",
   "honestTradeOff": string (1 concise sentence),
@@ -228,13 +238,8 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
   "wildcardReason": string (required when isWildcard is true; omit otherwise),
   "heroImageUrl"?: string (optional verified HTTPS image URL from search results only),
   "flight": {
-    "airline": string (real carrier flying this corridor),
-    "routeSummary": string (e.g. "JFK → LIS · Nonstop" or "FRA → KIX · 1 stop via DXB"),
     "stops": number (MUST be 0 or 1 — never 2+ stops),
     "durationText": string (e.g. "2h 15m" or "7h 15m"),
-    "flightNumber"?: string,
-    "departureTime"?: string,
-    "arrivalTime"?: string,
     "price"?: { "amount": number (typical round-trip fare for ALL travelers in ${brief.currency}) }
   },
   "stayOptions": Array<{
@@ -265,9 +270,9 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
   }> (exactly ${resolvedDates.durationDays} day plans)
 }`;
 
-  const styleLabels = brief.travelStyles.length
-    ? brief.travelStyles.map((s) => `${s} (${TRAVEL_STYLE_LABELS[s]})`).join(", ")
-    : "Balanced discovery mix";
+  const kindLabels = brief.tripKinds.length
+    ? `${brief.tripKinds.map((kind) => TRIP_KIND_LABELS[kind]).join(", ")} — every destination must suit at least one of these`
+    : "Anything";
 
   const snippetsSection =
     webSnippets && webSnippets.length > 0
@@ -283,7 +288,11 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
 
 S0 HARD CONSTRAINTS (STRICTLY MANDATORY):
 - Origin Hub: ${brief.originCity} (${brief.originIata})
-- Total Budget Ceiling: ${brief.totalBudget} ${brief.currency} for ALL ${brief.travelers} traveler(s) combined (flights + stay${brief.includeActivities ? " + activities" : ""}). Choose destinations with it, never prices.
+- Total Budget Ceiling: ${
+    totalBudget !== undefined
+      ? `${totalBudget} ${currency} for ALL ${brief.travelers} traveler(s) combined (flights + stay${brief.includeActivities ? " + activities" : ""}). Choose destinations with it, never prices.`
+      : "none given"
+  }
 - Travelers: ${brief.travelers} adult(s)
 - Dates & Duration: ${resolvedDates.startDate} to ${resolvedDates.endDate} (${resolvedDates.durationDays} nights / days), timeframe mode: ${brief.timeframeMode}, window note: "${brief.flexibleWindow}"
 - Include Activities: ${brief.includeActivities ? "ON (include 3-6 specific experiences and typical ticket costs)" : "OFF (set activities: [])"}
@@ -295,7 +304,7 @@ S1 EXPLICIT PREFERENCES:
       ? "— offer geographic variety across regions while preferring destinations that fit the budget."
       : `— all ${highConfidenceCount} high-confidence pick(s) MUST be in ${REGION_LABELS[brief.preferredRegion]}.`
   }
-- Travel Styles: ${styleLabels}
+- Kinds of Trip: ${kindLabels}
 
 S2 LEARNED TASTE PROFILE:
 ${summarizeTasteProfile(req.tasteProfile)}
@@ -448,10 +457,7 @@ function normalizeRegion(
   return fallback;
 }
 
-function normalizeStyles(
-  rawStyles: unknown,
-  fallbackStyles: TravelStyle[]
-): TravelStyle[] {
+function normalizeStyles(rawStyles: unknown): TravelStyle[] {
   const list = Array.isArray(rawStyles) ? rawStyles : [];
   const resolved: TravelStyle[] = [];
 
@@ -486,7 +492,7 @@ function normalizeStyles(
   }
 
   if (resolved.length > 0) return resolved;
-  return fallbackStyles.length > 0 ? fallbackStyles : ["city-culture"];
+  return ["city-culture"];
 }
 
 function normalizeClimate(rawClimate: unknown): Climate {
@@ -877,14 +883,7 @@ export function parseRawModelItineraries(
       flightPrice.amount +
       stay.price.amount +
       activities.reduce((sum, item) => sum + item.price.amount, 0);
-    const budgetDelta = Math.round(brief.totalBudget - estimatedTotal);
-
-    const flightNumber = asCleanString(rawFlight.flightNumber);
-    const departureTime = asCleanString(rawFlight.departureTime);
-    const arrivalTime = asCleanString(rawFlight.arrivalTime);
-    const airlineLogoUrl = sanitizeExternalUrl(
-      asCleanString(rawFlight.airlineLogoUrl)
-    );
+    const kinds = z.array(TripKindSchema).safeParse(rec.kinds);
 
     const candidateCard: ItineraryCard = {
       id: `${meta.providerUsed}-${destinationIata.toLowerCase()}-${idx + 1}-${batchStamp}`,
@@ -901,9 +900,12 @@ export function parseRawModelItineraries(
       resolvedEndDate: resolvedDates.endDate,
       currency: brief.currency,
       estimatedTotal,
-      budgetDelta,
+      ...(brief.totalBudget !== undefined
+        ? { budgetDelta: Math.round(brief.totalBudget - estimatedTotal) }
+        : {}),
       vibeTags,
-      styles: normalizeStyles(rec.styles, brief.travelStyles),
+      styles: normalizeStyles(rec.styles),
+      ...(kinds.success && kinds.data.length > 0 ? { kinds: kinds.data } : {}),
       climate: normalizeClimate(rec.climate),
       pace: normalizePace(rec.pace),
       honestTradeOff:
@@ -918,31 +920,28 @@ export function parseRawModelItineraries(
       heroImageFallbackUrl: hero.fallbackUrl,
       heroImageAlt: `${destinationCity}, ${destinationCountry}`,
       heroAccentColor: hero.accentColor,
-      flight: {
-        airline: asCleanString(rawFlight.airline) ?? "Airline open",
-        routeSummary:
-          asCleanString(rawFlight.routeSummary) ??
-          `${brief.originIata} → ${destinationIata}`,
-        ...(stops !== undefined ? { stops } : {}),
-        durationText,
-        originIata: brief.originIata,
-        destinationIata,
-        departureDate: resolvedDates.startDate,
-        returnDate: resolvedDates.endDate,
-        ...(flightNumber ? { flightNumber } : {}),
-        ...(departureTime ? { departureTime } : {}),
-        ...(arrivalTime ? { arrivalTime } : {}),
-        ...(airlineLogoUrl ? { airlineLogoUrl } : {}),
-        price: flightPrice,
-        bookingLinks: [
-          {
-            provider: "Google Flights",
-            label: "Book Flight",
-            url: "https://www.google.com/travel/flights",
-            kind: "partner-search",
-          },
-        ],
-      },
+      // The model cannot check an airline, a flight number or a time.
+      flight: describeOpenFlight(
+        {
+          airline: "Airline open",
+          routeSummary: `${brief.originIata} → ${destinationIata}`,
+          durationText,
+          originIata: brief.originIata,
+          destinationIata,
+          departureDate: resolvedDates.startDate,
+          returnDate: resolvedDates.endDate,
+          price: flightPrice,
+          bookingLinks: [
+            {
+              provider: "Google Flights",
+              label: "Book Flight",
+              url: "https://www.google.com/travel/flights",
+              kind: "partner-search",
+            },
+          ],
+        },
+        region
+      ),
       stay,
       stayOptions,
       activities,

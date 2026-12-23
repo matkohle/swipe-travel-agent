@@ -1,552 +1,141 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import {
-  Bookmark,
-  ChevronRight,
-  Compass,
-  Info,
-  KeyRound,
-  LogOut,
-  Search,
-  Settings,
-  Sparkles,
-  User,
-  X,
-} from "lucide-react";
-import {
-  GoogleUserSession,
-  ItineraryDiagnostics,
-  TripBrief,
-  formatMoney,
-} from "@/types/travel";
+import React from "react";
+import { motion, useTransform, type MotionValue } from "framer-motion";
+import { Bookmark, GalleryVerticalEnd, User } from "lucide-react";
 import type { AppTab } from "@/lib/preferences/useTravelApp";
 import { DriftLogo } from "@/components/DriftLogo";
-
-export type { AppTab };
 
 interface AppShellProps {
   activeTab: AppTab;
   onSelectTab: (tab: AppTab) => void;
-  brief: TripBrief;
   savedCount: number;
-  apiNotice: string | null;
-  diagnostics: ItineraryDiagnostics | null;
-  /** Null for a visitor without an account. */
-  user: GoogleUserSession | null;
-  onOpenBriefEditor: () => void;
-  onOpenAdvanced: () => void;
-  onOpenSettings: () => void;
-  onSignOut: () => void;
-  onClearNotice?: () => void;
+  /** Colours of the place on screen and of the one behind it. Without one the shell is plain paper. */
+  room: { place: string; next: string } | null;
+  /** From 0 to 1, how far the room has moved to the next place. */
+  drift: MotionValue<number>;
+  /** Fills exactly one screen, so that nothing needs scrolling. */
+  isOneScreen: boolean;
+  /** Beside the wordmark, e.g. what is being searched. */
+  headerAction?: React.ReactNode;
+  /** Takes the place of wordmark and action for a moment. */
+  headerNote?: React.ReactNode;
   children: React.ReactNode;
 }
 
-function formatCompactBriefPill(brief: TripBrief): string {
-  const budget = formatMoney(brief.totalBudget, brief.currency);
-  const days =
-    brief.timeframeMode === "exact" && brief.startDate && brief.endDate
-      ? Math.max(
-          1,
-          Math.round(
-            (new Date(brief.endDate).getTime() -
-              new Date(brief.startDate).getTime()) /
-              86_400_000
-          )
-        )
-      : brief.flexibleDays;
-  return `${brief.originIata} · ${budget} · ${days}d`;
-}
+const TABS = [
+  { id: "deck", label: "Trips", icon: GalleryVerticalEnd },
+  { id: "saved", label: "Saved", icon: Bookmark },
+  { id: "profile", label: "Profile", icon: User },
+] as const;
 
-function getUserInitials(user: GoogleUserSession): string {
-  const parts = user.name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-  }
-  return (user.name[0] || user.email[0] || "D").toUpperCase();
-}
-
-function UserAvatar({
-  user,
-  sizeClass = "h-8 w-8",
-}: {
-  user: GoogleUserSession;
-  sizeClass?: string;
+function Tabs({
+  activeTab,
+  savedCount,
+  onSelectTab,
+  className,
+  tabClassName,
+}: Pick<AppShellProps, "activeTab" | "savedCount" | "onSelectTab"> & {
+  className: string;
+  tabClassName: string;
 }) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (user.picture && !imgFailed) {
-    return (
-      /* eslint-disable-next-line @next/next/no-img-element -- external Google avatar with initials fallback */
-      <img
-        src={user.picture}
-        alt={user.name}
-        onError={() => setImgFailed(true)}
-        referrerPolicy="no-referrer"
-        className={`${sizeClass} rounded-full object-cover`}
-      />
-    );
-  }
-
   return (
-    <span
-      className={`${sizeClass} inline-flex items-center justify-center rounded-full t-caption-1 font-bold`}
-      style={{
-        background: "var(--accent-fill)",
-        color: "#ffffff",
-      }}
-      aria-hidden="true"
-    >
-      {getUserInitials(user)}
-    </span>
+    <nav aria-label="Main" className={className}>
+      {TABS.map(({ id, label, icon: Icon }) => {
+        const isActive = activeTab === id || (id === "deck" && activeTab === "stopover");
+        return (
+          <button
+            key={id}
+            type="button"
+            onClick={() => onSelectTab(id)}
+            aria-current={isActive ? "page" : undefined}
+            className={`relative flex min-h-[48px] items-center justify-center gap-2 cursor-pointer t-subhead ${isActive ? "font-bold" : "font-medium"} ${tabClassName}`}
+          >
+            <Icon className="h-[18px] w-[18px]" strokeWidth={isActive ? 2.6 : 2} aria-hidden="true" />
+            <span>
+              {label}
+              {id === "saved" && savedCount > 0 && (
+                <span className="tabular-nums"> {savedCount}</span>
+              )}
+            </span>
+            {isActive && (
+              <span
+                aria-hidden="true"
+                className="absolute inset-x-0 top-0 h-[3px] min-[900px]:top-auto min-[900px]:bottom-0"
+                style={{ background: "var(--label)" }}
+              />
+            )}
+          </button>
+        );
+      })}
+    </nav>
   );
 }
 
 export function AppShell({
   activeTab,
   onSelectTab,
-  brief,
   savedCount,
-  apiNotice,
-  diagnostics,
-  user,
-  onOpenBriefEditor,
-  onOpenAdvanced,
-  onOpenSettings,
-  onSignOut,
-  onClearNotice,
+  room,
+  drift,
+  isOneScreen,
+  headerAction,
+  headerNote,
   children,
 }: AppShellProps) {
-  const prefersReducedMotion = Boolean(useReducedMotion());
-  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
-  const accountMenuRef = useRef<HTMLDivElement | null>(null);
-
-  const briefPill = formatCompactBriefPill(brief);
-
-  useEffect(() => {
-    if (!isAccountMenuOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setIsAccountMenuOpen(false);
-      }
-    };
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (
-        accountMenuRef.current &&
-        !accountMenuRef.current.contains(e.target as Node)
-      ) {
-        setIsAccountMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKey);
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
-    return () => {
-      window.removeEventListener("keydown", handleKey);
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
-    };
-  }, [isAccountMenuOpen]);
-
-  const navItems: Array<{
-    id: AppTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-    badge?: number;
-  }> = [
-    { id: "discover", label: "Discover", icon: Compass },
-    { id: "search", label: "Search", icon: Search },
-    {
-      id: "saved",
-      label: "Saved",
-      icon: Bookmark,
-      badge: savedCount > 0 ? savedCount : undefined,
-    },
-    { id: "profile", label: "Profile", icon: User },
-  ];
-
-  let bannerText = apiNotice;
-  if (diagnostics?.warningDetail) {
-    bannerText = diagnostics.warningDetail;
-  } else if (diagnostics && diagnostics.livePriceCount > 0) {
-    bannerText = `${diagnostics.livePriceCount} ${
-      diagnostics.livePriceCount === 1 ? "trip has" : "trips have"
-    } live prices from ${diagnostics.travelDataEngine}.`;
-  }
+  const driftPercent = useTransform(drift, (value) => `${Math.round(value * 100)}%`);
+  // The colour follows a finger directly and glides after a button or a key.
+  const roomTransition = useTransform(drift, (value) =>
+    value > 0 ? "none" : "background-color 0.45s ease-out"
+  );
+  const tabs = { activeTab, savedCount, onSelectTab };
+  const roomColors = room
+    ? { "--place": room.place, "--place-next": room.next, "--drift": driftPercent, transition: roomTransition }
+    : { background: "var(--bg-grouped)", color: "var(--label)" };
 
   return (
-    <div
-      className="min-h-dvh w-full flex flex-col"
-      style={{ background: "var(--bg-grouped)", color: "var(--label)" }}
+    <motion.div
+      className={`flex w-full flex-col ${isOneScreen ? "h-dvh overflow-hidden" : "min-h-dvh"} ${room ? "place place-room" : ""}`}
+      style={roomColors as React.ComponentProps<typeof motion.div>["style"]}
     >
-      {/* Top Floating Liquid Glass Navigation Bar */}
-      <div
-        className="sticky top-0 z-30 px-3 sm:px-4"
-        style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
+      <header
+        className="relative z-30 mx-auto flex w-full max-w-[1080px] shrink-0 items-center gap-3 px-4 min-[900px]:px-6"
+        style={{ paddingTop: "env(safe-area-inset-top)" }}
       >
-        {/* Desktop Floating Glass Bar (>= 900px) */}
-        <header
-          className="glass-bar mx-auto hidden min-[900px]:flex max-w-[1060px] items-center justify-between gap-3 rounded-full px-3 py-1.5"
-          aria-label="Primary navigation"
+        <button
+          type="button"
+          onClick={() => onSelectTab("deck")}
+          aria-label="Drift, to the trips"
+          className={`min-h-[48px] shrink-0 cursor-pointer min-[900px]:min-h-[64px] ${headerNote ? "hidden min-[900px]:block" : ""}`}
         >
-          {/* Left: DriftLogo */}
-          <button
-            type="button"
-            onClick={() => onSelectTab("discover")}
-            className="flex min-h-[44px] items-center rounded-full px-1.5 text-left transition-opacity hover:opacity-90 cursor-pointer shrink-0"
-            aria-label="Drift Discover home"
-          >
-            <DriftLogo size="sm" showWordmark />
-          </button>
+          <DriftLogo />
+        </button>
+        <Tabs
+          {...tabs}
+          className="hidden min-[900px]:flex gap-6 ml-6"
+          tabClassName="min-h-[64px]"
+        />
+        <div className="ml-auto flex min-w-0 min-h-[48px] items-center max-[899px]:flex-1 justify-end">
+          {headerNote ?? headerAction}
+        </div>
+      </header>
 
-          {/* Center: Morphing Liquid Glass Segmented Dock */}
-          <LayoutGroup id="desktop-glass-tabs">
-            <nav
-              className="flex items-center gap-1 rounded-full p-0.5"
-              aria-label="Sections"
-            >
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectTab(item.id)}
-                    aria-current={isActive ? "page" : undefined}
-                    className="relative flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead transition-colors cursor-pointer"
-                    style={{
-                      color: isActive ? "var(--label)" : "var(--label-2)",
-                      fontWeight: isActive ? 600 : 500,
-                    }}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="desktopGlassPill"
-                        transition={
-                          prefersReducedMotion
-                            ? { duration: 0 }
-                            : { type: "spring", stiffness: 420, damping: 34 }
-                        }
-                        className="glass-pill-active absolute inset-0 rounded-full"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="relative z-10 inline-flex items-center gap-1.5">
-                      <Icon
-                        className="h-4 w-4 shrink-0"
-                        strokeWidth={isActive ? 2.2 : 1.85}
-                        aria-hidden="true"
-                      />
-                      <span>{item.label}</span>
-                      {item.badge !== undefined && (
-                        <span
-                          className="tabular-nums inline-flex min-w-[20px] h-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none"
-                          style={{
-                            background: "var(--accent-fill)",
-                            color: "#ffffff",
-                          }}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-          </LayoutGroup>
-
-          {/* Right: Brief Pill, and the account menu when signed in */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenBriefEditor}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 t-footnote font-semibold tabular-nums transition-transform active:scale-[0.98] cursor-pointer"
-              style={{
-                background: "var(--fill-2)",
-                color: "var(--label)",
-              }}
-              aria-label={`Edit trip brief: ${briefPill}`}
-            >
-              <Sparkles
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: "var(--accent-text)" }}
-                strokeWidth={2.1}
-                aria-hidden="true"
-              />
-              <span>{briefPill}</span>
-            </button>
-
-            {user && (
-            <div className="relative" ref={accountMenuRef}>
-              <button
-                type="button"
-                onClick={() => setIsAccountMenuOpen((prev) => !prev)}
-                aria-expanded={isAccountMenuOpen}
-                aria-haspopup="menu"
-                aria-label={`Google account menu for ${user.name}`}
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-                style={{ background: "var(--fill-2)" }}
-              >
-                <UserAvatar user={user} sizeClass="h-8 w-8" />
-              </button>
-
-              {isAccountMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Account and settings"
-                  className="glass absolute right-0 top-[52px] z-40 w-[272px] rounded-[22px] p-2 shadow-2xl"
-                >
-                  <div
-                    className="flex items-center gap-2.5 rounded-[14px] px-3 py-2.5 mb-1"
-                    style={{
-                      background: "var(--bg-cell)",
-                      border: "0.5px solid var(--separator)",
-                    }}
-                  >
-                    <UserAvatar user={user} sizeClass="h-9 w-9 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="t-subhead font-semibold truncate">
-                        {user.name}
-                      </div>
-                      <div className="t-caption-1 t-secondary truncate">
-                        {user.email}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsAccountMenuOpen(false);
-                      onOpenAdvanced();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] px-3 t-subhead font-medium transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
-                    style={{ color: "var(--label)" }}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <KeyRound
-                        className="h-4 w-4 t-secondary"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <span>Advanced</span>
-                    </span>
-                    <ChevronRight
-                      className="h-4 w-4 t-secondary"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsAccountMenuOpen(false);
-                      onOpenSettings();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] px-3 t-subhead font-medium transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
-                    style={{ color: "var(--label)" }}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Settings
-                        className="h-4 w-4 t-secondary"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <span>Settings</span>
-                    </span>
-                    <ChevronRight
-                      className="h-4 w-4 t-secondary"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  <div
-                    className="my-1"
-                    style={{ borderTop: "0.5px solid var(--separator)" }}
-                  />
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsAccountMenuOpen(false);
-                      onSignOut();
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-[12px] px-3 t-subhead font-semibold transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
-                    style={{ color: "var(--red-text)" }}
-                  >
-                    <LogOut className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-              )}
-            </div>
-            )}
-          </div>
-        </header>
-
-        {/* Mobile Floating Top Liquid Glass Bar (< 900px) */}
-        <header className="glass-bar mx-auto flex min-[900px]:hidden items-center justify-between gap-2 rounded-full px-2 py-1.5">
-          <button
-            type="button"
-            onClick={onOpenBriefEditor}
-            className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-1.5 rounded-full px-3 text-left transition-transform active:scale-[0.98] cursor-pointer"
-            style={{
-              background: "var(--fill-2)",
-              color: "var(--label)",
-            }}
-            aria-label={`Edit trip brief: ${briefPill}`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <DriftLogo size="sm" showWordmark={false} />
-              <span className="t-footnote font-semibold tabular-nums truncate">
-                {briefPill}
-              </span>
-            </span>
-            <ChevronRight
-              className="h-4 w-4 shrink-0 t-secondary"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          </button>
-        </header>
-      </div>
-
-      {/* Main Content Layer */}
       <main
-        className="flex-1 w-full max-w-[820px] mx-auto px-4 pt-4 sm:px-6 min-[900px]:py-6"
-        style={{
-          paddingBottom: "calc(env(safe-area-inset-bottom) + 104px)",
-        }}
+        className={
+          isOneScreen
+            ? "flex min-h-0 w-full flex-1 flex-col overflow-y-auto"
+            : "mx-auto w-full max-w-[1080px] flex-1 px-4 pt-3 pb-8 min-[900px]:px-6 min-[900px]:pt-6"
+        }
       >
-        {/* Clean Non-Truncated Diagnostics / Notice Banner (Content layer, NOT Liquid Glass) */}
-        {bannerText && (
-          <div
-            className="mb-4 rounded-[18px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
-            style={{
-              background: "var(--bg-cell)",
-              border: "0.5px solid var(--separator)",
-            }}
-          >
-            <div className="flex min-w-0 flex-1 items-start gap-2.5">
-              <Info
-                className="h-4 w-4 shrink-0 mt-0.5"
-                style={{
-                  color: diagnostics?.warningDetail
-                    ? "var(--orange-text)"
-                    : "var(--accent-text)",
-                }}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              <p className="t-footnote leading-snug t-secondary">
-                {bannerText}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0 ml-auto">
-              {diagnostics?.warningDetail && user && (
-                <button
-                  type="button"
-                  onClick={onOpenAdvanced}
-                  className="min-h-[44px] rounded-[10px] px-3 t-footnote font-semibold transition-colors cursor-pointer"
-                  style={{
-                    background: "var(--fill-2)",
-                    color: "var(--accent-text)",
-                  }}
-                >
-                  Open Advanced
-                </button>
-              )}
-              {apiNotice && onClearNotice && !diagnostics && (
-                <button
-                  type="button"
-                  onClick={onClearNotice}
-                  aria-label="Dismiss notice"
-                  className="flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
-                  style={{ color: "var(--label-2)" }}
-                >
-                  <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
         {children}
       </main>
 
-      {/* Mobile Fixed Floating Bottom Liquid Glass Pill Tab Bar (< 900px) */}
-      <LayoutGroup id="mobile-glass-tabs">
-        <nav
-          className="glass-bar fixed left-1/2 z-30 flex min-[900px]:hidden -translate-x-1/2 items-center justify-around gap-1 rounded-[30px] p-1.5"
-          style={{
-            bottom: "calc(env(safe-area-inset-bottom) + 10px)",
-            width: "min(94vw, 390px)",
-          }}
-          aria-label="Main tabs"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                aria-current={isActive ? "page" : undefined}
-                className="relative flex min-h-[48px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[24px] px-2 py-1 transition-colors cursor-pointer"
-                style={{
-                  color: isActive ? "var(--label)" : "var(--label-2)",
-                }}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="mobileGlassPill"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 420, damping: 34 }
-                    }
-                    className="glass-pill-active absolute inset-0 rounded-[24px]"
-                    aria-hidden="true"
-                  />
-                )}
-                <span className="relative z-10 inline-flex items-center justify-center">
-                  <Icon
-                    className="h-[22px] w-[22px]"
-                    strokeWidth={isActive ? 2.2 : 1.85}
-                    aria-hidden="true"
-                  />
-                  {item.badge !== undefined && (
-                    <span
-                      className="tabular-nums absolute -top-1.5 -right-3 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none"
-                      style={{
-                        background: "var(--accent-fill)",
-                        color: "#ffffff",
-                      }}
-                      aria-label={`${item.badge} saved`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </span>
-                <span className="relative z-10 t-caption-2 font-semibold leading-none">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </LayoutGroup>
-    </div>
+      {/* Part of the page flow, so it never lies over anything. */}
+      <Tabs
+        {...tabs}
+        className={`${isOneScreen ? "" : "sticky bottom-0 z-30 bg-[var(--bg-grouped)]"} flex shrink-0 border-t border-[var(--separator)] pb-safe min-[900px]:hidden`}
+        tabClassName="flex-1"
+      />
+    </motion.div>
   );
 }
