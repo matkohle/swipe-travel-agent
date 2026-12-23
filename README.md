@@ -21,6 +21,7 @@
 - **A to B with Stopover (search settings → Add a stopover)**:
   - Compares the normal round trip with trips that stop for a few days on the way, on one multi-city ticket or separate tickets, including the cost of the extra nights.
   - Uses at most 14 provider searches per comparison. Live prices come only from SerpApi or SearchApi; the AI only describes the cities. Without a key the comparison uses estimates and says so.
+- **Destination catalogue**: 73 built-in places in `src/data/destinations/`, each with a day plan, good months, a downside and a credited Wikimedia Commons photo. Months, typical prices and downsides are our own assumptions.
 - **Verified City Photography**:
   - Replaced static placeholder URLs with live Wikipedia/Wikimedia Commons REST API city photography (`fetchVerifiedCityPhoto`) plus real Airbnb/Google Hotels property photo galleries and editorial SVG fallbacks.
 - **Optional, Honest Budget**:
