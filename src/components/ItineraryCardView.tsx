@@ -20,9 +20,12 @@ import {
   formatMoney,
 } from "@/types/travel";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
+import { formatPrice } from "@/lib/pricing/price";
 import {
-  formatCheckedTime,
-  formatFlightStopsLabel,
+  describeFlight,
+  formatPriceSource,
+  getActivitiesTotal,
+  hasEstimates,
   getBudgetStatus,
   getLiveGroundingBadge,
   getPriceRanges,
@@ -61,20 +64,7 @@ export function ItineraryCardView({
   const ranges = getPriceRanges(card);
   const hasActivities = card.activities.length > 0;
   const guestLabel = card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
-  const stopsLabel = formatFlightStopsLabel(card.flight.stops);
-
-  const flightTimeSegment =
-    card.flight.departureTime && card.flight.arrivalTime
-      ? `${card.flight.departureTime} → ${card.flight.arrivalTime}`
-      : card.flight.durationText;
-
-  const flightPreviewLine = [
-    card.flight.airline,
-    flightTimeSegment,
-    stopsLabel,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const flightPreviewLine = describeFlight(card.flight);
 
   const isAirbnbDirect =
     Boolean(card.stay.isDirectListing) &&
@@ -85,6 +75,10 @@ export function ItineraryCardView({
   const stayTypeLabel = isAirbnbDirect
     ? "Exact Airbnb"
     : ACCOMMODATION_LABELS[card.stay.type];
+
+  const stayPreviewLine = card.stay.comfortLevel
+    ? card.stay.name
+    : `${stayTypeLabel} · ${card.stay.name}`;
 
   return (
     <article
@@ -242,7 +236,7 @@ export function ItineraryCardView({
             />
             <span>
               Flight{" "}
-              {formatMoney(card.flight.price.amount, card.flight.price.currency)}
+              {formatPrice(card.flight.price)}
             </span>
           </span>
 
@@ -258,7 +252,7 @@ export function ItineraryCardView({
             <span>
               {stayOptions.length > 1
                 ? `${stayOptions.length} stays · ${ranges.stayRangeLabel}`
-                : `Stay ${formatMoney(card.stay.price.amount, card.stay.price.currency)}`}
+                : `Stay ${formatPrice(card.stay.price)}`}
             </span>
           </span>
 
@@ -273,7 +267,8 @@ export function ItineraryCardView({
                 aria-hidden="true"
               />
               <span>
-                Activities {formatMoney(ranges.activitiesTotal, card.currency)}
+                Activities {hasEstimates(card) ? "about " : ""}
+                {formatMoney(getActivitiesTotal(card), card.currency)}
               </span>
             </span>
           )}
@@ -321,7 +316,7 @@ export function ItineraryCardView({
                 aria-hidden="true"
               />
               <span className="t-caption-1 font-medium truncate">
-                {stayTypeLabel} · {card.stay.name}
+                {stayPreviewLine}
                 {stayOptions.length > 1 ? ` (+${stayOptions.length - 1} options)` : ""}
               </span>
             </div>
@@ -381,7 +376,7 @@ export function ItineraryCardView({
           style={{ borderTop: "0.5px solid var(--separator)" }}
         >
           <span className="t-caption-1 t-secondary truncate">
-            {card.flight.price.sourceLabel} · {formatCheckedTime(card.checkedAt)}
+            Flight: {formatPriceSource(card.flight.price)}
           </span>
 
           {showTapHint && (

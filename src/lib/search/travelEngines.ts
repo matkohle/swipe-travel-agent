@@ -1,3 +1,4 @@
+import { livePrice } from "@/lib/pricing/price";
 import {
   attachVerifiedBookingLinks,
   resolveTripDates,
@@ -169,7 +170,6 @@ function liveStayToSummary(
   checkIn: string,
   checkOut: string,
   currency: Currency,
-  fallbackHighlights: string[],
   checkedAt: string
 ): StaySummary {
   return {
@@ -180,8 +180,7 @@ function liveStayToSummary(
     nightlyRate: liveStay.nightlyRate,
     checkIn,
     checkOut,
-    highlights:
-      liveStay.highlights.length > 0 ? liveStay.highlights : fallbackHighlights,
+    highlights: liveStay.highlights,
     ...(liveStay.rating !== undefined ? { rating: liveStay.rating } : {}),
     ...(liveStay.reviewCount !== undefined
       ? { reviewCount: liveStay.reviewCount }
@@ -193,16 +192,13 @@ function liveStayToSummary(
       : {}),
     isDirectListing: liveStay.isDirectListing,
     isLivePrice: true,
-    price: {
+    price: livePrice({
       amount: liveStay.totalPrice,
       currency,
-      isEstimate: false,
       sourceLabel: formatEngineSourceLabel(liveStay.engine),
       checkedAt,
-      ...(liveStay.directListingUrl
-        ? { sourceUrl: liveStay.directListingUrl }
-        : {}),
-    },
+      sourceUrl: liveStay.directListingUrl,
+    }),
     bookingLinks: [],
   };
 }
@@ -235,6 +231,7 @@ export async function enrichItineraryWithLiveTravelData(
   const nights = Math.max(1, resolvedDates.durationDays);
 
   const destinationIata = card.destinationIata.trim().toUpperCase();
+  // Narrows the search to stays worth showing; prices come from the provider.
   const stayCap = Math.max(50, Math.round(brief.totalBudget * 0.5));
   const maxNightly = Math.max(25, Math.round(stayCap / nights));
 
@@ -304,14 +301,13 @@ export async function enrichItineraryWithLiveTravelData(
           ? { bookingLookup: liveFlight.bookingLookup }
           : {}),
         isLivePrice: true,
-        price: {
+        price: livePrice({
           amount: liveFlight.price,
           currency: brief.currency,
-          isEstimate: false,
           sourceLabel: formatFlightSourceLabel(liveFlight.engine),
           checkedAt: now,
-          ...(liveFlight.sourceUrl ? { sourceUrl: liveFlight.sourceUrl } : {}),
-        },
+          sourceUrl: liveFlight.sourceUrl,
+        }),
         bookingLinks: [],
       },
     };
@@ -327,7 +323,6 @@ export async function enrichItineraryWithLiveTravelData(
         resolvedDates.startDate,
         resolvedDates.endDate,
         brief.currency,
-        updatedCard.stay.highlights,
         now
       )
     );

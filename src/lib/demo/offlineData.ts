@@ -1,11 +1,25 @@
 import {
   attachVerifiedBookingLinks,
+  buildActivityBookingLinks,
+  buildFlightBookingLinks,
   resolveTripDates,
 } from "@/lib/booking/links";
-import { AIRPORTS } from "@/lib/constants/airports";
+import { regionOfAirport, type ConcreteRegion } from "@/lib/constants/airports";
 import { resolveDestinationHeroImage } from "@/lib/constants/images";
+import { estimateActivity } from "@/lib/pricing/activity";
 import {
-  ACCOMMODATION_LABELS,
+  describeBudgetGap,
+  fitsBudget,
+  getTripCost,
+  type TripCost,
+} from "@/lib/pricing/budget";
+import {
+  estimateFlight,
+  estimateFlightTimeText,
+  routeDistanceKm,
+} from "@/lib/pricing/flight";
+import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
+import {
   CLIMATE_LABELS,
   CURRENCY_RATES_FROM_EUR,
   PACE_LABELS,
@@ -16,18 +30,16 @@ import {
   type ActivityItem,
   type Climate,
   type DayPlan,
+  type FlightSummary,
   type GenerateItinerariesRequest,
   type GenerateItinerariesResponse,
   type ItineraryCard,
   type LearnedTasteProfile,
   type Pace,
-  type RegionPreference,
   type StaySummary,
   type TravelStyle,
   type TripBrief,
 } from "@/types/travel";
-
-type ConcreteRegion = Exclude<RegionPreference, "anywhere">;
 
 interface TemplateActivity {
   idSuffix: string;
@@ -36,6 +48,7 @@ interface TemplateActivity {
   timeOfDay: "Morning" | "Afternoon" | "Evening";
   durationText: string;
   description: string;
+  /** Our own idea of a typical price, not a quoted one. */
   eurPerPerson: number;
 }
 
@@ -45,13 +58,6 @@ interface TemplateDay {
   summary: string;
   neighborhoods: string[];
   activitySuffixes: string[];
-}
-
-interface RegionalFlightPreset {
-  airline: string;
-  stops: number;
-  durationText: string;
-  eurPerPerson: number;
 }
 
 interface OfflineTemplate {
@@ -65,52 +71,14 @@ interface OfflineTemplate {
   styles: TravelStyle[];
   climate: Climate;
   pace: Pace;
-  stayName: string;
   stayType: AccommodationType;
   stayNeighborhood: string;
-  stayHighlights: string[];
-  baseNightlyEur: number;
-  sameRegionFlight: RegionalFlightPreset;
   honestTradeOff: string;
   contrastNote: string;
   activities: TemplateActivity[];
   dayPlans: TemplateDay[];
   sources: Array<{ title: string; url: string }>;
 }
-
-const EXTRA_ORIGIN_REGIONS: Record<string, ConcreteRegion> = {
-  BUD: "europe",
-  KRK: "europe",
-  VLC: "europe",
-  BIO: "europe",
-  STR: "europe",
-  DUS: "europe",
-  CGN: "europe",
-  LGW: "europe",
-  STN: "europe",
-  ORY: "europe",
-  MXP: "europe",
-  NAP: "europe",
-  VCE: "europe",
-  EWR: "north-america",
-  IAD: "north-america",
-  ATL: "north-america",
-  DEN: "north-america",
-  DFW: "north-america",
-  NRT: "asia",
-  KHH: "asia",
-  HAN: "asia",
-  SGN: "asia",
-  CUN: "latin-america",
-  GRU: "latin-america",
-  SCL: "latin-america",
-  BOG: "latin-america",
-  TLV: "middle-east-africa",
-  CAI: "middle-east-africa",
-  DOH: "middle-east-africa",
-  BNE: "oceania",
-  PER: "oceania",
-};
 
 const OFFLINE_TEMPLATES: OfflineTemplate[] = [
   {
@@ -124,21 +92,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "art-design"],
     climate: "warm",
     pace: "balanced",
-    stayName: "The Lumiares Hotel & Spa",
     stayType: "boutique-hotel",
     stayNeighborhood: "Bairro Alto / Príncipe Real",
-    stayHighlights: [
-      "Rooftop terrace overlooking the Tagus",
-      "Walkable to Chiado coffee roasters",
-      "Apartment-style suites with kitchens",
-    ],
-    baseNightlyEur: 155,
-    sameRegionFlight: {
-      airline: "Lufthansa / TAP Air Portugal",
-      stops: 0,
-      durationText: "3h 15m",
-      eurPerPerson: 185,
-    },
     honestTradeOff:
       "Steep cobbled hills between Baixa and Bairro Alto add up quickly on foot — plan a couple of tram or Bolt hops.",
     contrastNote:
@@ -225,21 +180,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "city-culture", "hidden-gems", "relaxed-pace"],
     climate: "mild",
     pace: "relaxed",
-    stayName: "Cedofeita Terrace Residence",
     stayType: "airbnb-apartment",
     stayNeighborhood: "Cedofeita / Miguel Bombarda",
-    stayHighlights: [
-      "Sunlit private balcony overlooking terracotta roofs",
-      "Surrounded by independent galleries and bakeries",
-      "Quiet residential block 10 min from Clérigos",
-    ],
-    baseNightlyEur: 135,
-    sameRegionFlight: {
-      airline: "Lufthansa / Ryanair",
-      stops: 0,
-      durationText: "3h 05m",
-      eurPerPerson: 165,
-    },
     honestTradeOff:
       "Atlantic mist drifts in quickly on mornings and riverside Ribeira gets busy on weekends — Cedofeita gives you a calmer creative neighborhood base.",
     contrastNote:
@@ -326,21 +268,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "city-culture", "hidden-gems", "relaxed-pace"],
     climate: "mild",
     pace: "relaxed",
-    stayName: "Santo Stefano Portico Loft",
     stayType: "airbnb-apartment",
     stayNeighborhood: "Santo Stefano / Quadrilatero",
-    stayHighlights: [
-      "Exposed timber beams overlooking quiet cobbled square",
-      "Steps from historic pasta workshops & wine bars",
-      "Full kitchen for fresh market hauls",
-    ],
-    baseNightlyEur: 135,
-    sameRegionFlight: {
-      airline: "Air Dolomiti / Lufthansa",
-      stops: 0,
-      durationText: "1h 15m",
-      eurPerPerson: 145,
-    },
     honestTradeOff:
       "Bologna rewards unhurried lunches and portico wandering rather than headline monuments — lean into markets and a quick rail hop to Modena.",
     contrastNote:
@@ -427,21 +356,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["nature-hiking", "hidden-gems", "relaxed-pace"],
     climate: "alpine",
     pace: "balanced",
-    stayName: "Zlata Ladjica Boutique Hotel",
     stayType: "boutique-hotel",
     stayNeighborhood: "Ljubljana Old Town / Ljubljanica River",
-    stayHighlights: [
-      "16th-century merchant house right on the river",
-      "Craft beer tavern & quiet courtyard spa",
-      "Zero-traffic cobbled pedestrian zone",
-    ],
-    baseNightlyEur: 145,
-    sameRegionFlight: {
-      airline: "Lufthansa",
-      stops: 0,
-      durationText: "1h 10m",
-      eurPerPerson: 150,
-    },
     honestTradeOff:
       "Compact and serene compared to mega-capitals — nightlife winds down early, keeping the focus on alpine air and riverside bistros.",
     contrastNote:
@@ -528,21 +444,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["beach-sun", "nature-hiking", "relaxed-pace", "nightlife"],
     climate: "warm",
     pace: "relaxed",
-    stayName: "Maslina Bay Coastal Retreat",
     stayType: "resort-villa",
     stayNeighborhood: "Bačvice / Hvar Old Town",
-    stayHighlights: [
-      "Pine-shaded terraces above turquoise coves",
-      "Easy catamaran access between Split & Hvar",
-      "Adriatic stone spa & seaside lounge",
-    ],
-    baseNightlyEur: 165,
-    sameRegionFlight: {
-      airline: "Croatia Airlines / Lufthansa",
-      stops: 0,
-      durationText: "1h 25m",
-      eurPerPerson: 185,
-    },
     honestTradeOff:
       "Fast catamarans between Split and Hvar sell out on sunny weekends — reserving crossings a day ahead avoids ferry-queue delays.",
     contrastNote:
@@ -629,21 +532,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["art-design", "food-coffee", "city-culture"],
     climate: "cool",
     pace: "balanced",
-    stayName: "Hotel Sanders",
     stayType: "design-hotel",
     stayNeighborhood: "Indre By / Nyhavn Corner",
-    stayHighlights: [
-      "Intimate theatre-district townhouse interior",
-      "Conservatory rooftop & courtyard fireplace",
-      "3 minutes from Kongens Nytorv Metro",
-    ],
-    baseNightlyEur: 195,
-    sameRegionFlight: {
-      airline: "Lufthansa / SAS",
-      stops: 0,
-      durationText: "1h 45m",
-      eurPerPerson: 170,
-    },
     honestTradeOff:
       "Dining and craft coffee carry Nordic price tags — balancing one signature restaurant with bakery lunches at Hart or Reffen keeps total spend grounded.",
     contrastNote:
@@ -730,21 +620,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "beach-sun", "relaxed-pace"],
     climate: "mild",
     pace: "relaxed",
-    stayName: "Hotel Villa Favorita",
     stayType: "boutique-hotel",
     stayNeighborhood: "Centro / La Concha Promenade",
-    stayHighlights: [
-      "19th-century beachfront villa facing La Concha",
-      "Steps from Parte Vieja pintxos counters",
-      "Sea-view breakfast terrace",
-    ],
-    baseNightlyEur: 170,
-    sameRegionFlight: {
-      airline: "Iberia / Vueling",
-      stops: 1,
-      durationText: "3h 40m",
-      eurPerPerson: 195,
-    },
     honestTradeOff:
       "Direct flights into small EAS are sparse outside Madrid/Barcelona — routing via Bilbao (BIO) plus a 75-minute express bus often saves money.",
     contrastNote:
@@ -831,21 +708,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "hidden-gems", "nightlife"],
     climate: "cool",
     pace: "balanced",
-    stayName: "Puro Kraków Kazimierz",
     stayType: "design-hotel",
     stayNeighborhood: "Kazimierz / Old Town Edge",
-    stayHighlights: [
-      "Nordic-meets-Polish brick design rooms & bike loans",
-      "Walkable to Plac Nowy street food & vinyl cafés",
-      "On-site artisanal bakery and quiet spa courtyard",
-    ],
-    baseNightlyEur: 115,
-    sameRegionFlight: {
-      airline: "LOT / Lufthansa",
-      stops: 0,
-      durationText: "1h 30m",
-      eurPerPerson: 120,
-    },
     honestTradeOff:
       "Winters and shoulder evenings turn crisp quickly — pack a warm outer layer for late courtyard walks in Kazimierz.",
     contrastNote:
@@ -932,21 +796,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["beach-sun", "food-coffee", "relaxed-pace", "art-design"],
     climate: "warm",
     pace: "relaxed",
-    stayName: "Caro Hotel & Ruzafa Studios",
     stayType: "boutique-hotel",
     stayNeighborhood: "El Carmen / Ruzafa",
-    stayHighlights: [
-      "Restored 19th-century palace incorporating Roman mosaics",
-      "Easy 15-minute bike path straight to the beach",
-      "Surrounded by Ruzafa specialty cafés & horchaterías",
-    ],
-    baseNightlyEur: 135,
-    sameRegionFlight: {
-      airline: "Lufthansa / Ryanair",
-      stops: 0,
-      durationText: "2h 25m",
-      eurPerPerson: 165,
-    },
     honestTradeOff:
       "Authentic Valencian paella is cooked to order for lunch only — skip touristy evening paella boards near the main squares.",
     contrastNote:
@@ -1033,21 +884,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "art-design", "hidden-gems"],
     climate: "cool",
     pace: "balanced",
-    stayName: "BoHo Prague Hotel",
     stayType: "design-hotel",
     stayNeighborhood: "Nové Město / Vinohrady Border",
-    stayHighlights: [
-      "Quiet residential block minutes from Powder Tower",
-      "Minimalist travertine spa & library lounge",
-      "Easy tram connection to Letná & Karlín cafés",
-    ],
-    baseNightlyEur: 125,
-    sameRegionFlight: {
-      airline: "Lufthansa / Czech Airlines",
-      stops: 0,
-      durationText: "55m",
-      eurPerPerson: 125,
-    },
     honestTradeOff:
       "Charles Bridge and Old Town Square pack tight from mid-morning — timing castle walks at dawn or crossing to Letná Park restores calm.",
     contrastNote:
@@ -1134,21 +972,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["art-design", "city-culture", "food-coffee", "relaxed-pace"],
     climate: "mild",
     pace: "relaxed",
-    stayName: "Hotel Motto Vienna",
     stayType: "boutique-hotel",
     stayNeighborhood: "Mariahilf / Neubau",
-    stayHighlights: [
-      "1920s Parisian-Viennese craft interiors on Mariahilfer Strasse",
-      "In-house organic bakery & rooftop conservatory brasserie",
-      "Walkable to MuseumsQuartier & Naschmarkt",
-    ],
-    baseNightlyEur: 150,
-    sameRegionFlight: {
-      airline: "Austrian Airlines / Lufthansa",
-      stops: 0,
-      durationText: "1h 05m",
-      eurPerPerson: 130,
-    },
     honestTradeOff:
       "Many major palaces and museums close around 18:00 — shift evening energy toward Grinzing wine taverns and Neubau bistros.",
     contrastNote:
@@ -1235,21 +1060,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "beach-sun", "nightlife"],
     climate: "warm",
     pace: "balanced",
-    stayName: "The Foundry Suites",
     stayType: "design-hotel",
     stayNeighborhood: "Psyrri / Koukaki",
-    stayHighlights: [
-      "Converted industrial print-house with rooftop Acropolis views",
-      "Steps from lively meze alleys and quiet Koukaki bakeries",
-      "Lush ivy-draped terrace gardens",
-    ],
-    baseNightlyEur: 140,
-    sameRegionFlight: {
-      airline: "Aegean Airlines / Lufthansa",
-      stops: 0,
-      durationText: "2h 35m",
-      eurPerPerson: 185,
-    },
     honestTradeOff:
       "Midday summer heat radiates off limestone hills — schedule Acropolis walks for opening hour or golden dusk and linger over shaded lunches.",
     contrastNote:
@@ -1336,21 +1148,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["beach-sun", "food-coffee", "relaxed-pace", "art-design"],
     climate: "warm",
     pace: "relaxed",
-    stayName: "Hôtel Amour Nice",
     stayType: "boutique-hotel",
     stayNeighborhood: "Fleurs / Promenade Corner",
-    stayHighlights: [
-      "Playful pastel rooms with private courtyard pool",
-      "Private beach club access 4 minutes away",
-      "10-minute tram ride straight to Vieux Nice",
-    ],
-    baseNightlyEur: 160,
-    sameRegionFlight: {
-      airline: "Lufthansa / Air France",
-      stops: 0,
-      durationText: "1h 25m",
-      eurPerPerson: 165,
-    },
     honestTradeOff:
       "Nice's shoreline consists of smooth white pebbles rather than soft sand — bring water shoes or hop 12 minutes by train to sandy Villefranche-sur-Mer.",
     contrastNote:
@@ -1437,21 +1236,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["art-design", "city-culture", "food-coffee", "nightlife"],
     climate: "warm",
     pace: "active",
-    stayName: "Casa Bonay",
     stayType: "design-hotel",
     stayNeighborhood: "Eixample / Tetuán",
-    stayHighlights: [
-      "1869 neoclassical building curated with Catalan craft makers",
-      "In-house Satan's Coffee Corner & rooftop garden",
-      "Walkable to El Born, Gràcia, and Passeig de Gràcia",
-    ],
-    baseNightlyEur: 170,
-    sameRegionFlight: {
-      airline: "Vueling / Lufthansa",
-      stops: 0,
-      durationText: "2h 05m",
-      eurPerPerson: 165,
-    },
     honestTradeOff:
       "Headline sights like Sagrada Família sell out days ahead — pre-booking morning slots keeps afternoons free for Gràcia squares and beach walks.",
     contrastNote:
@@ -1538,21 +1324,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["nature-hiking", "hidden-gems", "art-design"],
     climate: "cool",
     pace: "active",
-    stayName: "Sand Hotel by Keahotels",
     stayType: "design-hotel",
     stayNeighborhood: "Miðborg (101 Reykjavik / Laugavegur)",
-    stayHighlights: [
-      "Connected to historic Sandholt Bakery downstairs",
-      "Nordic basalt & warm wool design rooms",
-      "Walkable to Hallgrímskirkja & Harpa Concert Hall",
-    ],
-    baseNightlyEur: 195,
-    sameRegionFlight: {
-      airline: "Icelandair",
-      stops: 0,
-      durationText: "3h 45m",
-      eurPerPerson: 270,
-    },
     honestTradeOff:
       "Fast-changing Atlantic weather makes waterproof layers essential year-round, and sit-down restaurant dining carries steep island pricing.",
     contrastNote:
@@ -1639,21 +1412,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "art-design", "food-coffee", "hidden-gems"],
     climate: "warm",
     pace: "active",
-    stayName: "Riad El Fenn",
     stayType: "boutique-hotel",
     stayNeighborhood: "Medina (Mouassine)",
-    stayHighlights: [
-      "Tadelakt plaster courtyards & plunge pools",
-      "Sweeping Koutoubia views from rooftop dining",
-      "10-minute walk to Jemaa el-Fnaa & souks",
-    ],
-    baseNightlyEur: 165,
-    sameRegionFlight: {
-      airline: "Royal Air Maroc",
-      stops: 0,
-      durationText: "2h 15m",
-      eurPerPerson: 210,
-    },
     honestTradeOff:
       "The Medina's sensory buzz is exhilarating yet intense — building in quiet afternoon rooftop breaks or hammam time keeps energy high.",
     contrastNote:
@@ -1740,21 +1500,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "art-design", "hidden-gems"],
     climate: "mild",
     pace: "active",
-    stayName: "Ace Hotel Kyoto",
     stayType: "design-hotel",
     stayNeighborhood: "Nakagyo / Karasuma Oike",
-    stayHighlights: [
-      "Kengo Kuma timber-and-brick architecture",
-      "Direct subway access to Kyoto Station",
-      "In-house Stumptown coffee & vinyl lounge",
-    ],
-    baseNightlyEur: 190,
-    sameRegionFlight: {
-      airline: "ANA / Peach Aviation",
-      stops: 0,
-      durationText: "2h 55m",
-      eurPerPerson: 270,
-    },
     honestTradeOff:
       "Long-haul flights from Europe or North America absorb a large share of shorter-trip budgets — stretching to 6+ nights dramatically improves value per day.",
     contrastNote:
@@ -1841,21 +1588,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "art-design", "nightlife"],
     climate: "mild",
     pace: "active",
-    stayName: "TRUNK(HOTEL) Yoyogi Park",
     stayType: "design-hotel",
     stayNeighborhood: "Tomigaya / Yoyogi Park",
-    stayHighlights: [
-      "Warm cedar interiors facing Yoyogi Park trees",
-      "Steps from Shibuya Tomigaya indie coffee roasters",
-      "25-minute monorail & rail link from Haneda (HND)",
-    ],
-    baseNightlyEur: 195,
-    sameRegionFlight: {
-      airline: "ANA / JAL",
-      stops: 0,
-      durationText: "2h 50m",
-      eurPerPerson: 265,
-    },
     honestTradeOff:
       "Intercontinental flights to Tokyo eat quickly into short-trip budgets, and sprawling wards mean picking two adjacent neighborhoods per day beats crisscrossing town.",
     contrastNote:
@@ -1942,21 +1676,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "food-coffee", "nightlife", "art-design"],
     climate: "cool",
     pace: "active",
-    stayName: "RYSE, Autograph Collection",
     stayType: "design-hotel",
     stayNeighborhood: "Hongdae / Yeonnam-dong",
-    stayHighlights: [
-      "Creative hub with vinyl bars & gallery lobby",
-      "Direct AREX airport rail link from ICN",
-      "Steps from Yeonnam-dong indie cafés",
-    ],
-    baseNightlyEur: 165,
-    sameRegionFlight: {
-      airline: "Korean Air / Asiana",
-      stops: 0,
-      durationText: "2h 25m",
-      eurPerPerson: 255,
-    },
     honestTradeOff:
       "Long-haul flights from Europe squeeze short stays, and subways stop around midnight — basing near Hongdae's AREX line saves hours in transit.",
     contrastNote:
@@ -2043,21 +1764,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "nature-hiking", "hidden-gems", "city-culture"],
     climate: "warm",
     pace: "balanced",
-    stayName: "kimpton Da An Taipei",
     stayType: "boutique-hotel",
     stayNeighborhood: "Da'an / Zhongxiao",
-    stayHighlights: [
-      "Calm forest-green interior tucked off quiet Da'an alleys",
-      "Complimentary evening wine hour & bike loans",
-      "Steps from Yongkang Street beef-noodle & tea shops",
-    ],
-    baseNightlyEur: 145,
-    sameRegionFlight: {
-      airline: "EVA Air / China Airlines",
-      stops: 0,
-      durationText: "2h 15m",
-      eurPerPerson: 225,
-    },
     honestTradeOff:
       "Humidity and sudden subtropical showers pop up year-round — pack a compact umbrella and lean into covered night markets and Maokong tea pavilions.",
     contrastNote:
@@ -2144,21 +1852,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "city-culture", "nightlife", "hidden-gems"],
     climate: "warm",
     pace: "active",
-    stayName: "The Standard, Bangkok Mahanakhon",
     stayType: "design-hotel",
     stayNeighborhood: "Charoenkrung / Silom",
-    stayHighlights: [
-      "Skyline pool deck & bold mid-century design rooms",
-      "Direct BTS Skytrain access avoiding traffic",
-      "Minutes from Charoenkrung river piers & art warehouses",
-    ],
-    baseNightlyEur: 135,
-    sameRegionFlight: {
-      airline: "Thai Airways / Singapore Airlines",
-      stops: 0,
-      durationText: "2h 20m",
-      eurPerPerson: 195,
-    },
     honestTradeOff:
       "Bangkok street traffic crawls at rush hour — stick to river express ferries and elevated BTS Skytrain lines for effortless movement.",
     contrastNote:
@@ -2245,21 +1940,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "city-culture", "art-design", "hidden-gems"],
     climate: "warm",
     pace: "balanced",
-    stayName: "Quinta Real Oaxaca",
     stayType: "resort-villa",
     stayNeighborhood: "Centro / Jalatlaco Edge",
-    stayHighlights: [
-      "Restored 16th-century convent with lush stone courtyards",
-      "Poolside gardens shaded by jacaranda trees",
-      "5-minute walk to Santo Domingo & Jalatlaco murals",
-    ],
-    baseNightlyEur: 165,
-    sameRegionFlight: {
-      airline: "Aeromexico / Viva",
-      stops: 1,
-      durationText: "4h 15m",
-      eurPerPerson: 260,
-    },
     honestTradeOff:
       "Reaching Oaxaca requires a connection via Mexico City (MEX), and its 1,550m valley altitude benefits from taking your first evening gently.",
     contrastNote:
@@ -2346,21 +2028,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["city-culture", "art-design", "food-coffee", "nightlife"],
     climate: "cool",
     pace: "active",
-    stayName: "The Hoxton, Williamsburg",
     stayType: "design-hotel",
     stayNeighborhood: "Williamsburg, Brooklyn",
-    stayHighlights: [
-      "Waterfront East River rooms with Manhattan skyline views",
-      "Steps from Wythe Ave coffee roasters & record stores",
-      "1 stop on the L train into Union Square",
-    ],
-    baseNightlyEur: 225,
-    sameRegionFlight: {
-      airline: "Delta / JetBlue",
-      stops: 0,
-      durationText: "3h 15m",
-      eurPerPerson: 235,
-    },
     honestTradeOff:
       "Midtown & Manhattan hotel rates climb steeply — basing across the river in Williamsburg or Cobble Hill gives far better neighborhood texture.",
     contrastNote:
@@ -2447,21 +2116,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["food-coffee", "nature-hiking", "art-design", "city-culture"],
     climate: "cool",
     pace: "balanced",
-    stayName: "Hotel Emblem San Francisco",
     stayType: "boutique-hotel",
     stayNeighborhood: "Nob Hill Edge / Chinatown Gate",
-    stayHighlights: [
-      "Beat-generation literary lounge & vinyl corner",
-      "Cable car line right outside toward North Beach",
-      "Easy transit link to Ferry Building & Mission",
-    ],
-    baseNightlyEur: 215,
-    sameRegionFlight: {
-      airline: "United / Alaska Airlines",
-      stops: 0,
-      durationText: "3h 30m",
-      eurPerPerson: 255,
-    },
     honestTradeOff:
       "Microclimates swing 10°C between sunlit Mission Dolores and windy Golden Gate cliffs — always carry a light packable windbreaker.",
     contrastNote:
@@ -2548,21 +2204,8 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     styles: ["beach-sun", "nature-hiking", "food-coffee", "relaxed-pace"],
     climate: "warm",
     pace: "balanced",
-    stayName: "Ace Hotel Sydney",
     stayType: "design-hotel",
     stayNeighborhood: "Surry Hills",
-    stayHighlights: [
-      "Converted brick kiln factory with warm terracotta tones",
-      "Surrounded by Sydney's sharpest brunch cafés & wine bars",
-      "Light rail 6 minutes from Circular Quay ferries",
-    ],
-    baseNightlyEur: 195,
-    sameRegionFlight: {
-      airline: "Qantas / Virgin Australia",
-      stops: 0,
-      durationText: "2h 10m",
-      eurPerPerson: 245,
-    },
     honestTradeOff:
       "Long-haul flights into Australia require significant travel time and airfare — best matched with generous multi-day budgets.",
     contrastNote:
@@ -2640,184 +2283,6 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
   },
 ];
 
-function resolveOriginRegion(originIata: string): ConcreteRegion {
-  const upper = originIata.trim().toUpperCase();
-  const airport = AIRPORTS.find(
-    (item) => item.iata.toUpperCase() === upper
-  );
-  if (airport) return airport.region;
-  return EXTRA_ORIGIN_REGIONS[upper] ?? "europe";
-}
-
-function computeNights(
-  startDate: string,
-  endDate: string,
-  durationDays: number
-): number {
-  const startMs = Date.parse(`${startDate}T00:00:00Z`);
-  const endMs = Date.parse(`${endDate}T00:00:00Z`);
-  if (Number.isFinite(startMs) && Number.isFinite(endMs) && endMs > startMs) {
-    const diff = Math.round((endMs - startMs) / 86_400_000);
-    return Math.min(30, Math.max(1, diff));
-  }
-  return Math.min(30, Math.max(1, durationDays - 1));
-}
-
-interface FlightLogisticsEstimate {
-  airline: string;
-  stops: number;
-  durationText: string;
-  routeSummary: string;
-  eurPerPerson: number;
-  minEurPerPerson: number;
-  maxEurPerPerson: number;
-  isLongHaul: boolean;
-}
-
-function estimateFlightLogistics(
-  originIata: string,
-  originRegion: ConcreteRegion,
-  template: OfflineTemplate
-): FlightLogisticsEstimate {
-  let preset: RegionalFlightPreset;
-  let isLongHaul = false;
-
-  if (originRegion === template.region) {
-    preset = template.sameRegionFlight;
-  } else if (
-    (originRegion === "europe" && template.region === "middle-east-africa") ||
-    (originRegion === "middle-east-africa" && template.region === "europe")
-  ) {
-    preset = {
-      airline: "Royal Air Maroc / Transavia",
-      stops: 0,
-      durationText: "3h 55m",
-      eurPerPerson: template.iata === "RAK" ? 215 : 235,
-    };
-  } else if (
-    (originRegion === "europe" && template.region === "asia") ||
-    (originRegion === "asia" && template.region === "europe")
-  ) {
-    isLongHaul = true;
-    preset =
-      template.iata === "BKK"
-        ? {
-            airline: "Thai Airways / Lufthansa",
-            stops: 0,
-            durationText: "10h 55m",
-            eurPerPerson: 640,
-          }
-        : template.iata === "KIX" || template.iata === "HND"
-          ? {
-              airline: "Lufthansa / ANA",
-              stops: template.iata === "KIX" ? 1 : 0,
-              durationText: template.iata === "KIX" ? "12h 50m" : "11h 45m",
-              eurPerPerson: 740,
-            }
-          : {
-              airline: "Korean Air / EVA Air",
-              stops: 0,
-              durationText: "11h 20m",
-              eurPerPerson: 700,
-            };
-  } else if (
-    (originRegion === "europe" && template.region === "latin-america") ||
-    (originRegion === "latin-america" && template.region === "europe")
-  ) {
-    isLongHaul = true;
-    preset = {
-      airline: "KLM / Aeromexico",
-      stops: 1,
-      durationText: "14h 20m",
-      eurPerPerson: 780,
-    };
-  } else if (
-    (originRegion === "europe" && template.region === "north-america") ||
-    (originRegion === "north-america" && template.region === "europe")
-  ) {
-    isLongHaul = template.iata !== "KEF";
-    if (template.region === "europe") {
-      preset = {
-        airline: "Delta / Lufthansa",
-        stops: template.iata === "EAS" || template.iata === "LJU" || template.iata === "KRK" ? 1 : 0,
-        durationText: template.iata === "KEF" ? "5h 50m" : "8h 25m",
-        eurPerPerson: template.iata === "KEF" ? 450 : 540,
-      };
-    } else {
-      preset = {
-        airline: "Lufthansa / United",
-        stops: 0,
-        durationText: template.iata === "SFO" ? "11h 20m" : "8h 40m",
-        eurPerPerson: template.iata === "SFO" ? 610 : 540,
-      };
-    }
-  } else if (originRegion === "north-america" && template.region === "latin-america") {
-    preset = {
-      airline: "Aeromexico / United",
-      stops: 1,
-      durationText: "6h 15m",
-      eurPerPerson: 360,
-    };
-  } else if (originRegion === "latin-america" && template.region === "north-america") {
-    preset = {
-      airline: "Aeromexico / Delta",
-      stops: 0,
-      durationText: "5h 20m",
-      eurPerPerson: 380,
-    };
-  } else if (
-    (originRegion === "north-america" && template.region === "asia") ||
-    (originRegion === "asia" && template.region === "north-america")
-  ) {
-    isLongHaul = true;
-    preset = {
-      airline: "ANA / Korean Air",
-      stops: 0,
-      durationText: "13h 15m",
-      eurPerPerson: 790,
-    };
-  } else if (originRegion === "oceania" || template.region === "oceania") {
-    const isAsiaPair = originRegion === "asia" || template.region === "asia";
-    isLongHaul = true;
-    preset = isAsiaPair
-      ? {
-          airline: "Qantas / Singapore Airlines",
-          stops: 0,
-          durationText: "9h 20m",
-          eurPerPerson: 560,
-        }
-      : {
-          airline: "Singapore Airlines / Emirates",
-          stops: 1,
-          durationText: "20h 45m",
-          eurPerPerson: 1050,
-        };
-  } else {
-    isLongHaul = true;
-    preset = {
-      airline: "Star Alliance / SkyTeam",
-      stops: 1,
-      durationText: "11h 30m",
-      eurPerPerson: 680,
-    };
-  }
-
-  const floorFactor = isLongHaul || preset.eurPerPerson >= 380 ? 0.85 : 0.78;
-  const minEurPerPerson = Math.max(
-    45,
-    Math.round(preset.eurPerPerson * floorFactor)
-  );
-  const maxEurPerPerson = Math.round(preset.eurPerPerson * 1.24);
-
-  return {
-    ...preset,
-    minEurPerPerson,
-    maxEurPerPerson,
-    isLongHaul,
-    routeSummary: `${originIata} → ${template.iata} (${preset.airline})`,
-  };
-}
-
 function isDestinationExcluded(
   template: OfflineTemplate,
   excludeDestinations: string[]
@@ -2836,272 +2301,126 @@ function isDestinationExcluded(
   });
 }
 
-function computeSlugJitter(slug: string): number {
-  let hash = 0;
-  for (let i = 0; i < slug.length; i += 1) {
-    hash = (hash * 31 + slug.charCodeAt(i)) % 997;
-  }
-  // Maps deterministically to [-0.035, +0.035]
-  return ((hash % 15) - 7) * 0.005;
+/** Beyond this distance a trip of three days or less is not worth the journey. */
+const LONG_HAUL_KM = 5000;
+
+interface TripDates {
+  startDate: string;
+  endDate: string;
+  durationDays: number;
 }
 
-function clampNumber(value: number, min: number, max: number): number {
-  return Math.min(max, Math.max(min, value));
-}
-
-interface CalibratedActivity {
-  templateActivity: TemplateActivity;
-  amount: number;
-}
-
-interface CandidateAssessment {
+/** A template with its prices, which are the same for every budget. */
+interface PricedTrip {
   template: OfflineTemplate;
-  flightLogistics: FlightLogisticsEstimate;
-  flightTotal: number;
-  nightlyRate: number;
-  nights: number;
-  stayTotal: number;
-  calibratedActivities: CalibratedActivity[];
-  activitiesTotal: number;
-  estimatedTotal: number;
+  flight: FlightSummary;
+  stay: StaySummary;
+  stayOptions: StaySummary[];
+  activities: ActivityItem[];
+  cost: TripCost;
+  isLongHaul: boolean;
+}
+
+interface RankedTrip extends PricedTrip {
   score: number;
 }
 
-function calibrateActivities(
-  templateActivities: TemplateActivity[],
-  desiredTotal: number,
-  travelers: number,
-  rate: number,
-  includeActivities: boolean
-): { items: CalibratedActivity[]; total: number } {
-  if (!includeActivities || templateActivities.length === 0 || desiredTotal <= 0) {
-    return { items: [], total: 0 };
-  }
+/** What a trip depends on. The budget is left out so it cannot influence a price. */
+type PricingBrief = Pick<
+  TripBrief,
+  "originIata" | "travelers" | "currency" | "includeActivities"
+>;
 
-  const rawWeights = templateActivities.map((act) =>
-    Math.max(1, act.eurPerPerson * travelers * rate)
-  );
-  const weightSum = rawWeights.reduce((sum, w) => sum + w, 0);
-  const minPerItem = Math.max(5, Math.min(10, Math.floor(desiredTotal / templateActivities.length)));
+function priceTemplate(
+  template: OfflineTemplate,
+  brief: PricingBrief,
+  { startDate, endDate, durationDays }: TripDates
+): PricedTrip {
+  const { travelers, currency } = brief;
+  const originIata = brief.originIata.toUpperCase();
+  const place = { city: template.city, country: template.country };
+  const route = {
+    originIata,
+    destinationIata: template.iata,
+    destinationRegion: template.region,
+  };
 
-  const items: CalibratedActivity[] = templateActivities.map((act, idx) => {
-    const share = rawWeights[idx] / Math.max(1, weightSum);
-    const amount = Math.max(minPerItem, Math.round(desiredTotal * share));
-    return { templateActivity: act, amount };
+  const flight: FlightSummary = {
+    airline: "Airline open",
+    routeSummary: `${originIata} → ${template.iata}`,
+    durationText: estimateFlightTimeText(route),
+    originIata,
+    destinationIata: template.iata,
+    departureDate: startDate,
+    returnDate: endDate,
+    isLivePrice: false,
+    price: estimateFlight({
+      ...route,
+      departureDate: startDate,
+      travelers,
+      currency,
+    }),
+    bookingLinks: buildFlightBookingLinks({
+      originIata,
+      destinationIata: template.iata,
+      startDate,
+      endDate,
+      travelers,
+      currency,
+    }),
+  };
+  const stayOptions = buildComfortStays({
+    ...place,
+    neighborhood: template.stayNeighborhood,
+    type: template.stayType,
+    checkIn: startDate,
+    checkOut: endDate,
+    nights: durationDays,
+    travelers,
+    currency,
   });
+  const stay = defaultStay(stayOptions);
+  const activities: ActivityItem[] = brief.includeActivities
+    ? template.activities.map((activity) => ({
+        id: activity.idSuffix,
+        title: activity.title,
+        day: Math.min(activity.day, durationDays),
+        timeOfDay: activity.timeOfDay,
+        durationText: activity.durationText,
+        description: activity.description,
+        price: estimateActivity({
+          ...place,
+          travelers,
+          currency,
+          typicalEur: activity.eurPerPerson,
+        }),
+        bookingLinks: buildActivityBookingLinks({
+          city: template.city,
+          activityTitle: activity.title,
+        }),
+      }))
+    : [];
 
-  let currentTotal = items.reduce((sum, item) => sum + item.amount, 0);
-  let diff = desiredTotal - currentTotal;
-
-  if (diff !== 0 && items.length > 0) {
-    // Adjust item amounts smoothly without dropping below minPerItem
-    const sortedIndices = items
-      .map((item, idx) => ({ idx, amount: item.amount }))
-      .sort((a, b) => b.amount - a.amount)
-      .map((entry) => entry.idx);
-
-    for (const idx of sortedIndices) {
-      if (diff === 0) break;
-      const current = items[idx].amount;
-      const next = Math.max(minPerItem, current + diff);
-      const applied = next - current;
-      items[idx].amount = next;
-      diff -= applied;
-    }
-    currentTotal = items.reduce((sum, item) => sum + item.amount, 0);
-  }
-
-  return { items, total: currentTotal };
+  return {
+    template,
+    flight,
+    stay,
+    stayOptions,
+    activities,
+    cost: getTripCost({ flight, stay, stayOptions, activities }),
+    isLongHaul: routeDistanceKm(route) > LONG_HAUL_KM,
+  };
 }
 
-function assessTemplate(
-  template: OfflineTemplate,
-  req: GenerateItinerariesRequest,
-  originRegion: ConcreteRegion,
-  nights: number,
-  durationDays: number
-): CandidateAssessment | null {
-  const { brief, tasteProfile } = req;
-  const rate = CURRENCY_RATES_FROM_EUR[brief.currency] ?? 1;
+/** How well a priced trip suits the brief and the learned taste. */
+function scoreTrip(
+  { template, cost, isLongHaul }: PricedTrip,
+  brief: TripBrief,
+  durationDays: number,
+  tasteProfile?: LearnedTasteProfile
+): number {
   const budget = brief.totalBudget;
-  const lowerBound = Math.ceil(budget * 0.76);
-  const upperBound = Math.floor(budget * 0.96);
-
-  const flightLogistics = estimateFlightLogistics(
-    brief.originIata,
-    originRegion,
-    template
-  );
-
-  const rooms = Math.max(1, Math.ceil(brief.travelers / 2));
-  const minFlightTotal = Math.max(
-    40,
-    Math.round(flightLogistics.minEurPerPerson * brief.travelers * rate)
-  );
-  const maxFlightTotal = Math.max(
-    minFlightTotal,
-    Math.round(flightLogistics.maxEurPerPerson * brief.travelers * rate)
-  );
-
-  const minNightlyEur = Math.max(42, Math.round(template.baseNightlyEur * 0.45));
-  const minStayTotal = Math.max(
-    nights,
-    Math.round(minNightlyEur * rooms * rate) * nights
-  );
-
-  const rawActivitiesEur = brief.includeActivities
-    ? template.activities.reduce(
-        (sum, act) => sum + act.eurPerPerson * brief.travelers,
-        0
-      )
-    : 0;
-  const minActivitiesTotal = brief.includeActivities
-    ? Math.max(
-        10 * brief.travelers,
-        Math.round(rawActivitiesEur * 0.45 * rate)
-      )
-    : 0;
-
-  const minRealisticTotal = minFlightTotal + minStayTotal + minActivitiesTotal;
-
-  // Strict S0 corridor feasibility filter: reject destinations whose real airfare + stay floors exceed 96% of budget
-  if (minRealisticTotal > upperBound) {
-    return null;
-  }
-
-  // Filter out long-haul intercontinental corridors when airfare alone eats >65% of total trip budget
-  if (flightLogistics.isLongHaul && minFlightTotal > budget * 0.65) {
-    return null;
-  }
-
-  // Compute natural baseline trip cost in brief currency
-  const baselineFlight = Math.round(
-    flightLogistics.eurPerPerson * brief.travelers * rate
-  );
-  const baselineNightly = Math.round(template.baseNightlyEur * rooms * rate);
-  const baselineStay = baselineNightly * nights;
-  const baselineActs = brief.includeActivities
-    ? Math.round(rawActivitiesEur * rate)
-    : 0;
-  const naturalTotal = baselineFlight + baselineStay + baselineActs;
-  const naturalRatio = naturalTotal / Math.max(1, budget);
-
-  // Pick a smooth, authentic target utilization ratio inside [76%, 96%]
-  const slugJitter = computeSlugJitter(template.slug);
-  let targetRatio: number;
-  if (naturalRatio >= 0.79 && naturalRatio <= 0.93) {
-    targetRatio = naturalRatio;
-  } else if (naturalRatio > 0.93) {
-    targetRatio = clampNumber(0.88 + slugJitter, 0.80, 0.94);
-  } else {
-    targetRatio = clampNumber(0.84 + slugJitter, 0.78, 0.91);
-  }
-
-  const tooPriceyCount = tasteProfile?.dislikeReasonCounts["too-pricey"] ?? 0;
-  if (tooPriceyCount > 0) {
-    targetRatio = Math.max(0.77, targetRatio - Math.min(0.06, tooPriceyCount * 0.025));
-  }
-
-  const targetTotal = clampNumber(
-    Math.round(budget * targetRatio),
-    Math.max(lowerBound, minRealisticTotal),
-    upperBound
-  );
-
-  // 1) Allocate flight within realistic corridor bounds
-  const flightHeadroomCap = Math.min(
-    maxFlightTotal,
-    targetTotal - minStayTotal - minActivitiesTotal
-  );
-  const preferredFlight =
-    naturalRatio < 0.72
-      ? Math.round(baselineFlight * 1.15)
-      : baselineFlight;
-  let flightTotal = clampNumber(
-    preferredFlight,
-    minFlightTotal,
-    Math.max(minFlightTotal, flightHeadroomCap)
-  );
-
-  // 2) Allocate activities smoothly if included
-  const nonFlightTarget = targetTotal - flightTotal;
-  let calibratedActivities: CalibratedActivity[] = [];
-  let activitiesTotal = 0;
-
-  if (brief.includeActivities && template.activities.length > 0) {
-    const stayW = tasteProfile?.budgetSplitPreference.stayWeight ?? 0.48;
-    const actW = tasteProfile?.budgetSplitPreference.activitiesWeight ?? 0.18;
-    const actShare = clampNumber(actW / Math.max(0.05, stayW + actW), 0.15, 0.32);
-    const maxReasonableActs = Math.max(
-      minActivitiesTotal,
-      Math.round(rawActivitiesEur * 2.4 * rate)
-    );
-    const maxAffordableActs = Math.max(minActivitiesTotal, nonFlightTarget - minStayTotal);
-    const desiredActs = clampNumber(
-      Math.round(nonFlightTarget * actShare),
-      minActivitiesTotal,
-      Math.min(maxReasonableActs, maxAffordableActs)
-    );
-
-    const calibrated = calibrateActivities(
-      template.activities,
-      desiredActs,
-      brief.travelers,
-      rate,
-      true
-    );
-    calibratedActivities = calibrated.items;
-    activitiesTotal = calibrated.total;
-  }
-
-  // 3) Allocate stay tier and guarantee exact [lowerBound, upperBound] integer fit
-  const desiredStayBudget = targetTotal - flightTotal - activitiesTotal;
-  let nightlyRate = Math.max(1, Math.round(desiredStayBudget / nights));
-
-  const minNightlyAllowed = Math.ceil(
-    (lowerBound - flightTotal - activitiesTotal) / nights
-  );
-  const maxNightlyAllowed = Math.floor(
-    (upperBound - flightTotal - activitiesTotal) / nights
-  );
-
-  if (minNightlyAllowed <= maxNightlyAllowed && maxNightlyAllowed >= 1) {
-    nightlyRate = clampNumber(
-      nightlyRate,
-      Math.max(1, minNightlyAllowed),
-      maxNightlyAllowed
-    );
-  } else if (maxNightlyAllowed < 1) {
-    flightTotal = Math.max(30, upperBound - nights - activitiesTotal);
-    const adjustedMin = Math.ceil(
-      (lowerBound - flightTotal - activitiesTotal) / nights
-    );
-    const adjustedMax = Math.floor(
-      (upperBound - flightTotal - activitiesTotal) / nights
-    );
-    nightlyRate =
-      adjustedMin <= adjustedMax && adjustedMax >= 1
-        ? Math.max(1, adjustedMin)
-        : Math.max(1, adjustedMax);
-  }
-
-  const stayTotal = nightlyRate * nights;
-  let estimatedTotal = flightTotal + stayTotal + activitiesTotal;
-
-  // Final hard S0 ceiling clamp in case of non-integer brief.totalBudget
-  if (estimatedTotal > budget) {
-    const excess = Math.ceil(estimatedTotal - budget);
-    if (flightTotal - excess >= 30) {
-      flightTotal -= excess;
-    } else {
-      nightlyRate = Math.max(1, nightlyRate - Math.ceil(excess / nights));
-    }
-    estimatedTotal = flightTotal + nightlyRate * nights + activitiesTotal;
-  }
-
-  const finalStayTotal = nightlyRate * nights;
-
-  // Compute deterministic S1 + S2 relevance score
+  const originRegion = regionOfAirport(brief.originIata) ?? "europe";
   let score = 0;
 
   // S1: Explicit region preference
@@ -3109,7 +2428,7 @@ function assessTemplate(
     score += template.region === brief.preferredRegion ? 40 : -20;
   } else if (originRegion === template.region) {
     // Gentle preference for natural regional proximity on tight budgets
-    score += budget / rate < 1400 ? 6 : 2;
+    score += budget / CURRENCY_RATES_FROM_EUR[brief.currency] < 1400 ? 6 : 2;
   }
 
   // S1: Explicit travel styles
@@ -3119,10 +2438,10 @@ function assessTemplate(
     }
   }
 
-  // S1: Natural affordability & fit bonus
-  if (naturalRatio <= 1.02) {
+  // S1: Fits as shown, or only with the simplest stay
+  if (cost.total <= budget) {
     score += 8;
-  } else if (naturalRatio <= 1.2) {
+  } else if (fitsBudget(cost, budget)) {
     score += 4;
   }
 
@@ -3131,8 +2450,8 @@ function assessTemplate(
   if (tooFarCount > 0 && originRegion !== template.region) {
     score -= 6 * Math.min(3, tooFarCount);
   }
-
-  if (tooPriceyCount > 0 && estimatedTotal > budget * 0.88) {
+  const tooPriceyCount = tasteProfile?.dislikeReasonCounts["too-pricey"] ?? 0;
+  if (tooPriceyCount > 0 && cost.total > budget * 0.88) {
     score -= 3 * Math.min(3, tooPriceyCount);
   }
 
@@ -3147,24 +2466,13 @@ function assessTemplate(
   }
 
   // Short-trip feasibility bonus/nudge
-  if (durationDays <= 4 && flightLogistics.stops === 0 && !flightLogistics.isLongHaul) {
+  if (durationDays <= 4 && !isLongHaul) {
     score += 4;
-  } else if (durationDays <= 3 && flightLogistics.isLongHaul) {
+  } else if (durationDays <= 3 && isLongHaul) {
     score -= 10;
   }
 
-  return {
-    template,
-    flightLogistics,
-    flightTotal,
-    nightlyRate,
-    nights,
-    stayTotal: finalStayTotal,
-    calibratedActivities,
-    activitiesTotal,
-    estimatedTotal: flightTotal + finalStayTotal + activitiesTotal,
-    score,
-  };
+  return score;
 }
 
 function lowercaseFirst(text: string): string {
@@ -3173,11 +2481,11 @@ function lowercaseFirst(text: string): string {
 }
 
 function selectWildcardCandidate(
-  remaining: CandidateAssessment[],
-  primary: CandidateAssessment[],
+  remaining: PricedTrip[],
+  primary: PricedTrip[],
   brief: TripBrief,
   tasteProfile?: LearnedTasteProfile
-): { candidate: CandidateAssessment; wildcardReason: string } | null {
+): { candidate: PricedTrip; wildcardReason: string } | null {
   if (remaining.length === 0) return null;
 
   // Respect explicit region choice if viable alternatives exist in that region
@@ -3219,7 +2527,7 @@ function selectWildcardCandidate(
         (s) => !primaryStyles.has(s)
       ).length;
       contrastScore += novelStyles * 4;
-      if (candidate.estimatedTotal <= brief.totalBudget * 0.92) {
+      if (candidate.cost.total <= brief.totalBudget * 0.92) {
         contrastScore += 4;
       }
       return { candidate, contrastScore };
@@ -3240,14 +2548,27 @@ function selectWildcardCandidate(
   return { candidate: chosen, wildcardReason };
 }
 
+function describeBudgetFit(cost: TripCost, brief: TripBrief): string {
+  const budget = formatMoney(brief.totalBudget, brief.currency);
+  const gapTo = (total: number) =>
+    formatMoney(Math.abs(brief.totalBudget - total), brief.currency);
+  if (cost.total <= brief.totalBudget) {
+    return `about ${gapTo(cost.total)} under your ${budget} budget by our estimate`;
+  }
+  if (fitsBudget(cost, brief.totalBudget)) {
+    return `within your ${budget} budget with a simple stay, about ${gapTo(cost.total)} over with a comfortable one`;
+  }
+  return `about ${gapTo(cost.cheapestTotal)} over your ${budget} budget even with a simple stay`;
+}
+
 function buildWhyThisFits(
-  assessment: CandidateAssessment,
+  trip: PricedTrip,
   brief: TripBrief,
   durationDays: number,
   isWildcard: boolean,
   tasteProfile?: LearnedTasteProfile
 ): string {
-  const { template, estimatedTotal } = assessment;
+  const { template, cost } = trip;
   const matchedBriefStyles = brief.travelStyles
     .filter((s) => template.styles.includes(s))
     .map((s) => TRAVEL_STYLE_LABELS[s]);
@@ -3255,23 +2576,16 @@ function buildWhyThisFits(
   let topLearnedPhrase = "";
   if (tasteProfile && tasteProfile.totalSwipes >= 2) {
     const learnedClimate = tasteProfile.climateScores[template.climate] ?? 0;
-    const learnedStay = tasteProfile.accommodationScores[template.stayType] ?? 0;
     const learnedPace = tasteProfile.paceScores[template.pace] ?? 0;
 
     if (learnedClimate > 0) {
       topLearnedPhrase = `Matches your affinity for ${CLIMATE_LABELS[template.climate].toLowerCase()} weather`;
-    } else if (learnedStay > 0) {
-      topLearnedPhrase = `Tailored to your preference for ${ACCOMMODATION_LABELS[template.stayType].toLowerCase()} stays`;
     } else if (learnedPace > 0) {
       topLearnedPhrase = `Fits your ${PACE_LABELS[template.pace].toLowerCase()} travel rhythm`;
     }
   }
 
-  const budgetDiff = Math.max(0, Math.round(brief.totalBudget - estimatedTotal));
-  const budgetSummary =
-    budgetDiff > 0
-      ? `staying ${formatMoney(budgetDiff, brief.currency)} under your ${formatMoney(brief.totalBudget, brief.currency)} ceiling`
-      : `calibrated right to your ${formatMoney(brief.totalBudget, brief.currency)} ceiling`;
+  const budgetSummary = describeBudgetFit(cost, brief);
 
   if (isWildcard) {
     return `Wildcard pick from ${brief.originCity} (${brief.originIata}) for ${durationDays} days: ${lowercaseFirst(template.contrastNote)}, ${budgetSummary}.`;
@@ -3329,19 +2643,14 @@ function buildDayByDay(
 }
 
 interface BuildOfflineCardParams {
-  assessment: CandidateAssessment;
+  trip: PricedTrip;
   brief: TripBrief;
   tasteProfile?: LearnedTasteProfile;
-  originIataUpper: string;
-  startDate: string;
-  endDate: string;
-  durationDays: number;
-  nights: number;
+  dates: TripDates;
   batchIndex: number;
-  nowIso: string;
   isWildcard: boolean;
   wildcardReason?: string;
-  idPrefix?: string;
+  idPrefix: "offline" | "discover";
 }
 
 function addDaysToIso(isoDate: string, daysToAdd: number): string {
@@ -3351,175 +2660,29 @@ function addDaysToIso(isoDate: string, daysToAdd: number): string {
   return base.toISOString().slice(0, 10);
 }
 
-function buildOfflineCardFromAssessment({
-  assessment,
+function buildOfflineCard({
+  trip,
   brief,
   tasteProfile,
-  originIataUpper,
-  startDate,
-  endDate,
-  durationDays,
-  nights,
+  dates,
   batchIndex,
-  nowIso,
   isWildcard,
   wildcardReason,
-  idPrefix = "offline",
+  idPrefix,
 }: BuildOfflineCardParams): ItineraryCard {
-  const {
-    template,
-    flightLogistics,
-    flightTotal,
-    nightlyRate,
-    stayTotal,
-    calibratedActivities,
-    estimatedTotal,
-  } = assessment;
-  const cardId = `${idPrefix}-${template.slug}-${originIataUpper.toLowerCase()}-${startDate}-b${batchIndex}`;
+  const { template, flight, stay, stayOptions, cost } = trip;
+  const { startDate, endDate, durationDays } = dates;
+  const cardId = `${idPrefix}-${template.slug}-${flight.originIata.toLowerCase()}-${startDate}-b${batchIndex}`;
   const heroVisual = resolveDestinationHeroImage(
     template.city,
     template.country,
     template.iata,
     template.region
   );
-
-  const activities: ActivityItem[] = brief.includeActivities
-    ? calibratedActivities.map(({ templateActivity, amount }) => ({
-        id: `${cardId}-${templateActivity.idSuffix}`,
-        title: templateActivity.title,
-        day: Math.min(templateActivity.day, durationDays),
-        timeOfDay: templateActivity.timeOfDay,
-        durationText: templateActivity.durationText,
-        description: templateActivity.description,
-        price: {
-          amount,
-          currency: brief.currency,
-          isEstimate: true,
-          sourceLabel: "Partner ticket rate",
-          checkedAt: nowIso,
-        },
-        bookingLinks: [
-          {
-            provider: "Google",
-            label: "Book Activity",
-            url: `https://www.google.com/search?q=${encodeURIComponent(
-              `${templateActivity.title} ${template.city} tickets`
-            )}&hl=en`,
-            kind: "partner-search",
-          },
-        ],
-      }))
-    : [];
-
-  const includedActivityIds = new Set(activities.map((a) => a.id));
-  const dayByDay = buildDayByDay(
-    template,
-    durationDays,
-    includedActivityIds,
-    cardId
-  );
-
-  const makePartner = () => ({
-    provider: "Google Hotels",
-    label: "Book on Google Hotels",
-    url: "https://www.google.com/travel/hotels",
-    kind: "partner-search" as const,
-  });
-
-  const valueNightly = Math.max(25, Math.round(nightlyRate * 0.78));
-  const valueTotal = valueNightly * nights;
-  const maxRemainForStay = Math.max(
-    stayTotal,
-    Math.round(brief.totalBudget - flightTotal)
-  );
-  const maxElevatedNightly = Math.max(
-    nightlyRate + 10,
-    Math.floor(maxRemainForStay / nights)
-  );
-  const elevatedNightly = Math.max(
-    nightlyRate + 8,
-    Math.min(Math.round(nightlyRate * 1.18), maxElevatedNightly)
-  );
-  const elevatedTotal = elevatedNightly * nights;
-
-  const valueStay: StaySummary = {
-    name: `${template.stayNeighborhood} Smart Residence`,
-    type:
-      template.stayType === "airbnb-apartment"
-        ? "airbnb-apartment"
-        : "boutique-hotel",
-    neighborhood: template.stayNeighborhood,
-    nights,
-    nightlyRate: valueNightly,
-    checkIn: startDate,
-    checkOut: endDate,
-    highlights: [
-      `Great value in ${template.stayNeighborhood}`,
-      ...template.stayHighlights.slice(0, 2),
-    ],
-    isDirectListing: false,
-    isLivePrice: false,
-    price: {
-      amount: valueTotal,
-      currency: brief.currency,
-      isEstimate: true,
-      sourceLabel: "Google Hotels market rate",
-      checkedAt: nowIso,
-    },
-    bookingLinks: [makePartner()],
-  };
-
-  const boutiqueStay: StaySummary = {
-    name: template.stayName,
-    type: template.stayType,
-    neighborhood: template.stayNeighborhood,
-    nights,
-    nightlyRate,
-    checkIn: startDate,
-    checkOut: endDate,
-    highlights: template.stayHighlights,
-    isDirectListing: false,
-    isLivePrice: false,
-    price: {
-      amount: stayTotal,
-      currency: brief.currency,
-      isEstimate: true,
-      sourceLabel: "Google Hotels market rate",
-      checkedAt: nowIso,
-    },
-    bookingLinks: [makePartner()],
-  };
-
-  const elevatedStay: StaySummary = {
-    name: `Atelier ${template.stayNeighborhood} Suites`,
-    type:
-      template.stayType === "airbnb-apartment"
-        ? "airbnb-apartment"
-        : "design-hotel",
-    neighborhood: template.stayNeighborhood,
-    nights,
-    nightlyRate: elevatedNightly,
-    checkIn: startDate,
-    checkOut: endDate,
-    highlights: [
-      `Upgraded rooms in ${template.stayNeighborhood}`,
-      ...template.stayHighlights.slice(0, 2),
-    ],
-    isDirectListing: false,
-    isLivePrice: false,
-    price: {
-      amount: elevatedTotal,
-      currency: brief.currency,
-      isEstimate: true,
-      sourceLabel: "Google Hotels market rate",
-      checkedAt: nowIso,
-    },
-    bookingLinks: [makePartner()],
-  };
-
-  const stayOptions = [valueStay, boutiqueStay, elevatedStay].sort(
-    (a, b) => a.price.amount - b.price.amount
-  );
+  const activities = trip.activities.map((activity) => ({
+    ...activity,
+    id: `${cardId}-${activity.id}`,
+  }));
 
   const baseCard: ItineraryCard = {
     id: cardId,
@@ -3533,15 +2696,15 @@ function buildOfflineCardFromAssessment({
     resolvedStartDate: startDate,
     resolvedEndDate: endDate,
     currency: brief.currency,
-    estimatedTotal,
-    budgetDelta: Math.round(brief.totalBudget - estimatedTotal),
+    estimatedTotal: cost.total,
+    budgetDelta: Math.round(brief.totalBudget - cost.total),
     vibeTags: template.vibeTags,
     styles: template.styles,
     climate: template.climate,
     pace: template.pace,
     honestTradeOff: template.honestTradeOff,
     whyThisFits: buildWhyThisFits(
-      assessment,
+      trip,
       brief,
       durationDays,
       isWildcard,
@@ -3553,40 +2716,17 @@ function buildOfflineCardFromAssessment({
     heroImageFallbackUrl: heroVisual.fallbackUrl,
     heroImageAlt: `${template.city}, ${template.country} skyline and neighborhood view`,
     heroAccentColor: heroVisual.accentColor,
-    flight: {
-      airline: flightLogistics.airline,
-      routeSummary: flightLogistics.routeSummary,
-      stops: flightLogistics.stops,
-      durationText: flightLogistics.durationText,
-      originIata: originIataUpper,
-      destinationIata: template.iata,
-      departureDate: startDate,
-      returnDate: endDate,
-      isLivePrice: false,
-      price: {
-        amount: flightTotal,
-        currency: brief.currency,
-        isEstimate: false,
-        sourceLabel: "Google Flights",
-        checkedAt: nowIso,
-      },
-      bookingLinks: [
-        {
-          provider: "Google Flights",
-          label: "Book Flight",
-          url: `https://www.google.com/travel/flights?q=${encodeURIComponent(
-            `Flights to ${template.iata} from ${originIataUpper}`
-          )}`,
-          kind: "partner-search",
-        },
-      ],
-    },
-    stay: boutiqueStay,
+    flight,
+    stay,
     stayOptions,
     activities,
-    dayByDay,
+    dayByDay: buildDayByDay(
+      template,
+      durationDays,
+      new Set(activities.map((activity) => activity.id)),
+      cardId
+    ),
     sources: template.sources,
-    checkedAt: nowIso,
     providerUsed: "demo",
     groundingMode: "offline-demo",
   };
@@ -3594,10 +2734,36 @@ function buildOfflineCardFromAssessment({
   return attachVerifiedBookingLinks(baseCard, brief);
 }
 
+function findTemplates(
+  originIata: string,
+  excludeDestinations: string[]
+): OfflineTemplate[] {
+  return OFFLINE_TEMPLATES.filter(
+    (template) =>
+      template.iata !== originIata.toUpperCase() &&
+      !isDestinationExcluded(template, excludeDestinations)
+  );
+}
+
+/** Says what the nearest miss is when nothing in the wished-for region fits. */
+function describeRegionGap(
+  trips: PricedTrip[],
+  brief: TripBrief
+): string | undefined {
+  if (brief.preferredRegion === "anywhere") return undefined;
+  const [cheapest] = trips
+    .filter((trip) => trip.template.region === brief.preferredRegion)
+    .sort((a, b) => a.cost.cheapestTotal - b.cost.cheapestTotal);
+  if (!cheapest || fitsBudget(cheapest.cost, brief.totalBudget)) {
+    return undefined;
+  }
+  const gap = cheapest.cost.cheapestTotal - brief.totalBudget;
+  return `Nothing in ${REGION_LABELS[brief.preferredRegion]} fits ${formatMoney(brief.totalBudget, brief.currency)}: the cheapest there is ${cheapest.template.city}, about ${formatMoney(gap, brief.currency)} over budget.`;
+}
+
 /**
- * Generates a realistic, strictly S0-budget-compliant offline batch of curated itineraries
- * scaled to the user's TripBrief, LearnedTasteProfile, regional airfare realism, and
- * verified partner booking deep links (never inventing fake direct listing URLs).
+ * Curated trips with estimated prices, without network, key or AI. The budget
+ * only decides which trips come first: those that fit, then the cheapest others.
  */
 export function generateOfflineBatch(
   req: GenerateItinerariesRequest,
@@ -3610,42 +2776,40 @@ export function generateOfflineBatch(
     count = 4,
     batchIndex = 0,
   } = req;
-  const { startDate, endDate, durationDays } = resolveTripDates(brief);
-  const nights = computeNights(startDate, endDate, durationDays);
-  const nowIso = new Date().toISOString();
+  const resolved = resolveTripDates(brief);
+  const dates: TripDates = {
+    ...resolved,
+    durationDays: Math.min(30, resolved.durationDays),
+  };
 
-  const originIataUpper = brief.originIata.toUpperCase();
-  const originRegion = resolveOriginRegion(originIataUpper);
+  const respond = (
+    itineraries: ItineraryCard[],
+    notice: string
+  ): GenerateItinerariesResponse => ({
+    itineraries,
+    providerUsed: "demo",
+    groundingMode: "offline-demo",
+    generatedAt: new Date().toISOString(),
+    notice,
+    diagnostics: {
+      aiProvider: "Offline Curated",
+      travelDataEngine: "Offline Demo",
+      livePriceCount: 0,
+      directListingCount: 0,
+    },
+  });
 
-  const availableTemplates = OFFLINE_TEMPLATES.filter(
-    (template) =>
-      template.iata.toUpperCase() !== originIataUpper &&
-      !isDestinationExcluded(template, excludeDestinations)
-  );
-
-  if (availableTemplates.length === 0) {
-    return {
-      itineraries: [],
-      providerUsed: "demo",
-      groundingMode: "offline-demo",
-      generatedAt: nowIso,
-      notice:
-        customNotice ??
-        `You've explored all ${OFFLINE_TEMPLATES.length} curated offline itineraries. Reset your taste profile or adjust filters to revisit destinations.`,
-      diagnostics: {
-        aiProvider: "Offline Curated",
-        travelDataEngine: "Offline Demo",
-        livePriceCount: 0,
-        directListingCount: 0,
-      },
-    };
-  }
-
-  const assessed = availableTemplates
-    .map((template) =>
-      assessTemplate(template, req, originRegion, nights, durationDays)
-    )
-    .filter((item): item is CandidateAssessment => item !== null)
+  const ranked: RankedTrip[] = findTemplates(
+    brief.originIata,
+    excludeDestinations
+  )
+    .map((template) => {
+      const trip = priceTemplate(template, brief, dates);
+      return {
+        ...trip,
+        score: scoreTrip(trip, brief, dates.durationDays, tasteProfile),
+      };
+    })
     .sort((a, b) => {
       if (Math.abs(b.score - a.score) > 0.01) {
         return b.score - a.score;
@@ -3655,103 +2819,77 @@ export function generateOfflineBatch(
       return bHash - aHash;
     });
 
-  if (assessed.length === 0) {
-    return {
-      itineraries: [],
-      providerUsed: "demo",
-      groundingMode: "offline-demo",
-      generatedAt: nowIso,
-      notice:
-        customNotice ??
-        `No curated routes realistically fit flights and stays within ${formatMoney(brief.totalBudget, brief.currency)} for ${brief.travelers} ${brief.travelers === 1 ? "guest" : "guests"}. Try raising your budget or shortening your stay.`,
-      diagnostics: {
-        aiProvider: "Offline Curated",
-        travelDataEngine: "Offline Demo",
-        livePriceCount: 0,
-        directListingCount: 0,
-      },
-    };
+  if (ranked.length === 0) {
+    return respond(
+      [],
+      customNotice ??
+        `You've explored all ${OFFLINE_TEMPLATES.length} curated offline itineraries. Reset your taste profile or adjust filters to revisit destinations.`
+    );
   }
 
-  const regionMatchedCount =
-    brief.preferredRegion === "anywhere"
-      ? assessed.length
-      : assessed.filter((a) => a.template.region === brief.preferredRegion)
-          .length;
+  const isWishedRegion = (trip: PricedTrip) =>
+    Number(trip.template.region === brief.preferredRegion);
+  const fitting = ranked.filter((t) => fitsBudget(t.cost, brief.totalBudget));
+  const cheapestOver = ranked
+    .filter((trip) => !fitsBudget(trip.cost, brief.totalBudget))
+    .sort(
+      (a, b) =>
+        isWishedRegion(b) - isWishedRegion(a) ||
+        a.cost.cheapestTotal - b.cost.cheapestTotal
+    );
 
-  const targetCount = Math.min(Math.max(1, count), assessed.length);
-  const primaryCount = targetCount >= 2 ? targetCount - 1 : targetCount;
-  const primarySelections = assessed.slice(0, primaryCount);
-  const remainingPool = assessed.slice(primaryCount);
+  const targetCount = Math.max(1, count);
+  const hasRoomForWildcard = targetCount >= 2 && fitting.length >= targetCount;
+  const primary = fitting.slice(0, targetCount - (hasRoomForWildcard ? 1 : 0));
+  const wildcard = hasRoomForWildcard
+    ? selectWildcardCandidate(
+        fitting.slice(primary.length),
+        primary,
+        brief,
+        tasteProfile
+      )
+    : null;
 
-  const wildcardSelection =
-    targetCount >= 2
-      ? selectWildcardCandidate(
-          remainingPool,
-          primarySelections,
-          brief,
-          tasteProfile
-        )
-      : null;
-
-  const combined: Array<{
-    assessment: CandidateAssessment;
-    isWildcard: boolean;
-    wildcardReason?: string;
-  }> = primarySelections.map((assessment) => ({
-    assessment,
-    isWildcard: false,
-  }));
-
-  if (wildcardSelection) {
-    const insertIndex = Math.min(2, combined.length);
-    combined.splice(insertIndex, 0, {
-      assessment: wildcardSelection.candidate,
-      isWildcard: true,
-      wildcardReason: wildcardSelection.wildcardReason,
+  const selected: Array<{ trip: PricedTrip; wildcardReason?: string }> =
+    primary.map((trip) => ({ trip }));
+  if (wildcard) {
+    selected.splice(Math.min(2, selected.length), 0, {
+      trip: wildcard.candidate,
+      wildcardReason: wildcard.wildcardReason,
     });
   }
+  for (const trip of cheapestOver.slice(0, targetCount - selected.length)) {
+    selected.push({ trip });
+  }
 
-  const itineraries: ItineraryCard[] = combined.map(
-    ({ assessment, isWildcard, wildcardReason }) =>
-      buildOfflineCardFromAssessment({
-        assessment,
+  const notice = [
+    describeBudgetGap(
+      selected.map(({ trip }) => trip.cost),
+      brief.totalBudget,
+      brief.currency
+    ),
+    describeRegionGap(ranked, brief),
+    customNotice ??
+      "Curated offline trips. Prices are rough estimates, not checked fares.",
+  ]
+    .filter(Boolean)
+    .join(" ");
+
+  return respond(
+    selected.map(({ trip, wildcardReason }) =>
+      buildOfflineCard({
+        trip,
         brief,
         tasteProfile,
-        originIataUpper,
-        startDate,
-        endDate,
-        durationDays,
-        nights,
+        dates,
         batchIndex,
-        nowIso,
-        isWildcard,
+        isWildcard: wildcardReason !== undefined,
         wildcardReason,
         idPrefix: "offline",
       })
+    ),
+    notice
   );
-
-  const regionFallbackNotice =
-    brief.preferredRegion !== "anywhere" && regionMatchedCount === 0
-      ? `Long-haul flights to ${REGION_LABELS[brief.preferredRegion]} exceed ${formatMoney(brief.totalBudget, brief.currency)} for ${brief.travelers} ${brief.travelers === 1 ? "guest" : "guests"} from ${brief.originCity} — showing budget-compliant corridors instead.`
-      : undefined;
-
-  return {
-    itineraries,
-    providerUsed: "demo",
-    groundingMode: "offline-demo",
-    generatedAt: nowIso,
-    notice:
-      customNotice ??
-      regionFallbackNotice ??
-      "Showing curated offline itineraries with live partner booking links.",
-    diagnostics: {
-      aiProvider: "Offline Curated",
-      travelDataEngine: "Offline Demo",
-      livePriceCount: 0,
-      directListingCount: 0,
-    },
-  };
 }
 
 export type DiscoverFilter =
@@ -3801,8 +2939,9 @@ export function generateDiscoverFeed({
     filter === "weekend"
       ? addDaysToIso(startDate, 3)
       : baseDates.endDate;
-  const durationDays = filter === "weekend" ? 3 : baseDates.durationDays;
-  const nights = computeNights(startDate, endDate, durationDays);
+  const durationDays =
+    filter === "weekend" ? 3 : Math.min(30, baseDates.durationDays);
+  const dates: TripDates = { startDate, endDate, durationDays };
   const feedBrief: TripBrief =
     filter === "weekend"
       ? {
@@ -3814,15 +2953,6 @@ export function generateDiscoverFeed({
         }
       : brief;
 
-  const rate = CURRENCY_RATES_FROM_EUR[feedBrief.currency] ?? 1;
-  const relaxedBudget = Math.max(
-    feedBrief.totalBudget,
-    Math.round(1800 * rate * Math.max(1, feedBrief.travelers * 0.7))
-  );
-  const originIataUpper = feedBrief.originIata.toUpperCase();
-  const originRegion = resolveOriginRegion(originIataUpper);
-  const nowIso = new Date().toISOString();
-
   const styleFilters = new Set<TravelStyle>([
     "city-culture",
     "food-coffee",
@@ -3831,11 +2961,7 @@ export function generateDiscoverFeed({
     "hidden-gems",
   ]);
 
-  let pool = OFFLINE_TEMPLATES.filter(
-    (template) =>
-      template.iata.toUpperCase() !== originIataUpper &&
-      !isDestinationExcluded(template, excludeDestinations)
-  );
+  let pool = findTemplates(feedBrief.originIata, excludeDestinations);
 
   if (styleFilters.has(filter as TravelStyle)) {
     const matched = pool.filter((template) =>
@@ -3846,74 +2972,37 @@ export function generateDiscoverFeed({
     }
   }
 
-  const req: GenerateItinerariesRequest = {
-    brief: feedBrief,
-    tasteProfile,
-    excludeDestinations,
-    count: Math.max(1, Math.min(27, count)),
-    batchIndex: seed,
-  };
-
-  const relaxedReq: GenerateItinerariesRequest = {
-    ...req,
-    brief: {
-      ...feedBrief,
-      totalBudget: relaxedBudget,
-    },
-  };
-
-  const ranked = pool
+  const ranked: RankedTrip[] = pool
     .map((template) => {
-      const strictAssessment = assessTemplate(
-        template,
-        req,
-        originRegion,
-        nights,
-        durationDays
-      );
-      if (filter === "under-budget") {
-        return strictAssessment;
-      }
-      if (strictAssessment) {
-        return {
-          ...strictAssessment,
-          score: strictAssessment.score + 6,
-        };
-      }
-      const fallbackAssessment = assessTemplate(
-        template,
-        relaxedReq,
-        originRegion,
-        nights,
-        durationDays
-      );
-      return fallbackAssessment;
+      const trip = priceTemplate(template, feedBrief, dates);
+      const score =
+        scoreTrip(trip, feedBrief, durationDays, tasteProfile) +
+        (fitsBudget(trip.cost, feedBrief.totalBudget) ? 6 : 0) +
+        seededSlugJitter(template.slug, seed);
+      return { ...trip, score };
     })
-    .filter((item): item is CandidateAssessment => item !== null)
-    .sort((a, b) => {
-      const scoreA = a.score + seededSlugJitter(a.template.slug, seed);
-      const scoreB = b.score + seededSlugJitter(b.template.slug, seed);
-      return scoreB - scoreA;
-    });
+    .filter(
+      (trip) =>
+        filter !== "under-budget" || trip.cost.total <= feedBrief.totalBudget
+    )
+    .sort((a, b) => b.score - a.score);
 
-  return ranked.slice(0, count).map((assessment, idx) =>
-    buildOfflineCardFromAssessment({
-      assessment,
+  return ranked.slice(0, count).map((trip, idx) => {
+    const isWildcard = filter === "for-you" && idx % 5 === 4;
+    return buildOfflineCard({
+      trip,
       brief: feedBrief,
       tasteProfile,
-      originIataUpper,
-      startDate,
-      endDate,
-      durationDays,
-      nights,
+      dates,
       batchIndex: seed,
-      nowIso,
-      isWildcard: filter === "for-you" && idx % 5 === 4,
-      wildcardReason:
-        filter === "for-you" && idx % 5 === 4
-          ? `Fresh exploration pick tailored to broaden your Discover feed.`
-          : undefined,
+      isWildcard,
+      ...(isWildcard
+        ? {
+            wildcardReason:
+              "Fresh exploration pick tailored to broaden your Discover feed.",
+          }
+        : {}),
       idPrefix: "discover",
-    })
-  );
+    });
+  });
 }

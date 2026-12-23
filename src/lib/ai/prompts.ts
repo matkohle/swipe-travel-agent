@@ -5,11 +5,16 @@ import {
 } from "@/lib/booking/links";
 import { resolveDestinationHeroImage } from "@/lib/constants/images";
 import type { LiveSearchSnippet } from "@/lib/search/liveSearch";
+import { estimateActivity } from "@/lib/pricing/activity";
+import { estimateFlight } from "@/lib/pricing/flight";
+import { aiPrice } from "@/lib/pricing/price";
+import { buildComfortStays, defaultStay, roomsFor } from "@/lib/pricing/stay";
 import { maxReasonableFlightMinutes } from "@/lib/search/geo";
 import { isReasonableFlight } from "@/lib/search/providers/googleFlights";
 import {
   ACCOMMODATION_LABELS,
   CLIMATE_LABELS,
+  ComfortLevelSchema,
   ItineraryCardSchema,
   PACE_LABELS,
   REGION_LABELS,
@@ -17,6 +22,7 @@ import {
   type AccommodationType,
   type ActivityItem,
   type Climate,
+  type ComfortLevel,
   type DayPlan,
   type GenerateItinerariesRequest,
   type GroundingMode,
@@ -24,7 +30,6 @@ import {
   type LearnedTasteProfile,
   type Pace,
   type RegionPreference,
-  type StaySummary,
   type TravelStyle,
   type TripBrief,
 } from "@/types/travel";
@@ -130,7 +135,6 @@ function summarizeTasteProfile(profile?: LearnedTasteProfile): string {
         }`
     );
 
-  const split = profile.budgetSplitPreference;
   const lines = [
     `Swipes recorded: ${profile.totalSwipes} (${profile.rightSwipes} saved, ${profile.leftSwipes} passed).`,
     `Top liked styles: ${styles.liked.length ? styles.liked.join(", ") : "None yet"}.`,
@@ -138,7 +142,6 @@ function summarizeTasteProfile(profile?: LearnedTasteProfile): string {
     `Climate affinity: liked [${climates.liked.join(", ") || "none"}], avoided [${climates.disliked.join(", ") || "none"}].`,
     `Pace affinity: liked [${paces.liked.join(", ") || "none"}], avoided [${paces.disliked.join(", ") || "none"}].`,
     `Stay affinity: liked [${stays.liked.join(", ") || "none"}], avoided [${stays.disliked.join(", ") || "none"}].`,
-    `Preferred budget split: flights ${Math.round(split.flightWeight * 100)}%, stay ${Math.round(split.stayWeight * 100)}%, activities ${Math.round(split.activitiesWeight * 100)}%.`,
     `Pass reasons: ${reasonEntries.length ? reasonEntries.join(", ") : "None"}.`,
     `Recent swipe signals: ${recentSignals.length ? recentSignals.join(" | ") : "None"}.`,
   ];
@@ -150,7 +153,7 @@ function summarizeTasteProfile(profile?: LearnedTasteProfile): string {
   }
   if (profile.dislikeReasonCounts["too-pricey"] > 0) {
     lines.push(
-      "Important tuning: User previously passed options for being 'too-pricey' — aim comfortably below the total budget ceiling."
+      "Important tuning: User previously passed options for being 'too-pricey' — choose destinations that are cheaper to reach and to stay in. Do not lower any price."
     );
   }
 
@@ -192,8 +195,6 @@ export function buildItineraryPrompt(
   const exclusions = buildCombinedExclusions(req);
   const highConfidenceCount = targetCount > 1 ? targetCount - 1 : 1;
   const includeWildcard = targetCount > 1;
-  const perPersonBudget = Math.round(brief.totalBudget / Math.max(1, brief.travelers));
-  const nightlyGuidance = Math.round((brief.totalBudget * 0.45) / Math.max(1, resolvedDates.durationDays));
 
   const systemInstruction = `You are Drift's senior travel discovery planner and pricing analyst.
 Your job is to propose realistic, distinctive, bookable trip concepts grounded in real flight corridors, real neighborhoods, and realistic market pricing.
@@ -204,11 +205,11 @@ OUTPUT FORMAT RULES:
 
 ANTI-HALLUCINATION & PRICING HONESTY RULES:
 1. NEVER invent booking confirmation numbers, PNR codes, exact seat numbers, or guaranteed live ticket prices.
-2. All prices MUST be realistic market estimates in ${brief.currency} for ALL ${brief.travelers} traveler(s) combined over the ${resolvedDates.durationDays}-night trip.
-3. NEVER use placeholder, example.com, or localhost URLs. Only include "sourceUrl" or "directListingUrl" if it comes directly from verified search results (e.g. a real airbnb.com/rooms/... or specific hotel URL); otherwise omit it.
-4. BUDGET REALISM IS CRITICAL: Propose destinations whose TRUE round-trip flight fares from ${brief.originIata} + realistic stays + activities fit STRICTLY AT OR BELOW ${brief.totalBudget} ${brief.currency} total (flight + stay + activities <= ${brief.totalBudget}). If the budget (~${perPersonBudget} ${brief.currency} per person) only covers regional short-haul travel, DO NOT suggest expensive long-haul intercontinental flights!
+2. Prices are estimates in ${brief.currency}. Write what the flight, room or ticket typically costs on the market. If you are not sure, omit the price: the app has its own estimate.
+3. NEVER use placeholder, example.com, or localhost URLs. NEVER name a hotel or listing: describe stays only by comfort level and area.
+4. THE BUDGET NEVER SETS A PRICE: Use the ${brief.totalBudget} ${brief.currency} budget only to choose destinations. The same trip must get the same price for any budget. Never lower a price to make a trip fit, and never raise one to use the budget up. Prefer destinations whose typical total fits; if few do, propose the cheapest ones with their real typical prices.
 5. REASONABLE FLIGHTS ONLY: NEVER propose flights with 2+ stops, layovers over 3 hours, or 18h-20h detours for short/medium routes. Propose only convenient nonstop (0 stops) or realistic 1-stop connections.
-6. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals).
+6. Always provide a candid "honestTradeOff" (exactly 1 concise sentence naming a real compromise like a 1-stop flight, shoulder-season rain risk, compact room size, or transit distance) and a tailored "whyThisFits" (1-2 sentences tying the trip to the brief and taste signals). Neither may quote a price or a budget amount.
 
 REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
 {
@@ -234,30 +235,14 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
     "flightNumber"?: string,
     "departureTime"?: string,
     "arrivalTime"?: string,
-    "price": { "amount": number (total round-trip for ALL travelers in ${brief.currency}), "sourceUrl"?: string }
+    "price"?: { "amount": number (typical round-trip fare for ALL travelers in ${brief.currency}) }
   },
   "stayOptions": Array<{
-    "name": string (real hotel or neighborhood Airbnb name in that city),
+    "comfortLevel": "simple" | "comfortable" | "special",
     "type": "boutique-hotel" | "airbnb-apartment" | "design-hotel" | "resort-villa",
-    "neighborhood": string,
-    "nightlyRate": number (per night in ${brief.currency}, keeping flight + stay <= ${brief.totalBudget}),
-    "highlights": string[] (2 to 4 concise highlights),
-    "rating"?: number (0..5),
-    "reviewCount"?: number,
-    "directListingUrl"?: string (real URL only when verified in search results; NEVER guess or invent),
-    "price": { "amount": number (total stay cost for ${resolvedDates.durationDays} nights in ${brief.currency}), "sourceUrl"?: string }
-  }> (EXACTLY 3 distinct stay options in this city ordered from Smart Value, Boutique Pick, to Elevated Stay — every option + flight MUST stay <= ${brief.totalBudget} ${brief.currency}),
-  "stay": {
-    "name": string (matching the middle Boutique Pick from stayOptions),
-    "type": "boutique-hotel" | "airbnb-apartment" | "design-hotel" | "resort-villa",
-    "neighborhood": string,
-    "nightlyRate": number (target around <= ${nightlyGuidance} when feasible),
-    "highlights": string[] (2 to 4 concise highlights),
-    "rating"?: number (0..5),
-    "reviewCount"?: number,
-    "directListingUrl"?: string (real URL only when verified in search results; NEVER invent),
-    "price": { "amount": number (total stay cost for ${resolvedDates.durationDays} nights in ${brief.currency}), "sourceUrl"?: string }
-  },
+    "neighborhood": string (a real area of the city),
+    "nightlyRate"?: number (typical price for ONE double room and ONE night in ${brief.currency})
+  }> (exactly one entry per comfort level),
   "activities": ${
     brief.includeActivities
       ? `Array<{
@@ -267,7 +252,7 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
     "timeOfDay": "Morning" | "Afternoon" | "Evening",
     "durationText": string (e.g. "2.5 hrs"),
     "description": string (1 concise sentence),
-    "price": { "amount": number (total for ALL travelers in ${brief.currency}), "sourceUrl"?: string }
+    "price"?: { "amount": number (typical total for ALL travelers in ${brief.currency}) }
   }> (3 to 6 curated activities spread across the days)`
       : `[] (MUST be an empty array because includeActivities is OFF)`
   },
@@ -286,7 +271,7 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
 
   const snippetsSection =
     webSnippets && webSnippets.length > 0
-      ? `\nLIVE WEB SEARCH SNIPPETS (use to ground destination choices, carriers, neighborhoods, realistic price levels, and cite matching URLs in sourceUrl where applicable):\n${webSnippets
+      ? `\nLIVE WEB SEARCH SNIPPETS (use to ground destination choices, carriers, neighborhoods, and typical price levels):\n${webSnippets
           .slice(0, 12)
           .map(
             (s, i) => `[${i + 1}] ${s.title} (${s.url})\n    ${s.snippet}`
@@ -298,16 +283,16 @@ REQUIRED JSON SCHEMA FOR EACH ELEMENT IN "itineraries":
 
 S0 HARD CONSTRAINTS (STRICTLY MANDATORY):
 - Origin Hub: ${brief.originCity} (${brief.originIata})
-- Total Budget Ceiling: ${brief.totalBudget} ${brief.currency} for ALL ${brief.travelers} traveler(s) combined (flights + stay${brief.includeActivities ? " + activities" : ""}). EVERY proposed itinerary MUST have estimatedTotal <= ${brief.totalBudget} ${brief.currency}. Never pick long-haul destinations if real round-trip flights + ${resolvedDates.durationDays}-night stay would exceed ${brief.totalBudget} ${brief.currency}!
+- Total Budget Ceiling: ${brief.totalBudget} ${brief.currency} for ALL ${brief.travelers} traveler(s) combined (flights + stay${brief.includeActivities ? " + activities" : ""}). Choose destinations with it, never prices.
 - Travelers: ${brief.travelers} adult(s)
 - Dates & Duration: ${resolvedDates.startDate} to ${resolvedDates.endDate} (${resolvedDates.durationDays} nights / days), timeframe mode: ${brief.timeframeMode}, window note: "${brief.flexibleWindow}"
-- Include Activities: ${brief.includeActivities ? "ON (include 3-6 specific experiences and realistic ticket costs)" : "OFF (set activities: [] and allocate budget solely to flights + stay)"}
+- Include Activities: ${brief.includeActivities ? "ON (include 3-6 specific experiences and typical ticket costs)" : "OFF (set activities: [])"}
 - Excluded Destinations (NEVER suggest any of these cities): ${exclusions.length > 0 ? exclusions.join(", ") : "None"}
 
 S1 EXPLICIT PREFERENCES:
 - Preferred Region: ${brief.preferredRegion} (${REGION_LABELS[brief.preferredRegion]}) ${
     brief.preferredRegion === "anywhere"
-      ? "— offer geographic variety across regions while staying strictly within budget."
+      ? "— offer geographic variety across regions while preferring destinations that fit the budget."
       : `— all ${highConfidenceCount} high-confidence pick(s) MUST be in ${REGION_LABELS[brief.preferredRegion]}.`
   }
 - Travel Styles: ${styleLabels}
@@ -319,7 +304,7 @@ BATCH COMPOSITION:
 - Generate ${highConfidenceCount} high-confidence match(es) with "isWildcard": false.
 ${
   includeWildcard
-    ? `- Generate 1 exploratory wildcard pick with "isWildcard": true and a compelling "wildcardReason" explaining why it stretches discovery in an exciting way while still honoring S0 hard constraints (origin, totalBudget <= ${brief.totalBudget} ${brief.currency}, travelers, dates, exclusions, includeActivities).`
+    ? `- Generate 1 exploratory wildcard pick with "isWildcard": true and a compelling "wildcardReason" explaining why it stretches discovery in an exciting way while still honoring S0 hard constraints (origin, travelers, dates, exclusions, includeActivities).`
     : ""
 }
 - Every destination in this batch must be a different city and distinct from all excluded destinations.
@@ -559,64 +544,42 @@ function extractIata(rawIata: unknown): string | null {
   return match ? match[1] : null;
 }
 
-function extractPriceInput(rawPrice: unknown): {
-  amount: number | undefined;
-  sourceUrl: string | undefined;
-} {
-  const directNum = asNumber(rawPrice);
-  if (directNum !== undefined) {
-    return {
-      amount: Math.max(0, Math.round(directNum)),
-      sourceUrl: undefined,
-    };
-  }
-
+/** The figure the model wrote, or undefined if it left the price out. */
+function extractAmount(rawPrice: unknown): number | undefined {
   const record = asRecord(rawPrice);
-  if (!record) return { amount: undefined, sourceUrl: undefined };
-
-  const amountVal =
-    asNumber(record.amount) ??
-    asNumber(record.total) ??
-    asNumber(record.estimate) ??
-    asNumber(record.value);
-
-  const sourceUrl = sanitizeExternalUrl(
-    asCleanString(record.sourceUrl) ?? asCleanString(record.url)
-  );
-
-  return {
-    amount:
-      amountVal !== undefined ? Math.max(0, Math.round(amountVal)) : undefined,
-    sourceUrl,
-  };
+  const amount = record
+    ? (asNumber(record.amount) ??
+      asNumber(record.total) ??
+      asNumber(record.estimate) ??
+      asNumber(record.value))
+    : asNumber(rawPrice);
+  return amount !== undefined && amount >= 0 ? amount : undefined;
 }
 
-function buildSourceLabel(
-  groundingMode: GroundingMode,
-  hasGroundedPricing: boolean
-): string {
-  if (!hasGroundedPricing) {
-    return "Search Market Rate";
+/** What the model wrote for one room and night, per comfort level. */
+function readRoomNightRates(
+  options: Record<string, unknown>[],
+  roomNights: number
+): Partial<Record<ComfortLevel, number>> {
+  const rates: Partial<Record<ComfortLevel, number>> = {};
+  for (const option of options) {
+    const level = ComfortLevelSchema.safeParse(
+      asCleanString(option.comfortLevel)?.toLowerCase()
+    );
+    const total = extractAmount(option.price ?? option.estimatedCost);
+    const rate =
+      extractAmount(option.nightlyRate) ??
+      (total !== undefined ? total / roomNights : undefined);
+    if (level.success && rate) rates[level.data] = rate;
   }
-
-  switch (groundingMode) {
-    case "live-google-search":
-      return "Google Search";
-    case "live-deepseek-search":
-      return "DeepSeek Search";
-    case "live-tavily-search":
-      return "Tavily Search";
-    default:
-      return "Search Market Rate";
-  }
+  return rates;
 }
 
 function normalizeActivitiesList(
   rawActivities: unknown,
   durationDays: number,
   brief: TripBrief,
-  sourceLabel: string,
-  checkedAt: string,
+  place: { city: string; country: string },
   cardIndex: number
 ): ActivityItem[] {
   if (!brief.includeActivities || !Array.isArray(rawActivities)) {
@@ -634,9 +597,7 @@ function normalizeActivitiesList(
 
     const rawDay = asNumber(rec.day) ?? (i % durationDays) + 1;
     const day = Math.min(durationDays, Math.max(1, Math.round(rawDay)));
-    const extracted = extractPriceInput(rec.price ?? rec.cost);
-    const sourceUrl =
-      extracted.sourceUrl ?? sanitizeExternalUrl(asCleanString(rec.sourceUrl));
+    const amount = extractAmount(rec.price ?? rec.cost);
 
     result.push({
       id: asCleanString(rec.id) ?? `act-${cardIndex + 1}-${i + 1}`,
@@ -645,14 +606,14 @@ function normalizeActivitiesList(
       timeOfDay: normalizeTimeOfDay(rec.timeOfDay),
       durationText: asCleanString(rec.durationText) ?? "2 hrs",
       description: asCleanString(rec.description) ?? title,
-      price: {
-        amount: extracted.amount ?? 0,
-        currency: brief.currency,
-        isEstimate: true,
-        sourceLabel,
-        checkedAt,
-        ...(sourceUrl ? { sourceUrl } : {}),
-      },
+      price:
+        amount !== undefined
+          ? aiPrice(amount, brief.currency)
+          : estimateActivity({
+              ...place,
+              travelers: brief.travelers,
+              currency: brief.currency,
+            }),
       bookingLinks: [
         {
           provider: "GetYourGuide",
@@ -744,7 +705,7 @@ function normalizeDayPlans(
 
 /**
  * Parses raw LLM text output into schema-validated ItineraryCards with resolved hero imagery,
- * honest source labels, verified partner booking links, and recalculated totals.
+ * prices marked as estimates, comfort levels instead of hotel names, verified partner booking links, and recalculated totals.
  */
 export function parseRawModelItineraries(
   rawText: string,
@@ -753,8 +714,6 @@ export function parseRawModelItineraries(
     providerUsed: "gemini" | "deepseek";
     groundingMode: GroundingMode;
     sources: Array<{ title: string; url: string }>;
-    checkedAt: string;
-    hasGroundedPricing: boolean;
   }
 ): ItineraryCard[] {
   const rawItems = extractRawItineraryArray(rawText);
@@ -762,11 +721,6 @@ export function parseRawModelItineraries(
 
   const resolvedDates = resolveTripDates(brief);
   const durationDays = Math.min(30, Math.max(1, resolvedDates.durationDays));
-  const sourceLabel = buildSourceLabel(
-    meta.groundingMode,
-    meta.hasGroundedPricing
-  );
-
   const sanitizedMetaSources = meta.sources
     .map((s) => {
       const url = sanitizeExternalUrl(s.url);
@@ -806,13 +760,16 @@ export function parseRawModelItineraries(
           .filter((item): item is Record<string, unknown> => item !== null)
       : [];
 
-    const rawStops = asNumber(rawFlight.stops) ?? 1;
-    const stops = Math.min(3, Math.max(0, Math.round(rawStops)));
+    const rawStops = asNumber(rawFlight.stops);
+    const stops =
+      rawStops === undefined
+        ? undefined
+        : Math.min(3, Math.max(0, Math.round(rawStops)));
     const durationText =
       asCleanString(rawFlight.durationText) ?? "Varies by route";
     if (
       !isReasonableFlight({
-        stops,
+        stops: stops ?? 1,
         durationText,
         maxTotalMinutes: maxReasonableFlightMinutes(
           brief.originIata,
@@ -823,254 +780,57 @@ export function parseRawModelItineraries(
       continue;
     }
 
-    const flightPriceInfo = extractPriceInput(
+    const writtenFare = extractAmount(
       rawFlight.price ?? rawFlight.estimatedCost
     );
-    const primaryRawStay = rawStayOptionsList[1] ?? rawStayOptionsList[0] ?? rawStay;
-    const stayPriceInfo = extractPriceInput(
-      primaryRawStay.price ?? primaryRawStay.estimatedCost
-    );
-    const rawNightlyRate = asNumber(primaryRawStay.nightlyRate);
-
-    if (
-      flightPriceInfo.amount === undefined &&
-      stayPriceInfo.amount === undefined &&
-      rawNightlyRate === undefined
-    ) {
-      continue;
-    }
-
-    const flightAmount =
-      flightPriceInfo.amount ?? Math.round(brief.totalBudget * 0.35);
-
-    const parseRawStaySummary = (
-      stayRec: Record<string, unknown>,
-      fallbackName: string,
-      fallbackNightly: number
-    ): StaySummary => {
-      const pInfo = extractPriceInput(stayRec.price ?? stayRec.estimatedCost);
-      const rNightly = asNumber(stayRec.nightlyRate);
-      const nightly =
-        rNightly !== undefined
-          ? Math.max(15, Math.round(rNightly))
-          : pInfo.amount !== undefined
-            ? Math.max(15, Math.round(pInfo.amount / durationDays))
-            : Math.max(15, Math.round(fallbackNightly));
-      const amount =
-        pInfo.amount !== undefined && pInfo.amount > 0
-          ? Math.round(pInfo.amount)
-          : Math.max(15, Math.round(nightly * durationDays));
-      const sUrl =
-        pInfo.sourceUrl ?? sanitizeExternalUrl(asCleanString(stayRec.sourceUrl));
-      const sNeighborhood =
-        asCleanString(stayRec.neighborhood) ?? `${destinationCity} Center`;
-      const sRatingRaw = asNumber(stayRec.rating);
-      const sRating =
-        sRatingRaw !== undefined
-          ? Math.min(5, Math.max(0, Number(sRatingRaw.toFixed(2))))
-          : undefined;
-      const sReviewsRaw = asNumber(stayRec.reviewCount);
-      const sReviewCount =
-        sReviewsRaw !== undefined
-          ? Math.max(0, Math.round(sReviewsRaw))
-          : undefined;
-      const sHighlights = Array.isArray(stayRec.highlights)
-        ? stayRec.highlights
-            .map(asCleanString)
-            .filter((h): h is string => Boolean(h))
-            .slice(0, 5)
-        : [];
-      const stayType = normalizeAccommodation(stayRec.type);
-
-      return {
-        name: asCleanString(stayRec.name) ?? fallbackName,
-        type: stayType,
-        neighborhood: sNeighborhood,
-        nights: durationDays,
-        nightlyRate: nightly,
-        checkIn: resolvedDates.startDate,
-        checkOut: resolvedDates.endDate,
-        highlights:
-          sHighlights.length > 0
-            ? sHighlights
-            : [`Walkable ${sNeighborhood} base`],
-        ...(sRating !== undefined ? { rating: sRating } : {}),
-        ...(sReviewCount !== undefined ? { reviewCount: sReviewCount } : {}),
-        isDirectListing: false,
-        isLivePrice: false,
-        price: {
-          amount,
+    const flightPrice = writtenFare
+      ? aiPrice(writtenFare, brief.currency)
+      : estimateFlight({
+          originIata: brief.originIata,
+          destinationIata,
+          ...(region !== "anywhere" ? { destinationRegion: region } : {}),
+          departureDate: resolvedDates.startDate,
+          travelers: brief.travelers,
           currency: brief.currency,
-          isEstimate: true,
-          sourceLabel,
-          checkedAt: meta.checkedAt,
-          ...(sUrl ? { sourceUrl: sUrl } : {}),
-        },
-        bookingLinks: [
-          {
-            provider: "Google Hotels",
-            label: "Book on Google Hotels",
-            url: "https://www.google.com/travel/hotels",
-            kind: "partner-search",
-          },
-        ],
-      };
-    };
+        });
 
-    const defaultNightlyFallback = Math.max(
-      25,
-      Math.round((brief.totalBudget * 0.45) / durationDays)
-    );
-    const parsedPrimaryStay = parseRawStaySummary(
-      rawStayOptionsList.length > 0 ? rawStayOptionsList[0] : rawStay,
-      `Central ${destinationCity} Boutique Stay`,
-      defaultNightlyFallback
-    );
-
-    const candidateStayRecords =
+    const place = { city: destinationCity, country: destinationCountry };
+    const stayRecords =
       rawStayOptionsList.length > 0 ? rawStayOptionsList : [rawStay];
-    const parsedStayPool: StaySummary[] = [];
-    const seenStayNames = new Set<string>();
-
-    for (const candidateRec of candidateStayRecords) {
-      const parsed = parseRawStaySummary(
-        candidateRec,
-        parsedPrimaryStay.name,
-        parsedPrimaryStay.nightlyRate
-      );
-      const nameKey = parsed.name.toLowerCase().trim();
-      if (!nameKey || seenStayNames.has(nameKey)) continue;
-      seenStayNames.add(nameKey);
-      parsedStayPool.push(parsed);
-      if (parsedStayPool.length >= 3) break;
-    }
-
-    if (asCleanString(rawStay.name)) {
-      const rawMainParsed = parseRawStaySummary(
-        rawStay,
-        parsedPrimaryStay.name,
-        parsedPrimaryStay.nightlyRate
-      );
-      const mainKey = rawMainParsed.name.toLowerCase().trim();
-      if (mainKey && !seenStayNames.has(mainKey) && parsedStayPool.length < 3) {
-        seenStayNames.add(mainKey);
-        parsedStayPool.push(rawMainParsed);
-      }
-    }
-
-    const baseStayForTiers = parsedStayPool[0] ?? parsedPrimaryStay;
-    const maxAffordableStayTotal = Math.max(
-      baseStayForTiers.nights * 25,
-      Math.round(brief.totalBudget - flightAmount)
-    );
-
-    if (parsedStayPool.length < 3) {
-      const valueNightly = Math.max(
-        20,
-        Math.round(baseStayForTiers.nightlyRate * 0.8)
-      );
-      const valueCandidate: StaySummary = {
-        ...baseStayForTiers,
-        name: `${baseStayForTiers.neighborhood} Smart Stay`,
-        type:
-          baseStayForTiers.type === "airbnb-apartment"
-            ? "airbnb-apartment"
-            : "boutique-hotel",
-        nightlyRate: valueNightly,
-        directListingUrl: undefined,
-        isDirectListing: false,
-        price: {
-          ...baseStayForTiers.price,
-          amount: valueNightly * durationDays,
-        },
-        highlights: [
-          `Smart value in ${baseStayForTiers.neighborhood}`,
-          ...baseStayForTiers.highlights.slice(0, 2),
-        ],
-      };
-      if (
-        !seenStayNames.has(valueCandidate.name.toLowerCase()) &&
-        parsedStayPool.length < 3
-      ) {
-        seenStayNames.add(valueCandidate.name.toLowerCase());
-        parsedStayPool.push(valueCandidate);
-      }
-    }
-
-    if (parsedStayPool.length < 3) {
-      const maxElevatedNightly = Math.max(
-        baseStayForTiers.nightlyRate + 8,
-        Math.floor(maxAffordableStayTotal / durationDays)
-      );
-      const desiredElevatedNightly = Math.round(
-        baseStayForTiers.nightlyRate * 1.18
-      );
-      const elevatedNightly = Math.max(
-        baseStayForTiers.nightlyRate + 6,
-        Math.min(desiredElevatedNightly, maxElevatedNightly)
-      );
-      const elevatedCandidate: StaySummary = {
-        ...baseStayForTiers,
-        name: `Grand ${destinationCity} Residence`,
-        type:
-          baseStayForTiers.type === "airbnb-apartment"
-            ? "airbnb-apartment"
-            : "design-hotel",
-        nightlyRate: elevatedNightly,
-        directListingUrl: undefined,
-        isDirectListing: false,
-        price: {
-          ...baseStayForTiers.price,
-          amount: elevatedNightly * durationDays,
-        },
-        highlights: [
-          `Elevated comfort in ${baseStayForTiers.neighborhood}`,
-          ...baseStayForTiers.highlights.slice(0, 2),
-        ],
-      };
-      if (
-        !seenStayNames.has(elevatedCandidate.name.toLowerCase()) &&
-        parsedStayPool.length < 3
-      ) {
-        seenStayNames.add(elevatedCandidate.name.toLowerCase());
-        parsedStayPool.push(elevatedCandidate);
-      }
-    }
-
-    const stayOptions = parsedStayPool
-      .slice(0, 3)
-      .sort((a, b) => a.price.amount - b.price.amount);
-
-    const flightSourceUrl =
-      flightPriceInfo.sourceUrl ??
-      sanitizeExternalUrl(asCleanString(rawFlight.sourceUrl));
+    const mainStay =
+      stayRecords.find((stay) => stay.comfortLevel === "comfortable") ??
+      stayRecords[0];
+    const neighborhood =
+      asCleanString(mainStay.neighborhood) ?? `${destinationCity} Center`;
+    const stayOptions = buildComfortStays({
+      ...place,
+      neighborhood,
+      type: normalizeAccommodation(mainStay.type),
+      checkIn: resolvedDates.startDate,
+      checkOut: resolvedDates.endDate,
+      nights: durationDays,
+      travelers: brief.travelers,
+      currency: brief.currency,
+      aiRoomNightRates: readRoomNightRates(
+        stayRecords,
+        durationDays * roomsFor(brief.travelers)
+      ),
+    });
+    const stay = defaultStay(stayOptions);
 
     const activities = normalizeActivitiesList(
       rec.activities,
       durationDays,
       brief,
-      sourceLabel,
-      meta.checkedAt,
+      place,
       idx
     );
-
-    const activitiesTotal = activities.reduce(
-      (sum, item) => sum + item.price.amount,
-      0
-    );
-    const selectedStay =
-      stayOptions.find(
-        (opt, i) =>
-          i === 1 &&
-          flightAmount + opt.price.amount + activitiesTotal <= brief.totalBudget
-      ) ?? stayOptions[Math.min(1, stayOptions.length - 1)] ?? baseStayForTiers;
-    const stayAmount = selectedStay.price.amount;
 
     const dayByDay = normalizeDayPlans(
       rec.dayByDay,
       durationDays,
       destinationCity,
-      selectedStay.neighborhood,
+      neighborhood,
       activities,
       brief.includeActivities
     );
@@ -1086,7 +846,7 @@ export function parseRawModelItineraries(
     const isWildcard = Boolean(rec.isWildcard);
     const wildcardReason = isWildcard
       ? asCleanString(rec.wildcardReason) ??
-        `Wildcard discovery pick pairing ${destinationCity} with your travel style and budget.`
+        `Wildcard discovery pick pairing ${destinationCity} with your travel style.`
       : undefined;
 
     const rawHeroUrl = asCleanString(rec.heroImageUrl);
@@ -1113,9 +873,10 @@ export function parseRawModelItineraries(
           .filter((s): s is { title: string; url: string } => s !== null)
       : [];
 
-    const estimatedTotal = Math.round(
-      flightAmount + stayAmount + activitiesTotal
-    );
+    const estimatedTotal =
+      flightPrice.amount +
+      stay.price.amount +
+      activities.reduce((sum, item) => sum + item.price.amount, 0);
     const budgetDelta = Math.round(brief.totalBudget - estimatedTotal);
 
     const flightNumber = asCleanString(rawFlight.flightNumber);
@@ -1150,7 +911,7 @@ export function parseRawModelItineraries(
         "Seasonal flight and stay pricing; verify live totals on booking partners.",
       whyThisFits:
         asCleanString(rec.whyThisFits) ??
-        `Matches your departure from ${brief.originCity}, budget target, and preferred travel rhythm.`,
+        `Matches your departure from ${brief.originCity} and preferred travel rhythm.`,
       isWildcard,
       ...(wildcardReason ? { wildcardReason } : {}),
       heroImageUrl: hero.url,
@@ -1158,11 +919,11 @@ export function parseRawModelItineraries(
       heroImageAlt: `${destinationCity}, ${destinationCountry}`,
       heroAccentColor: hero.accentColor,
       flight: {
-        airline: asCleanString(rawFlight.airline) ?? "Major Airline",
+        airline: asCleanString(rawFlight.airline) ?? "Airline open",
         routeSummary:
           asCleanString(rawFlight.routeSummary) ??
           `${brief.originIata} → ${destinationIata}`,
-        stops,
+        ...(stops !== undefined ? { stops } : {}),
         durationText,
         originIata: brief.originIata,
         destinationIata,
@@ -1172,14 +933,7 @@ export function parseRawModelItineraries(
         ...(departureTime ? { departureTime } : {}),
         ...(arrivalTime ? { arrivalTime } : {}),
         ...(airlineLogoUrl ? { airlineLogoUrl } : {}),
-        price: {
-          amount: flightAmount,
-          currency: brief.currency,
-          isEstimate: true,
-          sourceLabel,
-          checkedAt: meta.checkedAt,
-          ...(flightSourceUrl ? { sourceUrl: flightSourceUrl } : {}),
-        },
+        price: flightPrice,
         bookingLinks: [
           {
             provider: "Google Flights",
@@ -1189,12 +943,11 @@ export function parseRawModelItineraries(
           },
         ],
       },
-      stay: selectedStay,
+      stay,
       stayOptions,
       activities,
       dayByDay,
       sources: [...rawCardSources, ...sanitizedMetaSources],
-      checkedAt: meta.checkedAt,
       providerUsed: meta.providerUsed,
       groundingMode: meta.groundingMode,
     };

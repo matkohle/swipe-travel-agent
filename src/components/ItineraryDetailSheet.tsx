@@ -23,7 +23,7 @@ import {
   X,
 } from "lucide-react";
 import {
-  ACCOMMODATION_LABELS,
+  COMFORT_LABELS,
   CLIMATE_LABELS,
   ItineraryCard,
   PACE_LABELS,
@@ -32,10 +32,13 @@ import {
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
+import { formatPrice } from "@/lib/pricing/price";
 import {
-  formatCheckedTime,
+  describeStay,
   formatDateRange,
   formatFlightStopsLabel,
+  formatPriceSource,
+  hasEstimates,
   formatItinerarySummaryText,
   getActivitiesTotal,
   getBudgetStatus,
@@ -114,7 +117,7 @@ export function ItineraryDetailSheet({
   );
   const selectedStay = stayOptions[activeStayIndex] ?? card.stay;
 
-  const ranges = getPriceRanges(card);
+  const ranges = getPriceRanges(card, selectedStay);
   const activitiesTotal = getActivitiesTotal(card);
   const hasActivities = card.activities.length > 0;
   const selectedExclTotal = Math.round(
@@ -127,7 +130,7 @@ export function ItineraryDetailSheet({
   const isCopied = copiedId === card.id;
   const guestLabel =
     card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
-  const stopsLabel = formatFlightStopsLabel(card.flight.stops);
+  const isEstimatedStay = selectedStay.price.basis === "estimate";
 
   const visibleStayPhotos = (selectedStay.photos ?? []).filter(
     (url) => !failedStayPhotos[url]
@@ -309,7 +312,7 @@ export function ItineraryDetailSheet({
                     {ranges.inclRangeLabel} incl. activities
                   </div>
                 )}
-                {stayOptions.length > 1 && (
+                {stayOptions.length > 1 && !isEstimatedStay && (
                   <div className="mt-1 t-caption-1 t-secondary tabular-nums">
                     Selected stay: {formatMoney(selectedExclTotal, card.currency)}
                     {hasActivities
@@ -441,19 +444,19 @@ export function ItineraryDetailSheet({
                   </div>
                   <p className="t-footnote t-secondary">
                     {card.flight.originIata} → {card.flight.destinationIata} ·{" "}
-                    {stopsLabel} · {card.flight.durationText}
+                    {formatFlightStopsLabel(card.flight.stops)} ·{" "}
+                    {card.flight.durationText}
                   </p>
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <div className="t-headline tabular-nums">
-                  {formatMoney(
-                    card.flight.price.amount,
-                    card.flight.price.currency
-                  )}
+                  {formatPrice(card.flight.price)}
                 </div>
                 <div className="t-caption-2 t-secondary">
-                  {card.flight.isLivePrice ? "live round-trip" : "round-trip"}
+                  {card.flight.isLivePrice
+                    ? "live round-trip"
+                    : "estimated round-trip"}
                 </div>
               </div>
             </div>
@@ -478,8 +481,7 @@ export function ItineraryDetailSheet({
 
             <div className="t-caption-1 t-secondary">
               {card.flight.departureDate} → {card.flight.returnDate} ·{" "}
-              {card.flight.price.sourceLabel} ·{" "}
-              {formatCheckedTime(card.flight.price.checkedAt)}
+              {formatPriceSource(card.flight.price)}
             </div>
 
             <FlightBookingActions
@@ -513,8 +515,9 @@ export function ItineraryDetailSheet({
                 >
                   {stayOptions.map((option, idx) => {
                     const isSelected = idx === activeStayIndex;
-                    const tierLabel =
-                      stayOptions.length === 3
+                    const tierLabel = option.comfortLevel
+                      ? COMFORT_LABELS[option.comfortLevel]
+                      : stayOptions.length === 3
                         ? idx === 0
                           ? "Smart Value"
                           : idx === 1
@@ -569,23 +572,22 @@ export function ItineraryDetailSheet({
                               )}
                           </div>
                           <div className="t-subhead font-semibold truncate">
-                            {option.name}
+                            {option.comfortLevel
+                              ? option.neighborhood
+                              : option.name}
                           </div>
                           <div className="t-caption-2 t-secondary truncate">
-                            {ACCOMMODATION_LABELS[option.type]} ·{" "}
-                            {option.neighborhood}
+                            {describeStay(option)}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2.5 shrink-0">
                           <div className="text-right tabular-nums">
                             <div className="t-subhead font-bold">
-                              {formatMoney(
-                                option.price.amount,
-                                option.price.currency
-                              )}
+                              {formatPrice(option.price)}
                             </div>
                             <div className="t-caption-2 t-secondary">
+                              {option.price.basis === "estimate" && "about "}
                               {formatMoney(
                                 option.nightlyRate,
                                 option.price.currency
@@ -646,20 +648,19 @@ export function ItineraryDetailSheet({
                     )}
                   </div>
                   <p className="t-footnote t-secondary">
-                    {ACCOMMODATION_LABELS[selectedStay.type]} ·{" "}
-                    {selectedStay.neighborhood}
+                    {describeStay(selectedStay)}
                   </p>
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <div className="t-headline tabular-nums">
-                  {formatMoney(
-                    selectedStay.price.amount,
-                    selectedStay.price.currency
-                  )}
+                  {formatPrice(selectedStay.price)}
                 </div>
                 <div className="t-caption-2 tabular-nums t-secondary">
                   {selectedStay.nights}n ·{" "}
+                  {(selectedStay.rooms ?? 1) > 1 &&
+                    `${selectedStay.rooms} rooms · `}
+                  {isEstimatedStay && "about "}
                   {formatMoney(
                     selectedStay.nightlyRate,
                     selectedStay.price.currency
@@ -750,7 +751,7 @@ export function ItineraryDetailSheet({
               </div>
             )}
 
-            {selectedStay.highlights.length > 0 && (
+            {!selectedStay.comfortLevel && selectedStay.highlights.length > 0 && (
               <div className="flex flex-wrap gap-1.5">
                 {selectedStay.highlights.map((highlight) => (
                   <span
@@ -770,8 +771,7 @@ export function ItineraryDetailSheet({
 
             <div className="t-caption-1 t-secondary">
               Check-in {selectedStay.checkIn} · Check-out {selectedStay.checkOut}{" "}
-              · {selectedStay.price.sourceLabel} ·{" "}
-              {formatCheckedTime(selectedStay.price.checkedAt)}
+              · {formatPriceSource(selectedStay.price)}
             </div>
 
             {singleStayLink && (
@@ -882,10 +882,7 @@ export function ItineraryDetailSheet({
                               </div>
                               <div className="text-right shrink-0">
                                 <div className="t-subhead font-semibold tabular-nums">
-                                  {formatMoney(
-                                    act.price.amount,
-                                    act.price.currency
-                                  )}
+                                  {formatPrice(act.price)}
                                 </div>
                               </div>
                             </div>
@@ -895,8 +892,7 @@ export function ItineraryDetailSheet({
                             </p>
 
                             <div className="t-caption-2 t-secondary">
-                              {act.price.sourceLabel} ·{" "}
-                              {formatCheckedTime(act.price.checkedAt)}
+                              {formatPriceSource(act.price)}
                             </div>
 
                             <div className="flex flex-wrap gap-2">
@@ -933,7 +929,7 @@ export function ItineraryDetailSheet({
             {card.sources.length > 0 && (
               <div className="space-y-1.5">
                 <h3 className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                  Grounded Sources
+                  Sources &amp; Links
                 </h3>
                 <div className="divide-y divide-[var(--separator)]">
                   {card.sources.map((src) => (
@@ -967,9 +963,10 @@ export function ItineraryDetailSheet({
                 aria-hidden="true"
               />
               <p className="t-caption-1 t-secondary leading-relaxed">
-                {formatCheckedTime(card.checkedAt)} — No reservations or fares
-                are held. Verify final totals on partner booking pages before
-                checkout.
+                {hasEstimates(card) &&
+                  "Estimated prices are rough ranges, not offers. "}
+                No reservations or fares are held. Verify final totals on
+                partner booking pages before checkout.
               </p>
             </div>
           </section>

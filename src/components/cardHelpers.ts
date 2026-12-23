@@ -1,6 +1,9 @@
+import { formatPrice, formatPriceRange } from "@/lib/pricing/price";
 import {
   ACCOMMODATION_LABELS,
   ItineraryCard,
+  type FlightSummary,
+  type Price,
   StaySummary,
   formatMoney,
 } from "@/types/travel";
@@ -12,15 +15,6 @@ export interface BudgetStatus {
 }
 
 export interface CardPriceRanges {
-  flightPrice: number;
-  minStay: number;
-  maxStay: number;
-  activitiesTotal: number;
-  exclMin: number;
-  exclMax: number;
-  inclMin: number;
-  inclMax: number;
-  isStayRange: boolean;
   exclRangeLabel: string;
   inclRangeLabel: string;
   stayRangeLabel: string;
@@ -36,49 +30,55 @@ export function getStayOptions(card: ItineraryCard): StaySummary[] {
   return [card.stay];
 }
 
+const sumOf = (prices: Price[], end: "low" | "high") =>
+  prices.reduce((sum, price) => sum + price[end], 0);
+
 /**
- * Computes flight + min/max stay ranges excluding and including activities.
+ * Trip totals with and without activities. An estimated stay gives the range of
+ * the chosen comfort level, live stays the range across the listings.
  */
-export function getPriceRanges(card: ItineraryCard): CardPriceRanges {
-  const stayOptions = getStayOptions(card);
-  const stayPrices = stayOptions.map((opt) => Math.max(0, opt.price.amount));
-  const minStay = Math.min(...stayPrices);
-  const maxStay = Math.max(...stayPrices);
-  const flightPrice = Math.max(0, card.flight.price.amount);
-  const activitiesTotal = getActivitiesTotal(card);
+export function getPriceRanges(
+  card: ItineraryCard,
+  selectedStay: StaySummary = card.stay
+): CardPriceRanges {
+  const optionPrices = getStayOptions(card).map((stay) => stay.price);
+  const stayPrices =
+    selectedStay.price.basis === "estimate"
+      ? [selectedStay.price]
+      : optionPrices;
+  const lowOf = (prices: Price[]) => Math.min(...prices.map((p) => p.low));
+  const highOf = (prices: Price[]) => Math.max(...prices.map((p) => p.high));
+  const activities = card.activities.map((activity) => activity.price);
 
-  const exclMin = Math.round(flightPrice + minStay);
-  const exclMax = Math.round(flightPrice + maxStay);
-  const inclMin = Math.round(exclMin + activitiesTotal);
-  const inclMax = Math.round(exclMax + activitiesTotal);
-  const isStayRange = exclMax > exclMin;
-
-  const exclRangeLabel = isStayRange
-    ? `${formatMoney(exclMin, card.currency)} – ${formatMoney(exclMax, card.currency)}`
-    : formatMoney(exclMin, card.currency);
-
-  const inclRangeLabel = isStayRange
-    ? `${formatMoney(inclMin, card.currency)} – ${formatMoney(inclMax, card.currency)}`
-    : formatMoney(inclMin, card.currency);
-
-  const stayRangeLabel = isStayRange
-    ? `${formatMoney(minStay, card.currency)} – ${formatMoney(maxStay, card.currency)}`
-    : formatMoney(minStay, card.currency);
-
+  const low = card.flight.price.low + lowOf(stayPrices);
+  const high = card.flight.price.high + highOf(stayPrices);
   return {
-    flightPrice,
-    minStay,
-    maxStay,
-    activitiesTotal,
-    exclMin,
-    exclMax,
-    inclMin,
-    inclMax,
-    isStayRange,
-    exclRangeLabel,
-    inclRangeLabel,
-    stayRangeLabel,
+    exclRangeLabel: formatPriceRange(low, high, card.currency),
+    inclRangeLabel: formatPriceRange(
+      low + sumOf(activities, "low"),
+      high + sumOf(activities, "high"),
+      card.currency
+    ),
+    stayRangeLabel: formatPriceRange(
+      lowOf(optionPrices),
+      highOf(optionPrices),
+      card.currency
+    ),
   };
+}
+
+/** True when any part of the trip total was not looked up. */
+export function hasEstimates(card: ItineraryCard): boolean {
+  return [card.flight, card.stay, ...card.activities].some(
+    (item) => item.price.basis === "estimate"
+  );
+}
+
+/** "Hotel type · area" for a real listing, what to expect for a comfort level. */
+export function describeStay(stay: StaySummary): string {
+  return stay.comfortLevel
+    ? [...stay.highlights.slice(0, 1), "no specific hotel"].join(" · ")
+    : `${ACCOMMODATION_LABELS[stay.type]} · ${stay.neighborhood}`;
 }
 
 /**
@@ -95,6 +95,7 @@ export function getBudgetStatus(
       ? Math.round(card.estimatedTotal + card.budgetDelta - selectedTotalOverride)
       : Math.round(card.budgetDelta);
 
+  const about = hasEstimates(card) ? "About " : "";
   if (headroom === 0) {
     return {
       isOver: false,
@@ -106,13 +107,13 @@ export function getBudgetStatus(
     return {
       isOver: false,
       isExact: false,
-      label: `Under by ${formatMoney(headroom, card.currency)}`,
+      label: `${about}${formatMoney(headroom, card.currency)} under budget`,
     };
   }
   return {
     isOver: true,
     isExact: false,
-    label: `${formatMoney(Math.abs(headroom), card.currency)} over budget`,
+    label: `${about}${formatMoney(Math.abs(headroom), card.currency)} over budget`,
   };
 }
 
@@ -123,48 +124,55 @@ export function getActivitiesTotal(card: ItineraryCard): number {
   );
 }
 
-/**
- * Formats an ISO timestamp cleanly as "Checked 14:55" without dumping raw ISO strings.
- */
-export function formatCheckedTime(iso: string): string {
-  const trimmed = iso?.trim();
-  if (!trimmed) return "Checked recently";
-  const parsed = new Date(trimmed);
-  if (Number.isNaN(parsed.getTime())) {
-    return "Checked recently";
-  }
+/** Where a price comes from, with the date only if it was looked up. */
+export function formatPriceSource(price: Price): string {
+  return price.checkedAt
+    ? `${price.sourceLabel} · ${formatCheckedTime(price.checkedAt)}`
+    : price.sourceLabel;
+}
+
+/** Formats an ISO timestamp as "Checked 24 Dec, 14:55". */
+function formatCheckedTime(iso: string): string {
+  const parsed = new Date(iso);
+  if (Number.isNaN(parsed.getTime())) return "Check time unknown";
   const timeText = new Intl.DateTimeFormat("en-GB", {
+    day: "numeric",
+    month: "short",
     hour: "2-digit",
     minute: "2-digit",
-    hour12: false,
     hourCycle: "h23",
   }).format(parsed);
   return `Checked ${timeText}`;
 }
 
 export function getLiveGroundingBadge(card: ItineraryCard): {
-  label: "Live Fare" | "Search Grounded" | "Demo Preview";
+  label: "Live Prices" | "Live Fare" | "Live Stay" | "Estimated Prices";
   isLive: boolean;
 } {
-  if (
-    card.flight.isLivePrice ||
-    card.stay.isLivePrice ||
-    card.groundingMode === "live-serpapi" ||
-    card.groundingMode === "live-searchapi" ||
-    card.groundingMode === "live-apify"
-  ) {
-    return { label: "Live Fare", isLive: true };
-  }
-  if (card.groundingMode !== "offline-demo" && card.providerUsed !== "demo") {
-    return { label: "Search Grounded", isLive: true };
-  }
-  return { label: "Demo Preview", isLive: false };
+  const isLiveFlight = card.flight.price.basis === "live";
+  const isLiveStay = card.stay.price.basis === "live";
+  if (isLiveFlight && isLiveStay) return { label: "Live Prices", isLive: true };
+  if (isLiveFlight) return { label: "Live Fare", isLive: true };
+  if (isLiveStay) return { label: "Live Stay", isLive: true };
+  return { label: "Estimated Prices", isLive: false };
 }
 
-export function formatFlightStopsLabel(stops: number): string {
+export function formatFlightStopsLabel(stops: number | undefined): string {
+  if (stops === undefined) return "Stops depend on the flight";
   if (stops === 0) return "Nonstop";
   if (stops === 1) return "1 stop";
   return `${stops} stops`;
+}
+
+/** "Airline · 2h 35m · Nonstop", leaving out what is not known. */
+export function describeFlight(flight: FlightSummary): string {
+  return [
+    flight.airline,
+    flight.departureTime && flight.arrivalTime
+      ? `${flight.departureTime} → ${flight.arrivalTime}`
+      : flight.durationText,
+    ...(flight.stops !== undefined ? [formatFlightStopsLabel(flight.stops)] : []),
+  ].join(" · ");
 }
 
 export function formatDateRange(startIso: string, endIso: string): string {
@@ -223,31 +231,30 @@ export function formatItinerarySummaryText(
 ): string {
   const activeStay = selectedStayOverride ?? card.stay;
   const activitiesTotal = getActivitiesTotal(card);
-  const exclTotal = card.flight.price.amount + activeStay.price.amount;
-  const totalCost = exclTotal + activitiesTotal;
-  const flightCost = formatMoney(
-    card.flight.price.amount,
-    card.flight.price.currency
+  const totalCost =
+    card.flight.price.amount + activeStay.price.amount + activitiesTotal;
+  const ranges = getPriceRanges(
+    { ...card, stayOptions: [activeStay] },
+    activeStay
   );
-  const stayCost = formatMoney(
-    activeStay.price.amount,
-    activeStay.price.currency
-  );
+  const budgetLabel = getBudgetStatus(card, totalCost).label;
+  const describe = (price: Price) =>
+    `${formatPrice(price)}, ${formatPriceSource(price)}`;
 
   const lines = [
     `${card.destinationCity}, ${card.destinationCountry} (${card.destinationIata})`,
     `${formatDateRange(card.resolvedStartDate, card.resolvedEndDate)} · ${card.durationDays} days · ${card.travelers} ${card.travelers === 1 ? "guest" : "guests"}`,
     activitiesTotal > 0
-      ? `Total: ${formatMoney(exclTotal, card.currency)} excl. activities (${formatMoney(totalCost, card.currency)} incl. activities · ${getBudgetStatus(card, totalCost).label})`
-      : `Total: ${formatMoney(exclTotal, card.currency)} (${getBudgetStatus(card, totalCost).label})`,
+      ? `Total: ${ranges.exclRangeLabel} excl. activities (${ranges.inclRangeLabel} incl. activities · ${budgetLabel})`
+      : `Total: ${ranges.exclRangeLabel} (${budgetLabel})`,
     "",
-    `Flight: ${card.flight.airline} — ${card.flight.routeSummary} (${flightCost})`,
-    `Stay: ${activeStay.name} (${ACCOMMODATION_LABELS[activeStay.type]}, ${activeStay.neighborhood}) — ${activeStay.nights} nights (${stayCost})`,
+    `Flight: ${card.flight.airline} — ${card.flight.routeSummary} (${describe(card.flight.price)})`,
+    `Stay: ${activeStay.name} (${describeStay(activeStay)}) — ${activeStay.nights} nights (${describe(activeStay.price)})`,
   ];
 
   if (card.activities.length > 0) {
     lines.push(
-      `Activities (${card.activities.length}): ${formatMoney(activitiesTotal, card.currency)}`
+      `Activities (${card.activities.length}): ${hasEstimates(card) ? "about " : ""}${formatMoney(activitiesTotal, card.currency)}`
     );
   }
 

@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { readSavedTrip } from "@/lib/pricing/migrate";
 import {
   AccommodationTypeSchema,
   AIProviderChoiceSchema,
@@ -217,8 +218,8 @@ export function saveTasteProfile(
 
 export function loadSavedTrips(email?: string | null): ItineraryCard[] {
   const raw = readStoredJson(getScopedStorageKey("saved", email));
-  const parsed = SavedTripsArraySchema.safeParse(raw);
-  return parsed.success ? parsed.data : [];
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => readSavedTrip(item) ?? []);
 }
 
 export function saveSavedTrips(

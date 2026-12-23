@@ -358,7 +358,7 @@ export function useTravelApp() {
         if (useOfflineDemo) {
           parsedResponse = generateOfflineBatch(
             payload,
-            "Offline demo mode active — showing curated itineraries with live partner booking links."
+            "Offline demo mode: curated trips. Prices are rough estimates, not checked fares."
           );
         } else {
           const response = await fetch("/api/itineraries", {
