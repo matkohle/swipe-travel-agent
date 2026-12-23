@@ -321,8 +321,8 @@ export async function generateItineraries(
   if (!baseResponse) {
     const message =
       providerOrder.length === 0
-        ? "Preview mode: add your Gemini or DeepSeek API key in Settings (or configure server env keys) for live AI itinerary discovery. Prices shown are rough estimates."
-        : "Live AI search failed; showing curated offline trips with estimated prices.";
+        ? "These trips are built in. For AI trip ideas, add a Gemini or DeepSeek key in Profile → Advanced."
+        : "AI search failed, so these are built-in trips.";
     baseResponse = generateOfflineBatch(req, message);
     fallbackNotice = message;
   } else {

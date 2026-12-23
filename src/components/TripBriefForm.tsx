@@ -653,7 +653,7 @@ export function TripBriefForm({
               Include Bookable Activities
             </div>
             <div className="t-caption-1 t-secondary mt-0.5">
-              Curated tours and local experiences with partner booking links
+              Tours and local experiences with links to look them up
             </div>
           </div>
           <button
@@ -691,7 +691,7 @@ export function TripBriefForm({
           onClick={() => onLoadDemo()}
           className="apple-btn apple-btn--tinted sm:w-auto"
         >
-          Load Demo Brief
+          Use an Example
         </button>
       </div>
     </form>
@@ -725,9 +725,9 @@ export function TripBriefForm({
               Swipe into your next trip.
             </h1>
             <p className="t-subhead t-secondary max-w-[52ch]">
-              Set your departure, real budget, and dates once. Drift curates
-              grounded flight, stay, and activity itineraries that adapt with
-              every swipe.
+              Set your departure, budget and dates. Drift shows trips that fit
+              and learns from every swipe. Prices are estimates unless they are
+              marked live.
             </p>
           </header>
 

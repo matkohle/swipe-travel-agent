@@ -264,6 +264,6 @@ export function formatItinerarySummaryText(
   }
 
   lines.push("", `Trade-off: ${card.honestTradeOff}`);
-  lines.push("Verify live totals on booking partner pages before checkout.");
+  lines.push("Check the final price on the booking site before you pay.");
   return lines.join("\n");
 }

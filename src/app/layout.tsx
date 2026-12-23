@@ -3,8 +3,7 @@ import "./globals.css";
 
 export const metadata: Metadata = {
   title: "Drift — Travel, Distilled",
-  description:
-    "Real flights. Exact Airbnb & hotel listings. Strictly under your budget.",
+  description: "Swipe your next trip. Honest prices. No sign-up.",
   applicationName: "Drift",
   appleWebApp: {
     capable: true,

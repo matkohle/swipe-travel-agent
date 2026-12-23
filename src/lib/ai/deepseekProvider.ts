@@ -147,7 +147,7 @@ export async function generateWithDeepSeek(
       ? {}
       : {
           notice:
-            "DeepSeek generated estimates without live search results — verify exact fares on partner sites.",
+            "DeepSeek generated estimates without live search results — check fares on the booking site.",
         }),
   };
 }

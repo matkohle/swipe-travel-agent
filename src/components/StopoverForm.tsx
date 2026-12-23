@@ -276,11 +276,11 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
       <div className="space-y-2">
         <button type="submit" className="apple-btn apple-btn--prominent w-full">
           <Route className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-          <span>{isDemo ? "Compare with Demo Prices" : "Compare Stopovers"}</span>
+          <span>Compare Stopovers</span>
         </button>
         <p className="t-caption-1 t-secondary text-center">
           {isDemo
-            ? "Demo prices are invented and use no API searches."
+            ? "Prices are estimates from distance, season and city, not checked fares."
             : "Uses up to 14 searches from your travel data key."}
         </p>
       </div>

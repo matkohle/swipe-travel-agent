@@ -28,8 +28,7 @@ import {
   UserApiKeys,
 } from "@/types/travel";
 
-interface KeyVaultViewProps {
-  embedded?: boolean;
+export interface KeyVaultViewProps {
   apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
   selectedProvider: AIProviderChoice;
@@ -76,7 +75,6 @@ function sanitizeKeysDraft(draft: UserApiKeys): UserApiKeys {
 }
 
 export function KeyVaultView({
-  embedded = false,
   apiKeys,
   providerStatus,
   selectedProvider,
@@ -143,10 +141,10 @@ export function KeyVaultView({
         : "auto";
 
   const activeAiSummary = (() => {
-    const geminiLabel = `${hasByokGemini ? "BYOK" : "Server"} Gemini (${
+    const geminiLabel = `${hasByokGemini ? "Your" : "Server"} Gemini (${
       draft.geminiModel || providerStatus?.defaultGeminiModel || "gemini-3.5-flash-lite"
     })`;
-    const deepSeekLabel = `${hasByokDeepSeek ? "BYOK" : "Server"} DeepSeek`;
+    const deepSeekLabel = `${hasByokDeepSeek ? "Your" : "Server"} DeepSeek`;
 
     if (effectiveSelectedProvider === "deepseek" && hasDeepSeek) {
       return `${deepSeekLabel} · Active`;
@@ -162,7 +160,7 @@ export function KeyVaultView({
     if (hasGemini) return geminiLabel;
     if (hasDeepSeek) return deepSeekLabel;
     if (hasAnyAiKey) return "Configured";
-    return "Demo Fallback";
+    return "None (built-in trips)";
   })();
 
   const isServerKeyActive = (provider: KeyTestProvider): boolean => {
@@ -216,7 +214,7 @@ export function KeyVaultView({
       return diagnostics.travelDataEngine;
     }
     if (hasLiveTravelEngine) return "Active";
-    return "None (Search Links)";
+    return "None (estimates)";
   })();
 
   const handleTest = async (cfg: KeyFieldConfig) => {
@@ -520,18 +518,8 @@ export function KeyVaultView({
   };
 
   return (
-    <section aria-label="API Keys Vault" className="space-y-5">
-      {!embedded && (
-        <header className="px-1">
-          <h1 className="t-large-title tracking-tight">Keys Vault</h1>
-          <p className="t-subhead t-secondary mt-0.5">
-            Bring your own AI and live flight/stay API keys for real-time fares
-            and direct Airbnb listings.
-          </p>
-        </header>
-      )}
-
-      {/* Live Stack Status Header Card */}
+    <section aria-label="Your keys" className="space-y-5">
+      {/* Status Header Card */}
       <div className="apple-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -541,7 +529,7 @@ export function KeyVaultView({
               strokeWidth={2}
               aria-hidden="true"
             />
-            <h2 className="t-headline">Live Stack Status</h2>
+            <h2 className="t-headline">Your Keys</h2>
           </div>
           {savedToast && (
             <span
@@ -570,7 +558,7 @@ export function KeyVaultView({
             />
             <div className="min-w-0">
               <div className="t-caption-1 font-medium t-secondary">
-                Active AI Brain
+                AI trip ideas
               </div>
               <div className="t-subhead font-semibold truncate mt-0.5">
                 {activeAiSummary}
@@ -586,7 +574,7 @@ export function KeyVaultView({
               className="h-4.5 w-4.5 shrink-0 mt-0.5"
               style={{
                 color:
-                  activeTravelEngineSummary === "None (Search Links)"
+                  activeTravelEngineSummary === "None (estimates)"
                     ? "var(--orange-text)"
                     : "var(--green-text)",
               }}
@@ -595,7 +583,7 @@ export function KeyVaultView({
             />
             <div className="min-w-0">
               <div className="t-caption-1 font-medium t-secondary">
-                Live Travel Engine
+                Live prices
               </div>
               <div className="t-subhead font-semibold truncate mt-0.5">
                 {activeTravelEngineSummary}
@@ -610,14 +598,14 @@ export function KeyVaultView({
           style={{ background: "var(--bg-grouped)" }}
         >
           <div className="min-w-0">
-            <div className="t-subhead font-semibold">Active AI Brain</div>
+            <div className="t-subhead font-semibold">AI provider</div>
             <p className="t-caption-1 t-secondary">
-              Switch immediately between Auto fallback, Gemini, and DeepSeek.
+              Auto uses the second one when the first one fails.
             </p>
           </div>
           <div
             role="group"
-            aria-label="Choose active AI brain"
+            aria-label="Choose AI provider"
             className="apple-segmented shrink-0 self-start sm:self-auto"
           >
             {(
@@ -672,26 +660,26 @@ export function KeyVaultView({
       </div>
 
       <form onSubmit={handleSaveAndRefresh} className="space-y-5">
-        {/* AI Brain (BYOK) Section */}
+        {/* AI Keys */}
         <section aria-labelledby={`${sectionId}-ai-heading`}>
           <h2
             id={`${sectionId}-ai-heading`}
             className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
           >
-            AI Brain (BYOK)
+            AI Trip Ideas
           </h2>
           <div className="apple-card overflow-hidden">
             {AI_KEY_FIELDS.map((cfg, idx) => renderKeyRow(cfg, idx))}
           </div>
         </section>
 
-        {/* Live Flights & Exact Airbnb Listings (BYOK) Section */}
+        {/* Flight and Stay Keys */}
         <section aria-labelledby={`${sectionId}-travel-heading`}>
           <h2
             id={`${sectionId}-travel-heading`}
             className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
           >
-            Live Flights &amp; Exact Airbnb Listings (BYOK)
+            Live Flight and Stay Prices
           </h2>
           <div className="apple-card overflow-hidden">
             {TRAVEL_KEY_FIELDS.map((cfg, idx) => renderKeyRow(cfg, idx))}
@@ -774,7 +762,7 @@ export function KeyVaultView({
                   className="t-subhead font-semibold"
                   style={{ color: "var(--red-text)" }}
                 >
-                  Clear all saved BYOK API keys?
+                  Clear all your saved keys?
                 </div>
                 <p className="t-caption-1 t-secondary mt-0.5">
                   Removes Gemini, DeepSeek, SerpApi, SearchApi, and Apify keys

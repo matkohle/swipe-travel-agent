@@ -4,8 +4,7 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Drift — Travel, Distilled",
     short_name: "Drift",
-    description:
-      "Real flights, exact Airbnb & hotel listings, and adaptive taste discovery strictly under your budget.",
+    description: "Swipe your next trip. Honest prices. No sign-up.",
     start_url: "/",
     display: "standalone",
     background_color: "#f2f2f7",

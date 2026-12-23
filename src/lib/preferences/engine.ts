@@ -478,3 +478,59 @@ export function resetLearnedTaste(
   removeStoredKey(getScopedStorageKey("taste", email));
   return createInitialTasteProfile();
 }
+
+function addScores<K extends string>(
+  a: Record<K, number>,
+  b: Record<K, number>
+): Record<K, number> {
+  const sum = { ...a };
+  for (const key of Object.keys(b) as K[]) {
+    sum[key] = clampScore((sum[key] ?? 0) + b[key]);
+  }
+  return sum;
+}
+
+/** Joins two profiles of the same person, as if all swipes had been made in one place. */
+export function mergeTasteProfiles(
+  a: LearnedTasteProfile,
+  b: LearnedTasteProfile
+): LearnedTasteProfile {
+  if (b.totalSwipes === 0) return a;
+  if (a.totalSwipes === 0) return b;
+
+  const weigh = (part: keyof LearnedTasteProfile["budgetSplitPreference"]) =>
+    a.budgetSplitPreference[part] * a.totalSwipes +
+    b.budgetSplitPreference[part] * b.totalSwipes;
+  const dislikeReasonCounts = { ...a.dislikeReasonCounts };
+  for (const reason of DislikeReasonSchema.options) {
+    dislikeReasonCounts[reason] += b.dislikeReasonCounts[reason];
+  }
+
+  return {
+    version: 1,
+    totalSwipes: a.totalSwipes + b.totalSwipes,
+    rightSwipes: a.rightSwipes + b.rightSwipes,
+    leftSwipes: a.leftSwipes + b.leftSwipes,
+    styleScores: addScores(a.styleScores, b.styleScores),
+    climateScores: addScores(a.climateScores, b.climateScores),
+    paceScores: addScores(a.paceScores, b.paceScores),
+    accommodationScores: addScores(a.accommodationScores, b.accommodationScores),
+    budgetSplitPreference: normalizeBudgetSplit(
+      weigh("flightWeight"),
+      weigh("stayWeight"),
+      weigh("activitiesWeight")
+    ),
+    dislikeReasonCounts,
+    excludedDestinations: b.excludedDestinations.reduce(
+      addUniqueString,
+      a.excludedDestinations
+    ),
+    savedDestinationIds: b.savedDestinationIds.reduce(
+      addUniqueString,
+      a.savedDestinationIds
+    ),
+    recentSignals: [...a.recentSignals, ...b.recentSignals]
+      .sort((x, y) => y.timestamp.localeCompare(x.timestamp))
+      .slice(0, MAX_RECENT_SIGNALS),
+  };
+}

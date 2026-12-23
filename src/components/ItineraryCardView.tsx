@@ -73,7 +73,7 @@ export function ItineraryCardView({
       card.stay.name.toLowerCase().includes("airbnb"));
 
   const stayTypeLabel = isAirbnbDirect
-    ? "Exact Airbnb"
+    ? "Airbnb listing"
     : ACCOMMODATION_LABELS[card.stay.type];
 
   const stayPreviewLine = card.stay.comfortLevel

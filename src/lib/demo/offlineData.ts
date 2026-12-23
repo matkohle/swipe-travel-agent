@@ -2792,8 +2792,8 @@ export function generateOfflineBatch(
     generatedAt: new Date().toISOString(),
     notice,
     diagnostics: {
-      aiProvider: "Offline Curated",
-      travelDataEngine: "Offline Demo",
+      aiProvider: "none",
+      travelDataEngine: "none",
       livePriceCount: 0,
       directListingCount: 0,
     },
@@ -2823,7 +2823,7 @@ export function generateOfflineBatch(
     return respond(
       [],
       customNotice ??
-        `You've explored all ${OFFLINE_TEMPLATES.length} curated offline itineraries. Reset your taste profile or adjust filters to revisit destinations.`
+        `You've seen all built-in trips for this search. Reset your taste profile to see them again.`
     );
   }
 
@@ -2870,7 +2870,7 @@ export function generateOfflineBatch(
     ),
     describeRegionGap(ranked, brief),
     customNotice ??
-      "Curated offline trips. Prices are rough estimates, not checked fares.",
+      "Built-in trips. Prices are rough estimates, not checked fares.",
   ]
     .filter(Boolean)
     .join(" ");
