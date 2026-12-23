@@ -39,7 +39,7 @@ function DemoBadge() {
       className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
       style={{ background: "var(--fill-2)", color: "var(--orange-text)" }}
     >
-      Demo prices
+      Estimate
     </span>
   );
 }
@@ -274,7 +274,12 @@ function OptionCard({
   );
 }
 
-function getVerdict({ options, beatsBaseline, request }: StopoverResponse): string {
+function getVerdict({
+  options,
+  beatsBaseline,
+  request,
+  priceSource,
+}: StopoverResponse): string {
   if (options.length === 0) return "No stopover could be priced.";
   if (beatsBaseline === null) {
     return "These stopovers can't be fully compared with the normal round trip.";
@@ -285,10 +290,13 @@ function getVerdict({ options, beatsBaseline, request }: StopoverResponse): stri
   const best = options.reduce((a, b) =>
     (b.netDifference ?? 0) < (a.netDifference ?? 0) ? b : a
   );
-  return `Stopping in ${best.stopover.city} makes the whole trip ${formatMoney(
+  const saving = formatMoney(
     Math.abs(best.netDifference ?? 0),
     request.currency
-  )} cheaper.`;
+  );
+  return priceSource === "demo"
+    ? `By our rough estimate, stopping in ${best.stopover.city} could make the whole trip about ${saving} cheaper.`
+    : `Stopping in ${best.stopover.city} makes the whole trip ${saving} cheaper.`;
 }
 
 export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
@@ -305,7 +313,8 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
       {isDemo && (
         <div className="rounded-[16px] px-4 py-3" style={CELL_STYLE}>
           <Note icon={Info}>
-            Demo prices: invented for this preview and not bookable.
+            Rough estimates from distance, season and city cost level. No fare or
+            hotel was checked, so treat the comparison as a hint.
           </Note>
         </div>
       )}

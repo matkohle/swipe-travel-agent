@@ -84,7 +84,7 @@ interface ShowcaseCard {
   imageUrl: string;
   accentColor: string;
   glassBadge: string;
-  priceLabel: string;
+  durationLabel: string;
   metaLabel: string;
   restRotate: number;
 }
@@ -98,9 +98,9 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     imageUrl:
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/4/41/Lisbon_%2836831596786%29_%28cropped%29.jpg/3840px-Lisbon_%2836831596786%29_%28cropped%29.jpg",
     accentColor: "#C86D51",
-    glassBadge: "Live Fare · €184",
-    priceLabel: "€890 total",
-    metaLabel: "TAP · Nonstop · 5d",
+    glassBadge: "Example trip",
+    durationLabel: "5 days",
+    metaLabel: "City & coast",
     restRotate: -4.5,
   },
   {
@@ -111,9 +111,9 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     imageUrl:
       "https://upload.wikimedia.org/wikipedia/commons/f/f4/San_Sebasti%C3%A1n_-_Ayuntamiento_10.jpg",
     accentColor: "#1F6E8C",
-    glassBadge: "Exact Airbnb · €112/nt",
-    priceLabel: "€945 total",
-    metaLabel: "★ 4.94 · Superhost",
+    glassBadge: "Example trip",
+    durationLabel: "4 days",
+    metaLabel: "Beach & food",
     restRotate: 0,
   },
   {
@@ -124,9 +124,9 @@ const SHOWCASE_CARDS: ShowcaseCard[] = [
     imageUrl:
       "https://thumb.wikimedia.org/wikipedia/commons/thumb/a/ae/Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg/3840px-Kiyomizu-dera%2C_Kyoto%2C_November_2016_-02.jpg",
     accentColor: "#A64B3A",
-    glassBadge: "Under by €210",
-    priceLabel: "€1,490 total",
-    metaLabel: "ANA · Direct · 7d",
+    glassBadge: "Example trip",
+    durationLabel: "7 days",
+    metaLabel: "Temples & tea",
     restRotate: 4.5,
   },
 ];
@@ -931,7 +931,7 @@ export function LandingPage({
                     </p>
                     <div className="flex items-center justify-between gap-2 pt-0.5">
                       <span className="t-subhead font-bold tabular-nums">
-                        {card.priceLabel}
+                        {card.durationLabel}
                       </span>
                       <span className="t-caption-1 t-secondary tabular-nums">
                         {card.metaLabel}

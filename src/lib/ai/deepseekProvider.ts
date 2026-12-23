@@ -130,8 +130,6 @@ export async function generateWithDeepSeek(
     providerUsed: "deepseek",
     groundingMode,
     sources,
-    checkedAt: searchResult.checkedAt,
-    hasGroundedPricing,
   });
 
   const itineraries = filterValidUniqueItineraries(parsed, req);

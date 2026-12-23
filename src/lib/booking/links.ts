@@ -405,8 +405,8 @@ export function buildStayBookingLinks(params: {
   checkIn: string;
   checkOut: string;
   travelers: number;
-  maxNightlyBudget?: number;
   currency: Currency;
+  /** Only for a real listing; without it the link searches the area. */
   stayName?: string;
   stayType?: AccommodationType;
   neighborhood?: string;
@@ -470,25 +470,17 @@ export function buildStayBookingLinks(params: {
     neighborhood.trim().toLowerCase() !== "central"
       ? neighborhood.trim()
       : undefined;
-  const isSynthesizedStayName = Boolean(
-    trimmedStayName &&
-      /Smart (Stay|Residence)|Grand .* Residence|Atelier .* Suites|Central .* Boutique Stay/i.test(
-        trimmedStayName
-      )
-  );
-
   const query =
     stayType === "airbnb-apartment"
       ? [
           "vacation rentals",
-          trimmedNeighborhood ??
-            (!isSynthesizedStayName ? trimmedStayName : undefined),
+          trimmedNeighborhood ?? trimmedStayName,
           city,
           country,
         ]
           .filter(Boolean)
           .join(" ")
-      : !isSynthesizedStayName && trimmedStayName
+      : trimmedStayName
         ? [trimmedStayName, city, country].filter(Boolean).join(", ")
         : ["hotels", trimmedNeighborhood, city, country]
             .filter(Boolean)
@@ -501,7 +493,7 @@ export function buildStayBookingLinks(params: {
   return [
     {
       provider: "Google Hotels",
-      label: "Book on Google Hotels",
+      label: "Search on Google Hotels",
       url: googleHotelsUrl,
       kind: "partner-search",
     },
@@ -654,14 +646,6 @@ export function attachVerifiedBookingLinks(
     const sanitizedPhotos = stayItem.photos
       ?.map((photo) => sanitizeExternalUrl(photo))
       .filter((photo): photo is string => Boolean(photo));
-    const maxNightlyBudget =
-      stayItem.nightlyRate > 0
-        ? Math.max(
-            stayItem.nightlyRate * 1.15,
-            Math.round((brief.totalBudget * 0.45) / durationDays)
-          )
-        : Math.round((brief.totalBudget * 0.5) / durationDays);
-
     const normalizedStay: StaySummary = {
       ...stayItem,
       nights: durationDays,
@@ -688,9 +672,8 @@ export function attachVerifiedBookingLinks(
         checkIn: resolved.startDate,
         checkOut: resolved.endDate,
         travelers: brief.travelers,
-        maxNightlyBudget,
         currency: brief.currency,
-        stayName: stayItem.name,
+        ...(stayItem.isLivePrice ? { stayName: stayItem.name } : {}),
         stayType: stayItem.type,
         neighborhood: stayItem.neighborhood,
         directUrl: formattedStayDirectUrl,

@@ -2776,7 +2776,11 @@ export function generateOfflineBatch(
     count = 4,
     batchIndex = 0,
   } = req;
-  const dates = resolveTripDates(brief);
+  const resolved = resolveTripDates(brief);
+  const dates: TripDates = {
+    ...resolved,
+    durationDays: Math.min(30, resolved.durationDays),
+  };
 
   const respond = (
     itineraries: ItineraryCard[],
@@ -2935,7 +2939,8 @@ export function generateDiscoverFeed({
     filter === "weekend"
       ? addDaysToIso(startDate, 3)
       : baseDates.endDate;
-  const durationDays = filter === "weekend" ? 3 : baseDates.durationDays;
+  const durationDays =
+    filter === "weekend" ? 3 : Math.min(30, baseDates.durationDays);
   const dates: TripDates = { startDate, endDate, durationDays };
   const feedBrief: TripBrief =
     filter === "weekend"

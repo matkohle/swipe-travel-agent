@@ -538,7 +538,7 @@ export const StopoverPriceSourceSchema = z.enum(["live", "demo"]);
 export const StopoverFlightSchema = z.object({
   leg: FlightLegRequestSchema,
   airline: z.string(),
-  stops: z.number().int().nonnegative(),
+  stops: z.number().int().nonnegative().optional(),
   durationText: z.string(),
 });
 export type StopoverFlight = z.infer<typeof StopoverFlightSchema>;
@@ -595,7 +595,7 @@ export const StopoverResponseSchema = z.object({
     .object({
       flightPrice: z.number().nonnegative(),
       airline: z.string(),
-      stops: z.number().int().nonnegative(),
+      stops: z.number().int().nonnegative().optional(),
       durationText: z.string(),
       ticket: StopoverTicketSchema,
       destinationStay: StopoverStaySchema.optional(),

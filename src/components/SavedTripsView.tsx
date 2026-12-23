@@ -17,12 +17,13 @@ import {
 import { ItineraryCard, formatMoney } from "@/types/travel";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
-  formatCheckedTime,
+  describeFlight,
   formatDateRange,
-  formatFlightStopsLabel,
   formatItinerarySummaryText,
-  getActivitiesTotal,
+  formatPriceSource,
   getBudgetStatus,
+  getPriceRanges,
+  hasEstimates,
 } from "@/components/cardHelpers";
 
 interface SavedTripsViewProps {
@@ -56,8 +57,8 @@ export function SavedTripsView({
 
     return {
       count: savedTrips.length,
-      lowestLabel: formatMoney(lowestTrip.estimatedTotal, lowestTrip.currency),
-      avgPerDayLabel: formatMoney(avgPerDay, savedTrips[0].currency),
+      lowestLabel: `${hasEstimates(lowestTrip) ? "~" : ""}${formatMoney(lowestTrip.estimatedTotal, lowestTrip.currency)}`,
+      avgPerDayLabel: `${savedTrips.some(hasEstimates) ? "~" : ""}${formatMoney(avgPerDay, savedTrips[0].currency)}`,
     };
   }, [savedTrips]);
 
@@ -162,6 +163,7 @@ export function SavedTripsView({
           <div className="space-y-3.5">
             {savedTrips.map((card) => {
               const budgetStatus = getBudgetStatus(card);
+              const ranges = getPriceRanges({ ...card, stayOptions: [card.stay] });
               const isCopied = copiedId === card.id;
               const fallbackSrc =
                 card.heroImageFallbackUrl ||
@@ -224,10 +226,7 @@ export function SavedTripsView({
 
                         <div className="text-right shrink-0">
                           <div className="t-title-3 tabular-nums font-bold">
-                            {formatMoney(
-                              card.flight.price.amount + card.stay.price.amount,
-                              card.currency
-                            )}
+                            {ranges.exclRangeLabel}
                             {card.activities.length > 0 && (
                               <span className="ml-1 t-caption-2 font-normal t-secondary">
                                 excl. act.
@@ -236,13 +235,7 @@ export function SavedTripsView({
                           </div>
                           {card.activities.length > 0 && (
                             <div className="t-caption-2 t-secondary tabular-nums">
-                              {formatMoney(
-                                card.flight.price.amount +
-                                  card.stay.price.amount +
-                                  getActivitiesTotal(card),
-                                card.currency
-                              )}{" "}
-                              incl. activities
+                              {ranges.inclRangeLabel} incl. activities
                             </div>
                           )}
                           <span
@@ -279,14 +272,14 @@ export function SavedTripsView({
                         <span className="inline-flex items-center gap-1">
                           <Plane className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                           <span>
-                            {card.flight.airline} · {formatFlightStopsLabel(card.flight.stops)}
+                            {describeFlight(card.flight)}
                           </span>
                         </span>
                         <span className="inline-flex items-center gap-1 truncate max-w-full">
                           <BedDouble className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                           <span className="truncate">{card.stay.name}</span>
                         </span>
-                        <span>· {formatCheckedTime(card.checkedAt)}</span>
+                        <span>· {formatPriceSource(card.flight.price)}</span>
                       </div>
 
                       {/* Actions */}
