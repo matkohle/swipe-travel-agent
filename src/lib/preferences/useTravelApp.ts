@@ -78,7 +78,7 @@ export interface PassPromptState {
 
 const LIVE_ENGINE_LOADING_STAGES = [
   "Querying live flights...",
-  "Fetching exact stays & photos...",
+  "Fetching stays & photos...",
   "Calibrating to your budget...",
 ] as const;
 
@@ -1423,7 +1423,7 @@ export function useTravelApp() {
     addVisitorData,
     hasHiddenAccountTrips,
 
-    // Scoped Trip Brief, Taste, Saved, Deck & BYOK Vault
+    // This person's brief, taste, saved trips, deck and keys
     brief,
     hasCompletedOnboarding,
     setHasCompletedOnboarding: updateOnboardingStatus,

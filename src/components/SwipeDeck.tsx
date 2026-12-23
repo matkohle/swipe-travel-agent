@@ -59,7 +59,7 @@ const DISLIKE_REASONS: DislikeReason[] = [
 
 const LIVE_LOADING_STAGES = [
   "Querying live flights...",
-  "Fetching exact stays & photos...",
+  "Fetching stays & photos...",
   "Calibrating to your budget...",
 ];
 

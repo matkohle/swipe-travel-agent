@@ -908,7 +908,7 @@ export function parseRawModelItineraries(
       pace: normalizePace(rec.pace),
       honestTradeOff:
         asCleanString(rec.honestTradeOff) ??
-        "Seasonal flight and stay pricing; verify live totals on booking partners.",
+        "Seasonal flight and stay pricing; check the final price on the booking site.",
       whyThisFits:
         asCleanString(rec.whyThisFits) ??
         `Matches your departure from ${brief.originCity} and preferred travel rhythm.`,
