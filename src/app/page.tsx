@@ -5,6 +5,7 @@ import { SlidersHorizontal } from "lucide-react";
 import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
 import { DriftLogo } from "@/components/DriftLogo";
+import { KeySetupFlow } from "@/components/KeySetupFlow";
 import { LandingPage } from "@/components/LandingPage";
 import { AppShell } from "@/components/AppShell";
 import { TripBriefForm } from "@/components/TripBriefForm";
@@ -57,6 +58,9 @@ export default function HomePage() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
+    isKeySetupPending,
+    finishKeySetup,
+    deleteAccount,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,
@@ -114,6 +118,26 @@ export default function HomePage() {
     apiKeys.deepseekApiKey,
     providerStatus,
   ]);
+
+  /** Nothing from one person's session may stay on screen for the next one. */
+  const resetView = () => {
+    stopover.reset();
+    setSearchMode("discover");
+    setIsEditingSearch(false);
+    setIsBriefModalOpen(false);
+    setDetailTarget(null);
+  };
+
+  const handleSignOut = async () => {
+    await signOut();
+    resetView();
+  };
+
+  const handleDeleteAccount = async () => {
+    const isDeleted = await deleteAccount();
+    if (isDeleted) resetView();
+    return isDeleted;
+  };
 
   const openBriefEditor = () => {
     setDetailTarget(null);
@@ -185,6 +209,23 @@ export default function HomePage() {
     );
   }
 
+  // First start: get the keys the server does not already provide
+  const setupNeedsFlightKey =
+    !providerStatus || needsFlightKey({}, providerStatus);
+  const setupNeedsAiKey = !providerStatus?.configured.length;
+  if (isKeySetupPending && (setupNeedsFlightKey || setupNeedsAiKey)) {
+    return (
+      <KeySetupFlow
+        needsFlightKey={setupNeedsFlightKey}
+        needsAiKey={setupNeedsAiKey}
+        apiKeys={apiKeys}
+        onTestApiKey={testApiKey}
+        onSaveApiKeys={saveApiKeys}
+        onFinish={finishKeySetup}
+      />
+    );
+  }
+
   return (
     <>
       <AppShell
@@ -202,7 +243,7 @@ export default function HomePage() {
         onOpenBriefEditor={openBriefEditor}
         onOpenKeys={openKeys}
         onOpenSettings={openSettings}
-        onSignOut={signOut}
+        onSignOut={handleSignOut}
         onClearNotice={clearNotice}
       >
         {activeTab === "discover" && (
@@ -341,7 +382,8 @@ export default function HomePage() {
             user={user}
             activeSection={profileSection}
             onSelectSection={setProfileSection}
-            onSignOut={signOut}
+            onSignOut={handleSignOut}
+            onDeleteAccount={handleDeleteAccount}
             brief={brief}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}

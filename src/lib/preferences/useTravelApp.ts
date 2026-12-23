@@ -44,7 +44,9 @@ import {
   clearApiKeys as clearStoredApiKeys,
   createInitialTasteProfile,
   hasStoredTripBrief,
+  deleteUserData,
   loadApiKeys,
+  loadKeySetupDone,
   loadCustomGoogleClientId,
   loadOnboarded,
   loadPreferredProvider,
@@ -53,6 +55,7 @@ import {
   loadTripBrief,
   normalizeUserApiKeys,
   saveApiKeys as saveStoredApiKeys,
+  saveKeySetupDone,
   saveCustomGoogleClientId,
   saveOnboarded,
   savePreferredProvider,
@@ -227,6 +230,7 @@ export function useTravelApp() {
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
   const [apiKeys, setApiKeysState] = useState<UserApiKeys>({});
+  const [isKeySetupPending, setIsKeySetupPending] = useState(false);
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(
     null
   );
@@ -474,6 +478,7 @@ export function useTravelApp() {
     setDeck([]);
     setSelectedProviderState("auto");
     setApiKeysState({});
+    setIsKeySetupPending(false);
     setError(null);
     setNotice(null);
     setDiagnostics(null);
@@ -519,6 +524,8 @@ export function useTravelApp() {
       setSavedTrips(storedSaved);
       setSelectedProviderState(storedProvider);
       setApiKeysState(storedApiKeys);
+      // Only for a first start in this browser, never for someone already using Drift here.
+      setIsKeySetupPending(!effectiveOnboarded && !loadKeySetupDone(email));
       setDeck([]);
       setError(null);
       setNotice(null);
@@ -840,6 +847,33 @@ export function useTravelApp() {
     setAuthError(null);
     resetInMemoryWorkspace();
   }, [resetInMemoryWorkspace]);
+
+  /**
+   * Signs out and deletes everything stored for this person in this browser. Drift keeps no
+   * account data on its server. Returns false, with nothing deleted, if signing out failed.
+   */
+  const deleteAccount = useCallback(async (): Promise<boolean> => {
+    const email = userRef.current?.email;
+    if (!email) return false;
+    try {
+      const response = await fetch("/api/auth/logout", { method: "POST" });
+      if (!response.ok) return false;
+    } catch {
+      return false;
+    }
+    authEpochRef.current += 1;
+    userRef.current = null;
+    resetInMemoryWorkspace();
+    deleteUserData(email);
+    setUser(null);
+    setAuthError(null);
+    return true;
+  }, [resetInMemoryWorkspace]);
+
+  const finishKeySetup = useCallback(() => {
+    saveKeySetupDone(userRef.current?.email);
+    setIsKeySetupPending(false);
+  }, []);
 
   const setSelectedProvider = useCallback(
     (
@@ -1459,6 +1493,9 @@ export function useTravelApp() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
+    isKeySetupPending,
+    finishKeySetup,
+    deleteAccount,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,

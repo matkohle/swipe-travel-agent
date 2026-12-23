@@ -14,6 +14,9 @@
 - **Bring Your Own API Key (BYOK) Vault (`Keys` Tab)**:
   - **AI Brains**: Gemini API Key (`gemini-3.5-flash-lite` with automatic model cascade fallback, resolving the legacy `gemini-2.5-flash` 404 for new users) and DeepSeek API Key.
   - **Live Flights & Exact Airbnb/Hotel Listings**: SerpApi (`google_flights` + `booking_token` checkout handoff, `airbnb`, `google_hotels`), SearchApi (`google_flights` + direct `airbnb.com/rooms/<id>` listings & photos), and optional Apify token — each with an instant **Test** verification button.
+- **First-Start Key Setup & Account Deletion**:
+  - New users are guided page by page to the keys the server does not already provide, with links and a key check. Every step can be skipped.
+  - **Profile → Settings → Delete Account** signs out and deletes that person's data from the current browser. Drift stores no account data on its server.
 - **A to B with Stopover (Search tab)**:
   - Compares the normal round trip with trips that stop for a few days on the way, on one multi-city ticket or separate tickets, including the cost of the extra nights.
   - Uses at most 14 provider searches per comparison. Prices come only from SerpApi or SearchApi; the AI only describes the cities. Offline demo prices are labelled as such.
