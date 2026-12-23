@@ -26,27 +26,22 @@ import {
   type TripBrief,
   type UserApiKeys,
 } from "@/types/travel";
-import {
-  generateDiscoverFeed,
-  generateOfflineBatch,
-  type DiscoverFilter,
-} from "@/lib/demo/offlineData";
+import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import {
   applyDislikeReason,
   computeTasteInsights,
+  forgetPasses,
   recordSwipe,
   resetLearnedTaste,
   type TasteInsights,
 } from "@/lib/preferences/engine";
 import {
   DEFAULT_TRIP_BRIEF,
-  DEMO_TRIP_BRIEF,
   clearApiKeys as clearStoredApiKeys,
   createInitialTasteProfile,
   hasStoredTripBrief,
   deleteUserData,
   loadApiKeys,
-  loadKeySetupDone,
   loadCustomGoogleClientId,
   loadOnboarded,
   loadPreferredProvider,
@@ -55,7 +50,6 @@ import {
   loadTripBrief,
   normalizeUserApiKeys,
   saveApiKeys as saveStoredApiKeys,
-  saveKeySetupDone,
   saveCustomGoogleClientId,
   saveOnboarded,
   savePreferredProvider,
@@ -63,32 +57,45 @@ import {
   saveTasteProfile,
   saveTripBrief,
 } from "@/lib/preferences/storage";
+import { canSearchLive } from "@/lib/preferences/liveAccess";
+import {
+  findVisitorData,
+  hasAccountTrips,
+  moveVisitorDataToAccount,
+} from "@/lib/preferences/visitorData";
 
-export type AppTab = "discover" | "search" | "saved" | "profile";
-export type ProfileSection = "taste" | "keys" | "settings";
+export type AppTab = "deck" | "stopover" | "saved" | "profile";
+export type ProfileSection = "taste" | "settings" | "advanced";
 
 export interface PassPromptState {
   card: ItineraryCard;
   expiresAt: number;
 }
 
+/** What the last swipe changed, so that it can be taken back. */
+interface LastSwipe {
+  card: ItineraryCard;
+  tasteBefore: LearnedTasteProfile;
+  isNewlySaved: boolean;
+}
+
 const LIVE_ENGINE_LOADING_STAGES = [
-  "Querying live flights...",
-  "Fetching exact stays & photos...",
-  "Calibrating to your budget...",
+  "Looking up live fares",
+  "Looking up places to stay",
+  "Comparing trips",
 ] as const;
 
 const AI_LOADING_STAGES = [
-  "Searching routes with AI...",
-  "Checking stays & budgets...",
-  "Curating itineraries...",
+  "Asking for trip ideas",
+  "Estimating prices",
+  "Comparing trips",
 ] as const;
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_not_configured:
-    "Server Google OAuth is not configured on this deployment. Paste your Google Web Client ID below or configure GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET.",
+    "Google sign-in is not set up on this server. You can add a Google Web Client ID below.",
   session_secret_missing:
-    "Sign-in is disabled because this deployment has no session secret. Its administrator needs to set AUTH_SECRET and redeploy.",
+    "Sign-in is not available on this server right now. Everything else works without it.",
   oauth_denied: "Google sign-in was cancelled before completion.",
   oauth_invalid_state:
     "Google sign-in state verification expired. Please try signing in again.",
@@ -103,8 +110,17 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_callback_error:
     "Unexpected error while completing Google sign-in. Please try again.",
 };
+const UNKNOWN_AUTH_ERROR = "Google sign-in did not work. Please try again.";
 
-const PASS_PROMPT_DURATION_MS = 2500;
+const SESSION_ENDED_NOTICE =
+  "Your sign-in has ended, so these are built-in trips with estimated prices. Sign in again in Profile → Advanced.";
+
+/** Set in this tab when leaving for Google, to come back to where sign-in was started. */
+const SIGN_IN_STARTED_KEY = "drift:sign-in-started";
+/** Drift opens for a visitor when the session check takes longer than this. */
+const SESSION_CHECK_TIMEOUT_MS = 8000;
+
+const PASS_PROMPT_DURATION_MS = 5000;
 const PREFETCH_THRESHOLD = 2;
 const BATCH_SIZE = 4;
 
@@ -189,27 +205,42 @@ function clearAuthErrorQueryParam(): void {
   }
 }
 
-function mapAuthErrorMessage(rawCode: string): string {
-  const trimmed = rawCode.trim();
-  if (!trimmed) return "";
-  return AUTH_ERROR_MESSAGES[trimmed] ?? trimmed;
+/** The code can come from the URL, so an unknown one is never shown as text. */
+function mapAuthErrorMessage(code: string): string {
+  return Object.hasOwn(AUTH_ERROR_MESSAGES, code)
+    ? AUTH_ERROR_MESSAGES[code]
+    : UNKNOWN_AUTH_ERROR;
+}
+
+/** Call this right before leaving for Google's sign-in page. */
+export function rememberSignInStarted(): void {
+  try {
+    window.sessionStorage.setItem(SIGN_IN_STARTED_KEY, "1");
+  } catch {
+    // Without it, Drift simply opens on its first tab after signing in
+  }
+}
+
+function takeSignInStarted(): boolean {
+  try {
+    const isStarted = window.sessionStorage.getItem(SIGN_IN_STARTED_KEY) !== null;
+    window.sessionStorage.removeItem(SIGN_IN_STARTED_KEY);
+    return isStarted;
+  } catch {
+    return false;
+  }
 }
 
 /**
- * Primary state, Google-account isolation, BYOK key vault, and preference-learning hook for Drift.
+ * Primary state for Drift. Everything works for a visitor, whose data is stored
+ * without an email. Signing in switches to that account's own data.
  */
 export function useTravelApp() {
   const [isHydrated, setIsHydrated] = useState(false);
-  const [activeTab, setActiveTab] = useState<AppTab>("discover");
+  const [activeTab, setActiveTab] = useState<AppTab>("deck");
   const [profileSection, setProfileSection] = useState<ProfileSection>("taste");
-  const [discoverFilter, setDiscoverFilterState] =
-    useState<DiscoverFilter>("for-you");
-  const [discoverSeed, setDiscoverSeed] = useState(0);
-  const [discoverLimit, setDiscoverLimit] = useState(8);
-  const [dismissedFeedKeys, setDismissedFeedKeys] = useState<string[]>([]);
 
   // Google Auth session state
-  const [authLoading, setAuthLoading] = useState(true);
   const [user, setUser] = useState<GoogleUserSession | null>(null);
   const [googleOAuthServerReady, setGoogleOAuthServerReady] = useState(false);
   const [serverGoogleClientId, setServerGoogleClientId] = useState<
@@ -220,6 +251,12 @@ export function useTravelApp() {
   );
   const [customGoogleClientId, setCustomGoogleClientIdState] = useState("");
   const [authError, setAuthError] = useState<string | null>(null);
+  const [isSessionEnded, setIsSessionEnded] = useState(false);
+  /** Signed in only: what a visitor saved in this browser before. */
+  const [visitorData, setVisitorData] =
+    useState<ReturnType<typeof findVisitorData>>(null);
+  /** Visitor only: an account has trips in this browser that are not shown now. */
+  const [hasHiddenAccountTrips, setHasHiddenAccountTrips] = useState(false);
 
   // Scoped user workspace state
   const [brief, setBrief] = useState<TripBrief>(DEFAULT_TRIP_BRIEF);
@@ -232,7 +269,6 @@ export function useTravelApp() {
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
   const [apiKeys, setApiKeysState] = useState<UserApiKeys>({});
-  const [isKeySetupPending, setIsKeySetupPending] = useState(false);
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(
     null
   );
@@ -254,6 +290,8 @@ export function useTravelApp() {
     null
   );
 
+  const [lastSwipe, setLastSwipe] = useState<LastSwipe | null>(null);
+
   // Refs prevent stale closures across rapid swipes, auth transitions, and background prefetches
   const userRef = useRef<GoogleUserSession | null>(null);
   const customGoogleClientIdRef = useRef("");
@@ -265,6 +303,8 @@ export function useTravelApp() {
   const selectedProviderRef = useRef<AIProviderChoice>("auto");
   const apiKeysRef = useRef<UserApiKeys>({});
   const offlineDemoRef = useRef(false);
+  const providerStatusRef = useRef<ProviderStatus | null>(null);
+  const isSessionEndedRef = useRef(false);
 
   const isLoadingRef = useRef(false);
   const prefetchInFlightRef = useRef(false);
@@ -273,6 +313,7 @@ export function useTravelApp() {
   const authEpochRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const passPromptTimerRef = useRef<number | null>(null);
+  const lastSwipeRef = useRef<LastSwipe | null>(null);
   const lastPassPromptRef = useRef<PassPromptState | null>(null);
 
   const clearPassPromptTimer = useCallback(() => {
@@ -287,6 +328,11 @@ export function useTravelApp() {
     lastPassPromptRef.current = null;
     setLastPassPrompt(null);
   }, [clearPassPromptTimer]);
+
+  const rememberSwipe = useCallback((swipe: LastSwipe | null) => {
+    lastSwipeRef.current = swipe;
+    setLastSwipe(swipe);
+  }, []);
 
   const executeFetch = useCallback(
     async (options: {
@@ -310,10 +356,14 @@ export function useTravelApp() {
         mode,
       } = options;
 
-      // Landing Page gates the app: never hit /api/itineraries while unauthenticated
-      if (!useOfflineDemo && !userRef.current) {
-        return;
-      }
+      const useBuiltInTrips =
+        useOfflineDemo ||
+        isSessionEndedRef.current ||
+        !canSearchLive(
+          userRef.current !== null,
+          targetApiKeys,
+          providerStatusRef.current
+        );
 
       if (mode === "append") {
         if (prefetchInFlightRef.current || isLoadingRef.current) {
@@ -331,6 +381,7 @@ export function useTravelApp() {
         setIsLoading(true);
         setLoadingStageIndex(0);
         setError(null);
+        rememberSwipe(null);
       }
 
       const epoch = requestEpochRef.current;
@@ -354,20 +405,27 @@ export function useTravelApp() {
 
       try {
         let parsedResponse;
+        const response = useBuiltInTrips
+          ? null
+          : await fetch("/api/itineraries", {
+              method: "POST",
+              headers: buildByokHeaders(targetApiKeys),
+              body: JSON.stringify(payload),
+              signal,
+            });
 
-        if (useOfflineDemo) {
+        if (!response) {
           parsedResponse = generateOfflineBatch(
             payload,
-            "Offline demo mode active — showing curated itineraries with live partner booking links."
+            isSessionEndedRef.current ? SESSION_ENDED_NOTICE : undefined
           );
+        } else if (response.status === 401) {
+          // The session ran out while Drift was open. Carry on without asking again.
+          if (epoch !== requestEpochRef.current) return;
+          isSessionEndedRef.current = true;
+          setIsSessionEnded(true);
+          parsedResponse = generateOfflineBatch(payload, SESSION_ENDED_NOTICE);
         } else {
-          const response = await fetch("/api/itineraries", {
-            method: "POST",
-            headers: buildByokHeaders(targetApiKeys),
-            body: JSON.stringify(payload),
-            signal,
-          });
-
           if (!response.ok) {
             let errorMessage = `Unable to curate itineraries (${response.status}).`;
             try {
@@ -412,10 +470,9 @@ export function useTravelApp() {
         setLastProviderUsed(parsedResponse.providerUsed);
         setLastGroundingMode(parsedResponse.groundingMode);
         setDiagnostics(parsedResponse.diagnostics ?? null);
-        if (parsedResponse.notice) {
-          setNotice(parsedResponse.notice);
-        } else if (mode === "replace") {
-          setNotice(null);
+        // Later batches say what they miss on each card, except when sign-in has ended.
+        if (mode === "replace" || isSessionEndedRef.current) {
+          setNotice(parsedResponse.notice ?? null);
         }
         batchIndexRef.current += 1;
       } catch (err) {
@@ -429,7 +486,7 @@ export function useTravelApp() {
           const message =
             err instanceof Error
               ? err.message
-              : "Could not reach the itinerary generator. Check your connection or try offline demo mode.";
+              : "Could not reach Drift. Check your connection or use the built-in trips.";
           setError(message);
         }
       } finally {
@@ -443,106 +500,77 @@ export function useTravelApp() {
         }
       }
     },
-    []
+    [rememberSwipe]
   );
 
-  const resetInMemoryWorkspace = useCallback(() => {
-    requestEpochRef.current += 1;
-    abortControllerRef.current?.abort();
-    abortControllerRef.current = null;
-    prefetchInFlightRef.current = false;
-    isLoadingRef.current = false;
-    batchIndexRef.current = 0;
+  const searchAgain = useCallback(
+    () =>
+      executeFetch({
+        targetBrief: briefRef.current,
+        targetTaste: tasteProfileRef.current,
+        targetSaved: savedTripsRef.current,
+        targetDeck: [],
+        targetProvider: selectedProviderRef.current,
+        targetApiKeys: apiKeysRef.current,
+        useOfflineDemo: offlineDemoRef.current,
+        mode: "replace",
+      }),
+    [executeFetch]
+  );
 
-    dismissPassPrompt();
+  /** Reads what is stored for this account, or for the visitor if there is no email. */
+  const loadStoredPreferences = useCallback((email: string | null) => {
+    if (offlineDemoRef.current) {
+      if (!hasStoredTripBrief(email)) saveTripBrief(DEFAULT_TRIP_BRIEF, email);
+      if (!loadOnboarded(email)) saveOnboarded(true, email);
+    }
 
-    const freshTaste = createInitialTasteProfile();
-    briefRef.current = DEFAULT_TRIP_BRIEF;
-    hasCompletedOnboardingRef.current = false;
-    tasteProfileRef.current = freshTaste;
-    savedTripsRef.current = [];
-    deckRef.current = [];
-    selectedProviderRef.current = "auto";
-    apiKeysRef.current = {};
+    briefRef.current = loadTripBrief(email);
+    // Unreadable settings start over, instead of a search nobody chose.
+    hasCompletedOnboardingRef.current =
+      loadOnboarded(email) && hasStoredTripBrief(email);
+    tasteProfileRef.current = loadTasteProfile(email);
+    savedTripsRef.current = loadSavedTrips(email);
+    selectedProviderRef.current = loadPreferredProvider(email);
+    // Keys only work with a session, so a visitor has none.
+    apiKeysRef.current = email ? loadApiKeys(email) : {};
 
-    setIsLoading(false);
-    setIsPrefetching(false);
-    setActiveTab("discover");
-    setProfileSection("taste");
-    setDiscoverFilterState("for-you");
-    setDiscoverSeed(0);
-    setDiscoverLimit(8);
-    setDismissedFeedKeys([]);
-    setBrief(DEFAULT_TRIP_BRIEF);
-    setHasCompletedOnboarding(false);
-    setTasteProfile(freshTaste);
-    setSavedTrips([]);
-    setDeck([]);
-    setSelectedProviderState("auto");
-    setApiKeysState({});
-    setIsKeySetupPending(false);
-    setError(null);
-    setNotice(null);
-    setDiagnostics(null);
-    setLastProviderUsed(null);
-    setLastGroundingMode(null);
-  }, [dismissPassPrompt]);
+    setBrief(briefRef.current);
+    setHasCompletedOnboarding(hasCompletedOnboardingRef.current);
+    setTasteProfile(tasteProfileRef.current);
+    setSavedTrips(savedTripsRef.current);
+    setSelectedProviderState(selectedProviderRef.current);
+    setApiKeysState(apiKeysRef.current);
+    setVisitorData(email ? findVisitorData(email) : null);
+    setHasHiddenAccountTrips(!email && hasAccountTrips());
+  }, []);
 
-  const hydrateScopedStateForUser = useCallback(
-    (account: GoogleUserSession, useOfflineDemo: boolean) => {
-      const email = account.email;
-      const hasStoredBrief = hasStoredTripBrief(email);
-
-      const storedBrief = loadTripBrief(email);
-      const storedOnboarded = loadOnboarded(email);
-      const storedTaste = loadTasteProfile(email);
-      const storedSaved = loadSavedTrips(email);
-      const storedProvider = loadPreferredProvider(email);
-      const storedApiKeys = loadApiKeys(email);
-
-      const effectiveBrief =
-        useOfflineDemo && !hasStoredBrief ? DEMO_TRIP_BRIEF : storedBrief;
-      const effectiveOnboarded = storedOnboarded || useOfflineDemo;
-
-      if (useOfflineDemo && !hasStoredBrief) {
-        saveTripBrief(effectiveBrief, email);
-      }
-      if (useOfflineDemo && !storedOnboarded) {
-        saveOnboarded(true, email);
-      }
-
-      briefRef.current = effectiveBrief;
-      hasCompletedOnboardingRef.current = effectiveOnboarded;
-      tasteProfileRef.current = storedTaste;
-      savedTripsRef.current = storedSaved;
-      selectedProviderRef.current = storedProvider;
-      apiKeysRef.current = storedApiKeys;
-      deckRef.current = [];
+  /** Switches to one person's data. Nothing of the previous person stays in memory. */
+  const openWorkspace = useCallback(
+    (email: string | null) => {
+      requestEpochRef.current += 1;
+      abortControllerRef.current?.abort();
+      abortControllerRef.current = null;
+      prefetchInFlightRef.current = false;
+      isLoadingRef.current = false;
       batchIndexRef.current = 0;
+      deckRef.current = [];
 
-      setBrief(effectiveBrief);
-      setHasCompletedOnboarding(effectiveOnboarded);
-      setTasteProfile(storedTaste);
-      setSavedTrips(storedSaved);
-      setSelectedProviderState(storedProvider);
-      setApiKeysState(storedApiKeys);
-      // Only for a first start in this browser, never for someone already using Drift here.
-      setIsKeySetupPending(!effectiveOnboarded && !loadKeySetupDone(email));
+      dismissPassPrompt();
+      setIsLoading(false);
+      setIsPrefetching(false);
+      rememberSwipe(null);
       setDeck([]);
       setError(null);
       setNotice(null);
       setDiagnostics(null);
+      setLastProviderUsed(null);
+      setLastGroundingMode(null);
 
-      return {
-        effectiveBrief,
-        effectiveOnboarded,
-        storedTaste,
-        storedSaved,
-        storedProvider,
-        storedApiKeys,
-      };
+      loadStoredPreferences(email);
+      if (hasCompletedOnboardingRef.current) void searchAgain();
     },
-    []
+    [dismissPassPrompt, loadStoredPreferences, rememberSwipe, searchAgain]
   );
 
   // Cycle loading stage copy every 1.6s while loading
@@ -554,110 +582,79 @@ export function useTravelApp() {
     return () => window.clearInterval(intervalId);
   }, [isLoading]);
 
-  // Hydrate URL query params, global Google Client ID, Google Auth session, and server provider status on mount
+  // On mount: find out who is here, then open their data. Without a session that is the visitor.
   useEffect(() => {
     let cancelled = false;
+
+    async function loadProviderStatus() {
+      try {
+        const response = await fetch("/api/providers", { cache: "no-store" });
+        if (!response.ok) return;
+        const parsed = ProviderStatusSchema.safeParse(await response.json());
+        if (!parsed.success || cancelled) return;
+        providerStatusRef.current = parsed.data;
+        setProviderStatus(parsed.data);
+      } catch {
+        // Not needed for the built-in trips or for a person's own keys
+      }
+    }
+
+    async function loadSession() {
+      try {
+        const response = await fetch("/api/auth/session", {
+          cache: "no-store",
+          signal: AbortSignal.timeout(SESSION_CHECK_TIMEOUT_MS),
+        });
+        if (!response.ok) return null;
+        const parsed = AuthSessionResponseSchema.safeParse(await response.json());
+        return parsed.success ? parsed.data : null;
+      } catch {
+        return null;
+      }
+    }
 
     async function hydrateOnMount() {
       await Promise.resolve();
       if (cancelled) return;
 
-      const mountAuthEpoch = authEpochRef.current;
-
       const params = new URLSearchParams(window.location.search);
-      const urlOffline = params.get("demo") === "offline";
       const rawAuthError = params.get("authError");
-      if (rawAuthError) {
-        setAuthError(mapAuthErrorMessage(rawAuthError));
-        clearAuthErrorQueryParam();
-      }
+      clearAuthErrorQueryParam();
+      const isBackFromGoogle = takeSignInStarted();
 
       const storedClientId = loadCustomGoogleClientId();
       customGoogleClientIdRef.current = storedClientId;
       setCustomGoogleClientIdState(storedClientId);
 
-      offlineDemoRef.current = urlOffline;
-      setOfflineDemoState(urlOffline);
+      offlineDemoRef.current = params.get("demo") === "offline";
+      setOfflineDemoState(offlineDemoRef.current);
 
-      const [sessionResult, providersResult] = await Promise.allSettled([
-        fetch("/api/auth/session", { cache: "no-store" }),
-        fetch("/api/providers", { cache: "no-store" }),
-      ]);
-
+      const providersLoaded = loadProviderStatus();
+      const session = await loadSession();
+      const sessionUser = session?.authenticated ? session.user : null;
+      // A signed-in person's first search depends on which keys the server has.
+      if (sessionUser) await providersLoaded;
       if (cancelled) return;
 
-      if (providersResult.status === "fulfilled" && providersResult.value.ok) {
-        try {
-          const providerJson: unknown = await providersResult.value.json();
-          const parsedProviderStatus =
-            ProviderStatusSchema.safeParse(providerJson);
-          if (parsedProviderStatus.success && !cancelled) {
-            setProviderStatus(parsedProviderStatus.data);
-            if (parsedProviderStatus.data.googleClientId) {
-              setServerGoogleClientId((prev) =>
-                prev ?? parsedProviderStatus.data.googleClientId ?? null
-              );
-            }
-          }
-        } catch {
-          // Non-fatal: app functions via BYOK or offline demo mode
-        }
+      if (session) {
+        setGoogleOAuthServerReady(session.googleOAuthServerReady);
+        setServerGoogleClientId(session.googleClientId);
+        setCallbackUrl(session.callbackUrl);
+      }
+      if (rawAuthError || session?.configurationError) {
+        setAuthError(
+          mapAuthErrorMessage(rawAuthError || session?.configurationError || "")
+        );
+      }
+      if (rawAuthError || (isBackFromGoogle && sessionUser)) {
+        setProfileSection("advanced");
+        setActiveTab("profile");
       }
 
-      let resolvedUser: GoogleUserSession | null = null;
-      if (sessionResult.status === "fulfilled" && sessionResult.value.ok) {
-        try {
-          const sessionJson: unknown = await sessionResult.value.json();
-          const parsedSession = AuthSessionResponseSchema.safeParse(sessionJson);
-          if (
-            parsedSession.success &&
-            !cancelled &&
-            mountAuthEpoch === authEpochRef.current
-          ) {
-            setGoogleOAuthServerReady(
-              parsedSession.data.googleOAuthServerReady
-            );
-            setServerGoogleClientId(parsedSession.data.googleClientId);
-            setCallbackUrl(parsedSession.data.callbackUrl);
-            if (parsedSession.data.configurationError) {
-              setAuthError(
-                mapAuthErrorMessage(parsedSession.data.configurationError)
-              );
-            }
-            resolvedUser =
-              parsedSession.data.authenticated && parsedSession.data.user
-                ? parsedSession.data.user
-                : null;
-          }
-        } catch {
-          // Treat malformed session response as unauthenticated
-        }
-      }
-
-      if (cancelled) return;
-
-      if (mountAuthEpoch === authEpochRef.current) {
-        userRef.current = resolvedUser;
-        setUser(resolvedUser);
-        setAuthLoading(false);
-        setIsHydrated(true);
-
-        if (resolvedUser) {
-          const hydrated = hydrateScopedStateForUser(resolvedUser, urlOffline);
-          if (hydrated.effectiveOnboarded) {
-            await executeFetch({
-              targetBrief: hydrated.effectiveBrief,
-              targetTaste: hydrated.storedTaste,
-              targetSaved: hydrated.storedSaved,
-              targetDeck: [],
-              targetProvider: hydrated.storedProvider,
-              targetApiKeys: hydrated.storedApiKeys,
-              useOfflineDemo: urlOffline,
-              mode: "replace",
-            });
-          }
-        }
-      }
+      userRef.current = sessionUser;
+      setUser(sessionUser);
+      openWorkspace(sessionUser?.email ?? null);
+      setIsHydrated(true);
     }
 
     void hydrateOnMount();
@@ -667,7 +664,7 @@ export function useTravelApp() {
       clearPassPromptTimer();
       abortControllerRef.current?.abort();
     };
-  }, [clearPassPromptTimer, executeFetch, hydrateScopedStateForUser]);
+  }, [clearPassPromptTimer, openWorkspace]);
 
   const setCustomGoogleClientId = useCallback((clientId: string) => {
     const trimmed = clientId.trim();
@@ -680,69 +677,6 @@ export function useTravelApp() {
     setAuthError(null);
   }, []);
 
-  const refreshSession = useCallback(async (): Promise<GoogleUserSession | null> => {
-    const epoch = authEpochRef.current;
-    setAuthLoading(true);
-    try {
-      const res = await fetch("/api/auth/session", { cache: "no-store" });
-      if (!res.ok) {
-        return userRef.current;
-      }
-      const rawJson: unknown = await res.json();
-      const parsed = AuthSessionResponseSchema.safeParse(rawJson);
-      if (!parsed.success || epoch !== authEpochRef.current) {
-        return userRef.current;
-      }
-
-      setGoogleOAuthServerReady(parsed.data.googleOAuthServerReady);
-      setServerGoogleClientId(parsed.data.googleClientId);
-      setCallbackUrl(parsed.data.callbackUrl);
-
-      const nextUser =
-        parsed.data.authenticated && parsed.data.user
-          ? parsed.data.user
-          : null;
-
-      const prevEmail = userRef.current?.email.toLowerCase() ?? null;
-      const nextEmail = nextUser?.email.toLowerCase() ?? null;
-
-      userRef.current = nextUser;
-      setUser(nextUser);
-
-      if (!nextUser) {
-        resetInMemoryWorkspace();
-        return null;
-      }
-
-      if (prevEmail !== nextEmail) {
-        const hydrated = hydrateScopedStateForUser(
-          nextUser,
-          offlineDemoRef.current
-        );
-        if (hydrated.effectiveOnboarded) {
-          void executeFetch({
-            targetBrief: hydrated.effectiveBrief,
-            targetTaste: hydrated.storedTaste,
-            targetSaved: hydrated.storedSaved,
-            targetDeck: [],
-            targetProvider: hydrated.storedProvider,
-            targetApiKeys: hydrated.storedApiKeys,
-            useOfflineDemo: offlineDemoRef.current,
-            mode: "replace",
-          });
-        }
-      }
-
-      return nextUser;
-    } catch {
-      return userRef.current;
-    } finally {
-      if (epoch === authEpochRef.current) {
-        setAuthLoading(false);
-      }
-    }
-  }, [executeFetch, hydrateScopedStateForUser, resetInMemoryWorkspace]);
-
   const signInWithGoogleCredential = useCallback(
     async (credential: string, clientId?: string): Promise<boolean> => {
       const cleanCredential = credential.trim();
@@ -753,7 +687,6 @@ export function useTravelApp() {
 
       authEpochRef.current += 1;
       const epoch = authEpochRef.current;
-      setAuthLoading(true);
       setAuthError(null);
 
       const resolvedClientId =
@@ -802,26 +735,16 @@ export function useTravelApp() {
           return false;
         }
 
+        const isSamePerson =
+          userRef.current?.email.toLowerCase() ===
+          verifiedUser.data.email.toLowerCase();
         userRef.current = verifiedUser.data;
+        isSessionEndedRef.current = false;
         setUser(verifiedUser.data);
+        setIsSessionEnded(false);
         setAuthError(null);
-
-        const hydrated = hydrateScopedStateForUser(
-          verifiedUser.data,
-          offlineDemoRef.current
-        );
-        if (hydrated.effectiveOnboarded) {
-          void executeFetch({
-            targetBrief: hydrated.effectiveBrief,
-            targetTaste: hydrated.storedTaste,
-            targetSaved: hydrated.storedSaved,
-            targetDeck: [],
-            targetProvider: hydrated.storedProvider,
-            targetApiKeys: hydrated.storedApiKeys,
-            useOfflineDemo: offlineDemoRef.current,
-            mode: "replace",
-          });
-        }
+        if (!isSamePerson) openWorkspace(verifiedUser.data.email);
+        else if (hasCompletedOnboardingRef.current) void searchAgain();
 
         return true;
       } catch (err) {
@@ -833,54 +756,69 @@ export function useTravelApp() {
           );
         }
         return false;
-      } finally {
-        if (epoch === authEpochRef.current) {
-          setAuthLoading(false);
-        }
       }
     },
-    [executeFetch, hydrateScopedStateForUser]
+    [openWorkspace, searchAgain]
   );
 
-  const signOut = useCallback(async () => {
+  /** Returns false, with the person still signed in, if the server did not end the session. */
+  const endSession = useCallback(async (): Promise<boolean> => {
     authEpochRef.current += 1;
-    try {
-      await fetch("/api/auth/logout", { method: "POST" });
-    } catch {
-      // Clear local session state cleanly even if network fails
-    }
-    userRef.current = null;
-    setUser(null);
-    setAuthError(null);
-    resetInMemoryWorkspace();
-  }, [resetInMemoryWorkspace]);
-
-  /**
-   * Signs out and deletes everything stored for this person in this browser. Drift keeps no
-   * account data on its server. Returns false, with nothing deleted, if signing out failed.
-   */
-  const deleteAccount = useCallback(async (): Promise<boolean> => {
-    const email = userRef.current?.email;
-    if (!email) return false;
     try {
       const response = await fetch("/api/auth/logout", { method: "POST" });
       if (!response.ok) return false;
     } catch {
       return false;
     }
-    authEpochRef.current += 1;
     userRef.current = null;
-    resetInMemoryWorkspace();
-    deleteUserData(email);
+    isSessionEndedRef.current = false;
     setUser(null);
+    setIsSessionEnded(false);
     setAuthError(null);
     return true;
-  }, [resetInMemoryWorkspace]);
-
-  const finishKeySetup = useCallback(() => {
-    saveKeySetupDone(userRef.current?.email);
-    setIsKeySetupPending(false);
   }, []);
+
+  const showVisitorStart = useCallback(() => {
+    setActiveTab("deck");
+    setProfileSection("taste");
+    openWorkspace(null);
+  }, [openWorkspace]);
+
+  /** The account's data stays in this browser, hidden until the same person signs in again. */
+  const signOut = useCallback(async (): Promise<boolean> => {
+    const isSignedOut = await endSession();
+    if (isSignedOut) {
+      showVisitorStart();
+    } else {
+      setAuthError(
+        "Could not reach Drift, so you are still signed in. Check your connection and try again."
+      );
+    }
+    return isSignedOut;
+  }, [endSession, showVisitorStart]);
+
+  /**
+   * Deletes everything stored for this person in this browser, and signs them out if
+   * they were signed in. Drift keeps no account data on its server. Returns false, with
+   * nothing deleted, if signing out failed.
+   */
+  const deleteMyData = useCallback(async (): Promise<boolean> => {
+    const email = userRef.current?.email ?? null;
+    if (email && !(await endSession())) return false;
+    deleteUserData(email);
+    showVisitorStart();
+    return true;
+  }, [endSession, showVisitorStart]);
+
+  /** Moves the visitor's trips and taste into the signed-in account. */
+  const addVisitorData = useCallback((): boolean => {
+    const email = userRef.current?.email;
+    if (!email || !moveVisitorDataToAccount(email)) return false;
+    const isFirstSearch = !hasCompletedOnboardingRef.current;
+    loadStoredPreferences(email);
+    if (isFirstSearch && hasCompletedOnboardingRef.current) void searchAgain();
+    return true;
+  }, [loadStoredPreferences, searchAgain]);
 
   const setSelectedProvider = useCallback(
     (
@@ -1050,7 +988,7 @@ export function useTravelApp() {
       setOfflineDemoState(enabled);
       syncOfflineQueryParam(enabled);
 
-      if (!userRef.current || !hasCompletedOnboardingRef.current) {
+      if (!hasCompletedOnboardingRef.current) {
         return;
       }
 
@@ -1089,7 +1027,7 @@ export function useTravelApp() {
     async (newBrief: TripBrief) => {
       const parsed = TripBriefSchema.safeParse(newBrief);
       if (!parsed.success) {
-        setError("Please double-check your origin, dates, and budget inputs.");
+        setError("Please check the city, the dates and the budget.");
         return;
       }
 
@@ -1103,11 +1041,17 @@ export function useTravelApp() {
       setBrief(validBrief);
       setHasCompletedOnboarding(true);
       setDeck([]);
-      setActiveTab("search");
+      setActiveTab("deck");
       dismissPassPrompt();
 
       saveTripBrief(validBrief, email);
       saveOnboarded(true, email);
+
+      // A pass is about one search: wrong for January can be right for July.
+      const taste = forgetPasses(tasteProfileRef.current);
+      tasteProfileRef.current = taste;
+      setTasteProfile(taste);
+      saveTasteProfile(taste, email);
 
       await executeFetch({
         targetBrief: validBrief,
@@ -1135,10 +1079,6 @@ export function useTravelApp() {
     setBrief(nextBrief);
     saveTripBrief(nextBrief, userRef.current?.email);
   }, []);
-
-  const loadDemoBrief = useCallback(async () => {
-    await submitBrief(DEMO_TRIP_BRIEF);
-  }, [submitBrief]);
 
   const maybePrefetch = useCallback(
     (
@@ -1175,7 +1115,8 @@ export function useTravelApp() {
       deckRef.current = nextDeck;
       setDeck(nextDeck);
 
-      const nextTaste = recordSwipe(tasteProfileRef.current, card, "save");
+      const tasteBefore = tasteProfileRef.current;
+      const nextTaste = recordSwipe(tasteBefore, card, "save");
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
       saveTasteProfile(nextTaste, email);
@@ -1198,10 +1139,11 @@ export function useTravelApp() {
         setSavedTrips(nextSaved);
         saveSavedTrips(nextSaved, email);
       }
+      rememberSwipe({ card, tasteBefore, isNewlySaved: !alreadySaved });
 
       maybePrefetch(nextDeck, nextTaste, nextSaved);
     },
-    [dismissPassPrompt, maybePrefetch]
+    [dismissPassPrompt, maybePrefetch, rememberSwipe]
   );
 
   const swipeLeft = useCallback(
@@ -1217,10 +1159,13 @@ export function useTravelApp() {
       deckRef.current = nextDeck;
       setDeck(nextDeck);
 
-      const nextTaste = recordSwipe(tasteProfileRef.current, card, "pass");
+      const tasteBefore = tasteProfileRef.current;
+      const nextTaste = recordSwipe(tasteBefore, card, "pass");
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
       saveTasteProfile(nextTaste, email);
+
+      rememberSwipe({ card, tasteBefore, isNewlySaved: false });
 
       const expiresAt = Date.now() + PASS_PROMPT_DURATION_MS;
       const promptState: PassPromptState = { card, expiresAt };
@@ -1236,8 +1181,44 @@ export function useTravelApp() {
 
       maybePrefetch(nextDeck, nextTaste, savedTripsRef.current);
     },
-    [clearPassPromptTimer, maybePrefetch]
+    [clearPassPromptTimer, maybePrefetch, rememberSwipe]
   );
+
+  /** Puts the last card back, with taste and saved trips as they were before it. */
+  const undoSwipe = useCallback(() => {
+    const swipe = lastSwipeRef.current;
+    if (!swipe) return;
+    const { card, tasteBefore, isNewlySaved } = swipe;
+    const email = userRef.current?.email;
+
+    dismissPassPrompt();
+    rememberSwipe(null);
+    deckRef.current = [
+      card,
+      ...deckRef.current.filter((item) => item.id !== card.id),
+    ];
+    setDeck(deckRef.current);
+    tasteProfileRef.current = tasteBefore;
+    setTasteProfile(tasteBefore);
+    saveTasteProfile(tasteBefore, email);
+    if (isNewlySaved) {
+      savedTripsRef.current = savedTripsRef.current.filter(
+        (trip) => trip.id !== card.id
+      );
+      setSavedTrips(savedTripsRef.current);
+      saveSavedTrips(savedTripsRef.current, email);
+    }
+  }, [dismissPassPrompt, rememberSwipe]);
+
+  /** Brings passed trips back, except places the person has been to. Keeps the taste. */
+  const restartDeck = useCallback(() => {
+    const nextTaste = forgetPasses(tasteProfileRef.current);
+    tasteProfileRef.current = nextTaste;
+    setTasteProfile(nextTaste);
+    saveTasteProfile(nextTaste, userRef.current?.email);
+    batchIndexRef.current = 0;
+    void searchAgain();
+  }, [searchAgain]);
 
   const attachDislikeReason = useCallback(
     (reason: DislikeReason) => {
@@ -1282,6 +1263,7 @@ export function useTravelApp() {
 
   const resetTaste = useCallback(() => {
     dismissPassPrompt();
+    rememberSwipe(null);
     const email = userRef.current?.email;
     const fresh = resetLearnedTaste(email);
     tasteProfileRef.current = fresh;
@@ -1289,11 +1271,7 @@ export function useTravelApp() {
     saveTasteProfile(fresh, email);
     batchIndexRef.current = 0;
 
-    if (
-      userRef.current &&
-      hasCompletedOnboardingRef.current &&
-      deckRef.current.length === 0
-    ) {
+    if (hasCompletedOnboardingRef.current && deckRef.current.length === 0) {
       void executeFetch({
         targetBrief: briefRef.current,
         targetTaste: fresh,
@@ -1305,7 +1283,7 @@ export function useTravelApp() {
         mode: "replace",
       });
     }
-  }, [dismissPassPrompt, executeFetch]);
+  }, [dismissPassPrompt, executeFetch, rememberSwipe]);
 
   const retryFetch = useCallback(async () => {
     setError(null);
@@ -1327,6 +1305,7 @@ export function useTravelApp() {
 
   const clearNotice = useCallback(() => {
     setNotice(null);
+    setDiagnostics((prev) => prev && { ...prev, warningDetail: undefined });
   }, []);
 
   const updateOnboardingStatus = useCallback((completed: boolean) => {
@@ -1340,111 +1319,29 @@ export function useTravelApp() {
     setActiveTab("profile");
   }, []);
 
-  const setDiscoverFilter = useCallback((nextFilter: DiscoverFilter) => {
-    setDiscoverFilterState(nextFilter);
-    setDiscoverLimit(8);
-  }, []);
-
-  const shuffleDiscoverFeed = useCallback(() => {
-    setDiscoverSeed((prev) => prev + 1);
-    setDiscoverLimit(8);
-  }, []);
-
-  const loadMoreDiscoverFeed = useCallback(() => {
-    setDiscoverLimit((prev) => Math.min(27, prev + 8));
-  }, []);
-
-  const resetDiscoverDismissed = useCallback(() => {
-    setDismissedFeedKeys([]);
-  }, []);
-
-  const saveFeedTrip = useCallback((card: ItineraryCard) => {
-    const email = userRef.current?.email;
-    const nextTaste = recordSwipe(tasteProfileRef.current, card, "save");
-    tasteProfileRef.current = nextTaste;
-    setTasteProfile(nextTaste);
-    saveTasteProfile(nextTaste, email);
-
-    const alreadySaved = savedTripsRef.current.some(
-      (saved) =>
-        saved.id === card.id ||
-        (saved.destinationIata.toUpperCase() ===
-          card.destinationIata.toUpperCase() &&
-          saved.destinationCity.trim().toLowerCase() ===
-            card.destinationCity.trim().toLowerCase())
-    );
-
-    if (!alreadySaved) {
-      const nextSaved = [card, ...savedTripsRef.current];
-      savedTripsRef.current = nextSaved;
-      setSavedTrips(nextSaved);
-      saveSavedTrips(nextSaved, email);
-    }
-  }, []);
-
-  const dismissFeedTrip = useCallback((card: ItineraryCard) => {
-    const email = userRef.current?.email;
-    const nextTaste = recordSwipe(tasteProfileRef.current, card, "pass");
-    tasteProfileRef.current = nextTaste;
-    setTasteProfile(nextTaste);
-    saveTasteProfile(nextTaste, email);
-
-    const cityKey = card.destinationCity.trim().toLowerCase();
-    setDismissedFeedKeys((prev) =>
-      prev.includes(cityKey) ? prev : [...prev, cityKey]
-    );
-  }, []);
-
-  const allDiscoverFeed = useMemo(
-    () =>
-      isHydrated && user
-        ? generateDiscoverFeed({
-            brief,
-            tasteProfile,
-            excludeDestinations: [
-              ...dismissedFeedKeys,
-              ...tasteProfile.excludedDestinations,
-            ],
-            filter: discoverFilter,
-            seed: discoverSeed,
-            count: 27,
-          })
-        : [],
-    [
-      isHydrated,
-      user,
-      brief,
-      tasteProfile,
-      dismissedFeedKeys,
-      discoverFilter,
-      discoverSeed,
-    ]
-  );
-
-  const discoverFeed = useMemo(
-    () => allDiscoverFeed.slice(0, discoverLimit),
-    [allDiscoverFeed, discoverLimit]
-  );
-
-  const hasMoreDiscoverFeed = allDiscoverFeed.length > discoverFeed.length;
-
   const tasteInsights: TasteInsights = useMemo(
     () => computeTasteInsights(tasteProfile),
     [tasteProfile]
   );
 
-  const hasAnyAiKey = Boolean(
-    apiKeys.geminiApiKey ||
-      apiKeys.deepseekApiKey ||
-      providerStatus?.liveModeAvailable
-  );
+  // The server only uses its own keys for people who are signed in.
+  const hasSession = user !== null && !isSessionEnded;
+  const hasAnyAiKey =
+    hasSession &&
+    Boolean(
+      apiKeys.geminiApiKey ||
+        apiKeys.deepseekApiKey ||
+        providerStatus?.liveModeAvailable
+    );
 
-  const hasLiveTravelEngine = Boolean(
-    apiKeys.serpApiKey ||
-      apiKeys.searchApiKey ||
-      apiKeys.apifyApiToken ||
-      (providerStatus?.liveTravelEngines?.length ?? 0) > 0
-  );
+  const hasLiveTravelEngine =
+    hasSession &&
+    Boolean(
+      apiKeys.serpApiKey ||
+        apiKeys.searchApiKey ||
+        apiKeys.apifyApiToken ||
+        (providerStatus?.liveTravelEngines?.length ?? 0) > 0
+    );
 
   const activeLoadingStages =
     hasLiveTravelEngine && !offlineDemo
@@ -1461,20 +1358,9 @@ export function useTravelApp() {
     setProfileSection,
     openProfileSection,
 
-    // Discover Feed
-    discoverFilter,
-    setDiscoverFilter,
-    discoverFeed,
-    hasMoreDiscoverFeed,
-    shuffleDiscoverFeed,
-    loadMoreDiscoverFeed,
-    resetDiscoverDismissed,
-    saveFeedTrip,
-    dismissFeedTrip,
-
     // Google Auth session
-    authLoading,
     user,
+    hasSession,
     googleOAuthServerReady,
     serverGoogleClientId,
     callbackUrl,
@@ -1484,9 +1370,12 @@ export function useTravelApp() {
     clearAuthError,
     signInWithGoogleCredential,
     signOut,
-    refreshSession,
+    isSessionEnded,
+    visitorData,
+    addVisitorData,
+    hasHiddenAccountTrips,
 
-    // Scoped Trip Brief, Taste, Saved, Deck & BYOK Vault
+    // This person's brief, taste, saved trips, deck and keys
     brief,
     hasCompletedOnboarding,
     setHasCompletedOnboarding: updateOnboardingStatus,
@@ -1500,9 +1389,7 @@ export function useTravelApp() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
-    isKeySetupPending,
-    finishKeySetup,
-    deleteAccount,
+    deleteMyData,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,
@@ -1520,7 +1407,9 @@ export function useTravelApp() {
     lastPassPrompt,
     submitBrief,
     rememberStopoverRequest,
-    loadDemoBrief,
+    undoSwipe,
+    canUndo: lastSwipe !== null,
+    restartDeck,
     swipeRight,
     swipeLeft,
     attachDislikeReason,

@@ -4,14 +4,15 @@ import React, { useId, useState } from "react";
 import { ExternalLink, Trash2 } from "lucide-react";
 
 interface DeleteAccountSectionProps {
-  email: string;
+  /** Null for a visitor without an account. */
+  email: string | null;
   /** Resolves to false if nothing was deleted. */
-  onDeleteAccount: () => Promise<boolean>;
+  onDelete: () => Promise<boolean>;
 }
 
 export function DeleteAccountSection({
   email,
-  onDeleteAccount,
+  onDelete,
 }: DeleteAccountSectionProps) {
   const headingId = useId();
   const [stage, setStage] = useState<"idle" | "confirming" | "deleting">("idle");
@@ -20,8 +21,8 @@ export function DeleteAccountSection({
   const handleDelete = async () => {
     setStage("deleting");
     setHasFailed(false);
-    // On success the app returns to the sign-in page and this section disappears.
-    if (!(await onDeleteAccount())) {
+    // On success the app returns to the start and this section disappears.
+    if (!(await onDelete())) {
       setStage("confirming");
       setHasFailed(true);
     }
@@ -31,9 +32,9 @@ export function DeleteAccountSection({
     <section aria-labelledby={headingId}>
       <h3
         id={headingId}
-        className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+        className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
       >
-        Account
+        Your Data
       </h3>
       <div className="apple-card p-4 space-y-3">
         {stage === "idle" ? (
@@ -44,7 +45,7 @@ export function DeleteAccountSection({
             style={{ color: "var(--red-text)" }}
           >
             <Trash2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            <span>Delete Account</span>
+            <span>{email ? "Delete Account" : "Delete My Data"}</span>
           </button>
         ) : (
           <div role="group" aria-labelledby={`${headingId}-confirm`} className="space-y-3">
@@ -54,17 +55,19 @@ export function DeleteAccountSection({
                 className="t-subhead font-semibold"
                 style={{ color: "var(--red-text)" }}
               >
-                Delete your Drift account?
+                {email ? "Delete your Drift account?" : "Delete your data?"}
               </p>
               <p className="t-footnote t-secondary break-words">
-                This signs out {email} and permanently deletes your saved trips,
-                taste profile, search settings and API keys from this browser.
+                {email
+                  ? `This signs out ${email} and permanently deletes your saved trips, taste profile, search settings and API keys from this browser.`
+                  : "This permanently deletes the saved trips, taste profile and search settings in this browser. Data of a Drift account is not touched."}{" "}
                 You can&apos;t undo this.
               </p>
               <p className="t-footnote t-secondary">
                 Drift keeps no copy on its server. If you also use Drift on
-                another device, delete your account there too.
+                another device, delete your data there too.
               </p>
+              {email && (
               <a
                 href="https://myaccount.google.com/linkedapps"
                 target="_blank"
@@ -79,6 +82,7 @@ export function DeleteAccountSection({
                   aria-hidden="true"
                 />
               </a>
+              )}
             </div>
             {hasFailed && (
               <p

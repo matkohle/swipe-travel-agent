@@ -1,81 +1,50 @@
 @import "tailwindcss";
 
 /*
- * Apple HIG + iOS 26 Liquid Glass semantic design tokens
- * Grounded in .agents/skills/apple-design/assets/apple-style.css & references/tokens.md
- * Light & dark text pairs maintain >= 4.5:1 WCAG AA contrast.
+ * Drift's look: a travel poster. The interface itself is ink on paper and has no
+ * brand colour. Colour comes from the place on screen (`.place`), type is one
+ * family whose width changes (Archivo), edges are square and flat.
+ *
+ * Text pairs keep >= 4.5:1. scripts/contrast.mjs checks the neutral tokens,
+ * tests/look.test.ts checks every place colour.
  */
 
-/* ---------- Tokens: Light mode (default) ---------- */
+/* ---------- Tokens: light ---------- */
 :root {
   color-scheme: light dark;
 
-  /* Semantic backgrounds */
-  --bg: #ffffff;                    /* systemBackground */
-  --bg-2: #f2f2f7;                  /* secondarySystemBackground */
-  --bg-grouped: #f2f2f7;            /* systemGroupedBackground */
-  --bg-cell: #ffffff;               /* secondarySystemGroupedBackground */
-  --bg-elevated: #f2f2f7;           /* fallback when transparency is reduced */
+  --bg-grouped: #eef1f2;            /* paper */
+  --bg-cell: #ffffff;               /* sheet of paper on it */
 
-  /* Text */
-  --label: #000000;
-  --label-2: rgba(60, 60, 67, 0.73);
-  --label-3: rgba(60, 60, 67, 0.3);
-  --label-4: rgba(60, 60, 67, 0.18);
-  --placeholder: rgba(60, 60, 67, 0.76);
-  --separator: rgba(60, 60, 67, 0.29);
+  --label: #14181b;                 /* ink */
+  --label-2: rgba(20, 24, 27, 0.72);
+  --placeholder: rgba(20, 24, 27, 0.72);
+  --separator: rgba(20, 24, 27, 0.2);
 
-  /* Fills & controls */
-  --fill: rgba(120, 120, 128, 0.2);
-  --fill-2: rgba(120, 120, 128, 0.12);
-  --switch-off: #e9e9eb;
-  --segment-selected: #ffffff;
-  --segment-track: rgba(118, 118, 128, 0.12);
+  --fill-2: rgba(20, 24, 27, 0.07);
+  --switch-off: #b4bcc1;
 
-  /* System colors */
-  --accent: #007aff;
-  --accent-fill: #0071ec;   /* prominent button bg with white text (>= 4.5:1) */
-  --accent-text: #0062ce;   /* blue text on light/tinted surfaces (>= 4.5:1) */
-  --red: #ff3b30;
-  --red-fill: #c9251e;      /* destructive button bg with white text (>= 4.5:1) */
-  --red-text: #c9251e;      /* crimson text on light surfaces (>= 4.5:1) */
-  --green: #34c759;
-  --green-text: #157a34;    /* green text on light surfaces (>= 4.5:1) */
-  --orange: #ff9500;
-  --orange-text: #9e5600;   /* amber text on light surfaces (>= 4.5:1) */
-  --gray: #8e8e93;
+  --action: #14181b;                /* the main button */
+  --on-action: #ffffff;
+  --accent: #14181b;                /* focus ring */
+  --accent-fill: #14181b;           /* anything selected, with white text */
+  --accent-text: #14181b;
+  --red-fill: #b3261e;
+  --red-text: #b3261e;
+  --green: #1f7a45;
+  --green-text: #1c6b3d;
+  --orange: #c9821f;
+  --orange-text: #8a4b00;
 
-  /* Liquid Glass functional layer tokens */
-  --glass-bg: rgba(255, 255, 255, 0.68);
-  --glass-bar-bg: rgba(255, 255, 255, 0.72);
-  --glass-pill-bg: rgba(255, 255, 255, 0.88);
-  --glass-border: rgba(255, 255, 255, 0.72);
-  --glass-border-outer: rgba(0, 0, 0, 0.06);
-  --glass-highlight: rgba(255, 255, 255, 0.85);
+  /* How a place colour is turned into a ground that ink can be printed on */
+  --place-l: 0.8;
+  --place-c: 0.125;
 
-  /* Subtle Apple daylight landing mesh */
-  --hero-mesh-1: rgba(0, 113, 236, 0.11);
-  --hero-mesh-2: rgba(52, 199, 89, 0.08);
-  --hero-mesh-3: rgba(142, 142, 147, 0.12);
-
-  /* Radii & spacing */
-  --radius-sm: 10px;
-  --radius-md: 14px;
-  --radius-lg: 22px;
-  --radius-xl: 28px;
+  --radius-sm: 3px;
+  --radius-lg: 4px;
   --radius-pill: 999px;
-  --space-1: 4px;
-  --space-2: 8px;
-  --space-3: 12px;
-  --space-4: 16px;
-  --space-5: 20px;
-  --space-6: 24px;
-  --space-8: 32px;
 
-  /* Typography */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: ui-serif, "New York", Georgia, serif;
-  --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
+  --font: var(--font-archivo), "Helvetica Neue", Arial, sans-serif;
   --text-large-title: 2.125rem;     /* 34 pt */
   --text-title-1: 1.75rem;          /* 28 pt */
   --text-title-2: 1.375rem;         /* 22 pt */
@@ -90,89 +59,55 @@
 
   /* Motion */
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-base: 0.35s;
   --dur-fast: 0.15s;
 }
 
-/* ---------- Tokens: Dark mode (automatic) ---------- */
+/* ---------- Tokens: dark (automatic, then chosen in Profile) ---------- */
 @media (prefers-color-scheme: dark) {
   :root:not([data-theme="light"]) {
-    --bg: #000000;
-    --bg-2: #1c1c1e;
-    --bg-grouped: #000000;
-    --bg-cell: #1c1c1e;
-    --bg-elevated: #1c1c1e;
-    --label: #ffffff;
-    --label-2: rgba(235, 235, 245, 0.6);
-    --label-3: rgba(235, 235, 245, 0.3);
-    --label-4: rgba(235, 235, 245, 0.16);
-    --placeholder: rgba(235, 235, 245, 0.6);
-    --separator: rgba(84, 84, 88, 0.6);
-    --fill: rgba(120, 120, 128, 0.36);
-    --fill-2: rgba(120, 120, 128, 0.24);
-    --switch-off: #39393d;
-    --segment-selected: #636366;
-    --segment-track: rgba(118, 118, 128, 0.24);
-    --accent: #0a84ff;
-    --accent-fill: #0974df;
-    --accent-text: #3f9eff;
-    --red: #ff453a;
-    --red-fill: #c9251e;
-    --red-text: #ff6961;
-    --green: #30d158;
-    --green-text: #3dd668;
-    --orange: #ff9f0a;
-    --orange-text: #ffb340;
-    --gray: #8e8e93;
-    --glass-bg: rgba(28, 28, 30, 0.72);
-    --glass-bar-bg: rgba(28, 28, 32, 0.74);
-    --glass-pill-bg: rgba(99, 99, 102, 0.42);
-    --glass-border: rgba(255, 255, 255, 0.16);
-    --glass-border-outer: rgba(255, 255, 255, 0.08);
-    --glass-highlight: rgba(255, 255, 255, 0.18);
-    --hero-mesh-1: rgba(10, 132, 255, 0.16);
-    --hero-mesh-2: rgba(48, 209, 88, 0.09);
-    --hero-mesh-3: rgba(142, 142, 147, 0.1);
+    --bg-grouped: #0f1214;
+    --bg-cell: #1a1f22;
+    --label: #f2f5f6;
+    --label-2: rgba(242, 245, 246, 0.7);
+    --placeholder: rgba(242, 245, 246, 0.7);
+    --separator: rgba(242, 245, 246, 0.2);
+    --fill-2: rgba(242, 245, 246, 0.1);
+    --switch-off: #4a545b;
+    --action: #f2f5f6;
+    --on-action: #14181b;
+    --accent: #f2f5f6;
+    --accent-fill: #56616a;
+    --accent-text: #f2f5f6;
+    --red-text: #ff8a80;
+    --green: #4cc07c;
+    --green-text: #6fd699;
+    --orange: #e0a045;
+    --orange-text: #f0b45c;
+    --place-l: 0.36;
+    --place-c: 0.095;
   }
 }
-
-/* ---------- Tokens: Dark mode (manual override for expo/QA) ---------- */
 :root[data-theme="dark"] {
-  --bg: #000000;
-  --bg-2: #1c1c1e;
-  --bg-grouped: #000000;
-  --bg-cell: #1c1c1e;
-  --bg-elevated: #1c1c1e;
-  --label: #ffffff;
-  --label-2: rgba(235, 235, 245, 0.6);
-  --label-3: rgba(235, 235, 245, 0.3);
-  --label-4: rgba(235, 235, 245, 0.16);
-  --placeholder: rgba(235, 235, 245, 0.6);
-  --separator: rgba(84, 84, 88, 0.6);
-  --fill: rgba(120, 120, 128, 0.36);
-  --fill-2: rgba(120, 120, 128, 0.24);
-  --switch-off: #39393d;
-  --segment-selected: #636366;
-  --segment-track: rgba(118, 118, 128, 0.24);
-  --accent: #0a84ff;
-  --accent-fill: #0974df;
-  --accent-text: #3f9eff;
-  --red: #ff453a;
-  --red-fill: #c9251e;
-  --red-text: #ff6961;
-  --green: #30d158;
-  --green-text: #3dd668;
-  --orange: #ff9f0a;
-  --orange-text: #ffb340;
-  --glass-bg: rgba(28, 28, 30, 0.72);
-  --glass-bar-bg: rgba(28, 28, 32, 0.74);
-  --glass-pill-bg: rgba(99, 99, 102, 0.42);
-  --glass-border: rgba(255, 255, 255, 0.16);
-  --glass-border-outer: rgba(255, 255, 255, 0.08);
-  --glass-highlight: rgba(255, 255, 255, 0.18);
-  --hero-mesh-1: rgba(10, 132, 255, 0.16);
-  --hero-mesh-2: rgba(48, 209, 88, 0.09);
-  --hero-mesh-3: rgba(142, 142, 147, 0.1);
+  --bg-grouped: #0f1214;
+  --bg-cell: #1a1f22;
+  --label: #f2f5f6;
+  --label-2: rgba(242, 245, 246, 0.7);
+  --placeholder: rgba(242, 245, 246, 0.7);
+  --separator: rgba(242, 245, 246, 0.2);
+  --fill-2: rgba(242, 245, 246, 0.1);
+  --switch-off: #4a545b;
+  --action: #f2f5f6;
+  --on-action: #14181b;
+  --accent: #f2f5f6;
+  --accent-fill: #56616a;
+  --accent-text: #f2f5f6;
+  --red-text: #ff8a80;
+  --green: #4cc07c;
+  --green-text: #6fd699;
+  --orange: #e0a045;
+  --orange-text: #f0b45c;
+  --place-l: 0.36;
+  --place-c: 0.095;
 }
 
 @layer base {
@@ -194,80 +129,56 @@
     background: var(--bg-grouped);
     -webkit-font-smoothing: antialiased;
     text-rendering: optimizeLegibility;
-    overscroll-behavior-y: contain;
+    overscroll-behavior: none;
   }
 }
 
 @layer components {
-  /* ---------- Apple Typography Scale ---------- */
-  .t-large-title { font-size: var(--text-large-title); line-height: 41px; font-weight: 700; letter-spacing: -0.025em; }
-  .t-title-1     { font-size: var(--text-title-1); line-height: 34px; font-weight: 700; letter-spacing: -0.02em; }
-  .t-title-2     { font-size: var(--text-title-2); line-height: 28px; font-weight: 600; letter-spacing: -0.015em; }
-  .t-title-3     { font-size: var(--text-title-3); line-height: 25px; font-weight: 600; letter-spacing: -0.01em; }
-  .t-headline    { font-size: var(--text-headline); line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
-  .t-body        { font-size: var(--text-body); line-height: 22px; font-weight: 400; }
-  .t-callout     { font-size: var(--text-callout); line-height: 21px; font-weight: 400; }
-  .t-subhead     { font-size: var(--text-subhead); line-height: 20px; font-weight: 400; }
+  /* ---------- Type ---------- */
+  .t-poster      { font-size: clamp(2.5rem, 12vw, 4.5rem); line-height: 0.98; font-weight: 800; font-stretch: 88%; letter-spacing: -0.02em; }
+  .t-large-title { font-size: var(--text-large-title); line-height: 38px; font-weight: 800; font-stretch: 118%; letter-spacing: -0.02em; }
+  .t-title-1     { font-size: var(--text-title-1); line-height: 32px; font-weight: 800; font-stretch: 112%; letter-spacing: -0.015em; }
+  .t-title-2     { font-size: var(--text-title-2); line-height: 27px; font-weight: 750; font-stretch: 108%; letter-spacing: -0.01em; }
+  .t-title-3     { font-size: var(--text-title-3); line-height: 25px; font-weight: 700; font-stretch: 105%; letter-spacing: -0.005em; }
+  .t-headline    { font-size: var(--text-headline); line-height: 22px; font-weight: 650; }
+  .t-body        { font-size: var(--text-body); line-height: 24px; font-weight: 400; }
+  .t-subhead     { font-size: var(--text-subhead); line-height: 21px; font-weight: 400; }
   .t-footnote    { font-size: var(--text-footnote); line-height: 18px; font-weight: 400; }
-  .t-caption-1   { font-size: var(--text-caption-1); line-height: 16px; font-weight: 500; letter-spacing: 0.01em; }
-  .t-caption-2   { font-size: var(--text-caption-2); line-height: 13px; font-weight: 500; letter-spacing: 0.02em; }
+  .t-caption-1   { font-size: var(--text-caption-1); line-height: 16px; font-weight: 500; }
+  .t-caption-2   { font-size: var(--text-caption-2); line-height: 14px; font-weight: 500; }
   .t-secondary   { color: var(--label-2); }
-  .t-tertiary    { color: var(--label-3); }
   .t-accent      { color: var(--accent-text); }
   .tabular-nums  { font-variant-numeric: tabular-nums; }
 
-  /* ---------- Liquid Glass (strictly for floating navigation & control layers) ---------- */
-  .glass {
-    background: var(--glass-bg);
-    -webkit-backdrop-filter: blur(26px) saturate(190%);
-    backdrop-filter: blur(26px) saturate(190%);
-    border: 0.5px solid var(--glass-border);
-    box-shadow:
-      inset 0 1px 0 var(--glass-highlight),
-      0 8px 28px rgba(0, 0, 0, 0.08),
-      0 1px 3px rgba(0, 0, 0, 0.05);
+  /* ---------- The colour of a place ---------- */
+  /*
+   * Set --place to any colour. The surface keeps its hue, and lightness and
+   * strength are fixed so that --label and --label-2 stay readable on it.
+   */
+  .place {
+    --place-fill: oklch(from var(--place) var(--place-l) min(c, var(--place-c)) h);
+    --label-2: color-mix(in srgb, var(--label) 84%, transparent);
+    --separator: color-mix(in srgb, var(--label) 30%, transparent);
+    --fill-2: color-mix(in srgb, var(--label) 11%, transparent);
+    /* Lists and fields inside sit on the colour, not on paper. */
+    --bg-grouped: transparent;
+    --bg-cell: transparent;
+    background-color: var(--place-fill);
+    color: var(--label);
+  }
+  /* The room around the deck: --drift moves it to the colour of the next place. */
+  .place-room {
+    background-color: color-mix(
+      in oklab,
+      var(--place-fill),
+      oklch(from var(--place-next) var(--place-l) min(c, var(--place-c)) h) var(--drift, 0%)
+    );
   }
 
-  .glass-bar {
-    background: var(--glass-bar-bg);
-    -webkit-backdrop-filter: blur(34px) saturate(210%);
-    backdrop-filter: blur(34px) saturate(210%);
-    border: 0.5px solid var(--glass-border);
-    box-shadow:
-      inset 0 1px 0 var(--glass-highlight),
-      inset 0 -0.5px 0 var(--glass-border-outer),
-      0 12px 36px rgba(0, 0, 0, 0.1),
-      0 2px 6px rgba(0, 0, 0, 0.04);
-  }
-
-  .glass-pill-active {
-    background: var(--glass-pill-bg);
-    box-shadow:
-      inset 0 1px 0 var(--glass-highlight),
-      0 2px 8px rgba(0, 0, 0, 0.09);
-  }
-
-  .glass--clear {
-    background: rgba(20, 20, 22, 0.42);
-    color: #ffffff;
-    -webkit-backdrop-filter: blur(12px) saturate(170%);
-    backdrop-filter: blur(12px) saturate(170%);
-    border: 0.5px solid rgba(255, 255, 255, 0.32);
-    box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
-  }
-
-  .hero-mesh {
-    background-image:
-      radial-gradient(ellipse 75% 55% at 15% 10%, var(--hero-mesh-1), transparent 70%),
-      radial-gradient(ellipse 65% 50% at 88% 20%, var(--hero-mesh-2), transparent 65%),
-      radial-gradient(ellipse 70% 55% at 50% 95%, var(--hero-mesh-3), transparent 70%);
-  }
-
-  /* ---------- Core Apple System Controls ---------- */
+  /* ---------- Controls ---------- */
   .apple-card {
     background: var(--bg-cell);
     border-radius: var(--radius-lg);
-    border: 0.5px solid var(--separator);
   }
 
   .apple-btn {
@@ -278,7 +189,7 @@
     min-height: 44px;
     min-width: 44px;
     padding: 0 20px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-sm);
     font-size: var(--text-headline);
     font-weight: 600;
     cursor: pointer;
@@ -289,12 +200,16 @@
     opacity: 0.88;
   }
   .apple-btn--prominent {
-    background: var(--accent-fill);
-    color: #ffffff;
+    background: var(--action);
+    color: var(--on-action);
   }
   .apple-btn--tinted {
     background: var(--fill-2);
     color: var(--accent-text);
+  }
+  .apple-btn--outline {
+    border: 2px solid var(--action);
+    color: var(--label);
   }
   .apple-btn--plain {
     background: transparent;
@@ -308,8 +223,8 @@
   .apple-segmented {
     display: inline-flex;
     padding: 3px;
-    border-radius: 11px;
-    background: var(--segment-track);
+    border-radius: var(--radius-lg);
+    background: var(--fill-2);
     gap: 2px;
   }
   .apple-segmented-btn {
@@ -318,7 +233,7 @@
     min-width: 44px;
     padding: 0 12px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-sm);
     background: transparent;
     color: var(--label);
     font-size: var(--text-subhead);
@@ -331,9 +246,13 @@
     position: absolute;
     inset: -5px -2px;
   }
-  .apple-segmented-btn[aria-pressed="true"] {
-    background: var(--segment-selected);
-    box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
+  .apple-segmented-btn:is(
+    [aria-pressed="true"],
+    [aria-selected="true"],
+    [aria-checked="true"]
+  ) {
+    background: var(--accent-fill);
+    color: #ffffff;
   }
 
   .apple-switch {
@@ -362,7 +281,6 @@
     height: 27px;
     border-radius: 50%;
     background: #ffffff;
-    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.15), 0 1px 1px rgba(0, 0, 0, 0.16);
     transition: transform 0.25s var(--ease-sheet);
   }
   .apple-switch[aria-checked="true"] {
@@ -370,14 +288,6 @@
   }
   .apple-switch[aria-checked="true"]::after {
     transform: translateX(20px);
-  }
-
-  .sheet-grabber {
-    width: 36px;
-    height: 5px;
-    margin: 0 auto 12px;
-    border-radius: var(--radius-pill);
-    background: var(--label-4);
   }
 
   .pt-safe {
@@ -400,9 +310,11 @@
   }
 }
 
-:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 /* ---------- Accessibility Overrides ---------- */
@@ -415,33 +327,10 @@
   }
 }
 
-@media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-bar, .glass--clear {
-    background: var(--bg-elevated);
-    color: var(--label);
-    -webkit-backdrop-filter: none;
-    backdrop-filter: none;
-  }
-}
-
 @media (prefers-contrast: more) {
-  :root:not([data-theme="dark"]) {
-    --label-2: rgba(60, 60, 67, 0.8);
-    --label-3: rgba(60, 60, 67, 0.7);
-    --separator: rgba(60, 60, 67, 0.7);
-  }
-}
-@media (prefers-contrast: more) and (prefers-color-scheme: dark) {
-  :root:not([data-theme="light"]) {
-    --label-2: rgba(235, 235, 245, 0.8);
-    --label-3: rgba(235, 235, 245, 0.7);
-    --separator: rgba(235, 235, 245, 0.5);
-  }
-}
-@media (prefers-contrast: more) {
-  :root[data-theme="dark"] {
-    --label-2: rgba(235, 235, 245, 0.8);
-    --label-3: rgba(235, 235, 245, 0.7);
-    --separator: rgba(235, 235, 245, 0.5);
+  :root,
+  .place {
+    --label-2: var(--label);
+    --separator: var(--label);
   }
 }

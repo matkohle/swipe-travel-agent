@@ -1,367 +1,171 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useRef, useState } from "react";
+import { Check, Copy, Trash2 } from "lucide-react";
+import { PlaceName } from "@/components/PlaceName";
+import { PlacePhoto } from "@/components/PlacePhoto";
 import {
-  AlertCircle,
-  BedDouble,
-  Bookmark,
-  Check,
-  CheckCircle2,
-  Compass,
-  Copy,
-  ExternalLink,
-  Plane,
-  Search,
-  Trash2,
-} from "lucide-react";
-import { ItineraryCard, formatMoney } from "@/types/travel";
-import { generateDestinationFallbackSvg } from "@/lib/constants/images";
-import {
-  formatCheckedTime,
+  describeCardPrice,
   formatDateRange,
-  formatFlightStopsLabel,
   formatItinerarySummaryText,
-  getActivitiesTotal,
-  getBudgetStatus,
+  getBudgetFit,
+  getPriceRanges,
 } from "@/components/cardHelpers";
+import { placeColor } from "@/lib/constants/images";
+import type { ItineraryCard } from "@/types/travel";
 
 interface SavedTripsViewProps {
+  /** Shown above the trips, or above the hint that there are none. */
+  notice?: React.ReactNode;
   savedTrips: ItineraryCard[];
   onOpenDetails: (card: ItineraryCard) => void;
   onRemoveTrip: (cardId: string) => void;
-  onGoToDiscover: () => void;
-  onGoToSearch?: () => void;
+  onGoToDeck: () => void;
 }
 
+const nameSize = () => 60;
+
 export function SavedTripsView({
+  notice,
   savedTrips,
   onOpenDetails,
   onRemoveTrip,
-  onGoToDiscover,
-  onGoToSearch,
+  onGoToDeck,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
+  const [copyFailedId, setCopyFailedId] = useState<string | null>(null);
+  /** The first tap on the bin asks, the second one removes. */
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
-  const stats = useMemo(() => {
-    if (savedTrips.length === 0) return null;
-    const lowestTrip = savedTrips.reduce((min, cur) =>
-      cur.estimatedTotal < min.estimatedTotal ? cur : min
-    );
-    const totalPerDay = savedTrips.reduce(
-      (sum, card) => sum + card.estimatedTotal / Math.max(1, card.durationDays),
-      0
-    );
-    const avgPerDay = Math.round(totalPerDay / savedTrips.length);
-
-    return {
-      count: savedTrips.length,
-      lowestLabel: formatMoney(lowestTrip.estimatedTotal, lowestTrip.currency),
-      avgPerDayLabel: formatMoney(avgPerDay, savedTrips[0].currency),
-    };
-  }, [savedTrips]);
+  const sectionRef = useRef<HTMLElement>(null);
+  const remove = (id: string) => {
+    // The button disappears, so the focus needs a new home.
+    sectionRef.current?.focus({ preventScroll: true });
+    onRemoveTrip(id);
+  };
 
   const handleCopySummary = async (card: ItineraryCard) => {
-    const text = formatItinerarySummaryText(card);
     try {
-      await navigator.clipboard.writeText(text);
+      await navigator.clipboard.writeText(formatItinerarySummaryText(card));
       setCopiedId(card.id);
-      window.setTimeout(() => {
-        setCopiedId((prev) => (prev === card.id ? null : prev));
-      }, 2200);
+      window.setTimeout(
+        () => setCopiedId((prev) => (prev === card.id ? null : prev)),
+        2200
+      );
     } catch {
-      // Ignore if clipboard blocked
+      setCopyFailedId(card.id);
     }
   };
 
   return (
-    <section aria-label="Saved trips" className="space-y-5">
-      <header className="px-1 flex items-end justify-between gap-3">
-        <div>
-          <h1 className="t-large-title tracking-tight">Saved</h1>
-          <p className="t-subhead t-secondary mt-0.5">
-            Compare shortlisted itineraries and open partner booking links.
-          </p>
-        </div>
-      </header>
+    <section
+      ref={sectionRef}
+      tabIndex={-1}
+      aria-label="Saved trips"
+      className="space-y-5 outline-none"
+    >
+      <h1 className="t-poster">Saved</h1>
+
+      {notice}
 
       {savedTrips.length === 0 ? (
-        <div className="apple-card p-8 text-center space-y-4">
-          <div
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
-            style={{
-              background: "var(--fill-2)",
-              color: "var(--accent-text)",
-            }}
+        <div className="space-y-4">
+          <p className="t-body max-w-[40ch]">
+            Nothing here yet. Swipe right on a trip, or press Save, and it stays
+            here in this browser.
+          </p>
+          <button
+            type="button"
+            onClick={onGoToDeck}
+            className="apple-btn apple-btn--prominent"
           >
-            <Bookmark className="h-7 w-7" strokeWidth={1.85} aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="t-title-3">No saved trips yet</h2>
-            <p className="t-subhead t-secondary max-w-[38ch] mx-auto">
-              Swipe right on itineraries you like in Discover to compare prices
-              and keep booking links handy.
-            </p>
-          </div>
-          <div className="pt-1 flex flex-wrap items-center justify-center gap-2.5">
-            <button
-              type="button"
-              onClick={onGoToDiscover}
-              className="apple-btn apple-btn--prominent"
-            >
-              <Compass className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-              <span>Discover Trips</span>
-            </button>
-            {onGoToSearch && (
-              <button
-                type="button"
-                onClick={onGoToSearch}
-                className="apple-btn apple-btn--tinted"
-              >
-                <Search className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-                <span>AI Search</span>
-              </button>
-            )}
-          </div>
+            Swipe some trips
+          </button>
         </div>
       ) : (
-        <>
-          {/* Comparison Strip */}
-          {stats && (
-            <div
-              className="grid grid-cols-3 gap-2.5"
-              role="region"
-              aria-label="Saved trips comparison summary"
-            >
-              <div className="apple-card p-3.5 min-w-0">
-                <div className="t-caption-1 font-medium t-secondary">Saved</div>
-                <div className="t-title-2 tabular-nums font-bold mt-0.5">
-                  {stats.count}
-                </div>
-              </div>
-              <div className="apple-card p-3.5 min-w-0">
-                <div className="t-caption-1 font-medium t-secondary">
-                  Lowest Cost
-                </div>
-                <div className="t-title-2 tabular-nums font-bold mt-0.5 truncate">
-                  {stats.lowestLabel}
-                </div>
-              </div>
-              <div className="apple-card p-3.5 min-w-0">
-                <div className="t-caption-1 font-medium t-secondary">
-                  Avg / Day
-                </div>
-                <div className="t-title-2 tabular-nums font-bold mt-0.5 truncate">
-                  {stats.avgPerDayLabel}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Saved Trip Cards */}
-          <div className="space-y-3.5">
-            {savedTrips.map((card) => {
-              const budgetStatus = getBudgetStatus(card);
-              const isCopied = copiedId === card.id;
-              const fallbackSrc =
-                card.heroImageFallbackUrl ||
-                generateDestinationFallbackSvg(
-                  card.destinationCity,
-                  card.destinationCountry,
-                  card.heroAccentColor
-                );
-              const imgSrc = failedUrls[card.id]
-                ? fallbackSrc
-                : card.heroImageUrl;
-
-              return (
+        <ul className="grid gap-4 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3">
+          {savedTrips.map((card) => {
+            const budgetFit = getBudgetFit(card);
+            const isCopied = copiedId === card.id;
+            return (
+              <li key={card.id} className="min-w-0">
                 <article
-                  key={card.id}
-                  className="apple-card overflow-hidden"
+                  className="place flex h-full flex-col"
                   aria-label={`${card.destinationCity}, ${card.destinationCountry}`}
+                  style={{ "--place": placeColor(card) } as React.CSSProperties}
                 >
-                  <div className="flex flex-col sm:flex-row">
-                    {/* Thumbnail */}
+                  <button
+                    type="button"
+                    onClick={() => onOpenDetails(card)}
+                    aria-label={`Open ${card.destinationCity}`}
+                    className="block w-full text-left cursor-pointer"
+                  >
+                    <PlacePhoto card={card} width={500} className="h-40 w-full" />
+                    <span className="block px-3 pt-2.5">
+                      <PlaceName
+                        as="span"
+                        name={card.destinationCity}
+                        maxSize={nameSize}
+                      />
+                      <span className="mt-1 block t-title-3 tabular-nums">
+                        {getPriceRanges(card).exclRangeLabel}
+                      </span>
+                      <span className="block t-footnote t-secondary">
+                        {describeCardPrice(card)}
+                      </span>
+                      <span className="block t-footnote t-secondary">
+                        {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)}
+                      </span>
+                      {budgetFit && (
+                        <span className="block t-footnote font-semibold">
+                          {budgetFit.charAt(0).toUpperCase() + budgetFit.slice(1)}
+                        </span>
+                      )}
+                    </span>
+                  </button>
+                  <div className="mt-auto flex gap-2 p-3">
                     <button
                       type="button"
-                      onClick={() => onOpenDetails(card)}
-                      className="relative h-44 sm:h-auto sm:w-48 shrink-0 overflow-hidden text-left cursor-pointer"
-                      style={{ background: card.heroAccentColor || "#1c1c1e" }}
-                      aria-label={`Inspect ${card.destinationCity} details`}
+                      onClick={() => handleCopySummary(card)}
+                      className="apple-btn apple-btn--tinted flex-1"
+                      style={{ padding: "0 12px" }}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- uses native onError fallback to inline data-URI SVG */}
-                      <img
-                        src={imgSrc}
-                        alt={card.heroImageAlt}
-                        onError={() =>
-                          setFailedUrls((prev) => ({
-                            ...prev,
-                            [card.id]: true,
-                          }))
-                        }
-                        className="h-full w-full object-cover"
-                      />
+                      {isCopied ? (
+                        <Check className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+                      ) : (
+                        <Copy className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                      )}
+                      {isCopied
+                        ? "Copied"
+                        : copyFailedId === card.id
+                          ? "Copying is blocked"
+                          : "Copy summary"}
                     </button>
-
-                    {/* Details */}
-                    <div className="flex-1 p-4 space-y-3">
-                      <div className="flex flex-wrap items-start justify-between gap-2">
-                        <div className="min-w-0">
-                          <h2 className="t-title-3 truncate">
-                            {card.destinationCity}, {card.destinationCountry}
-                          </h2>
-                          <p className="t-footnote t-secondary mt-0.5">
-                            {formatDateRange(
-                              card.resolvedStartDate,
-                              card.resolvedEndDate
-                            )}{" "}
-                            · {card.durationDays}d ·{" "}
-                            {card.travelers === 1
-                              ? "1 guest"
-                              : `${card.travelers} guests`}
-                          </p>
-                        </div>
-
-                        <div className="text-right shrink-0">
-                          <div className="t-title-3 tabular-nums font-bold">
-                            {formatMoney(
-                              card.flight.price.amount + card.stay.price.amount,
-                              card.currency
-                            )}
-                            {card.activities.length > 0 && (
-                              <span className="ml-1 t-caption-2 font-normal t-secondary">
-                                excl. act.
-                              </span>
-                            )}
-                          </div>
-                          {card.activities.length > 0 && (
-                            <div className="t-caption-2 t-secondary tabular-nums">
-                              {formatMoney(
-                                card.flight.price.amount +
-                                  card.stay.price.amount +
-                                  getActivitiesTotal(card),
-                                card.currency
-                              )}{" "}
-                              incl. activities
-                            </div>
-                          )}
-                          <span
-                            className="inline-flex items-center gap-1 t-caption-1 font-semibold tabular-nums"
-                            style={{
-                              color: budgetStatus.isOver
-                                ? "var(--orange-text)"
-                                : "var(--green-text)",
-                            }}
-                          >
-                            {budgetStatus.isOver ? (
-                              <AlertCircle
-                                className="h-3.5 w-3.5"
-                                strokeWidth={2.2}
-                                aria-hidden="true"
-                              />
-                            ) : (
-                              <CheckCircle2
-                                className="h-3.5 w-3.5"
-                                strokeWidth={2.2}
-                                aria-hidden="true"
-                              />
-                            )}
-                            {budgetStatus.label}
-                          </span>
-                        </div>
-                      </div>
-
-                      <p className="t-subhead t-secondary line-clamp-2">
-                        {card.tagline}
-                      </p>
-
-                      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 t-caption-1 t-secondary">
-                        <span className="inline-flex items-center gap-1">
-                          <Plane className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                          <span>
-                            {card.flight.airline} · {formatFlightStopsLabel(card.flight.stops)}
-                          </span>
-                        </span>
-                        <span className="inline-flex items-center gap-1 truncate max-w-full">
-                          <BedDouble className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
-                          <span className="truncate">{card.stay.name}</span>
-                        </span>
-                        <span>· {formatCheckedTime(card.checkedAt)}</span>
-                      </div>
-
-                      {/* Actions */}
-                      <div className="flex flex-wrap gap-2 pt-1">
-                        <button
-                          type="button"
-                          onClick={() => onOpenDetails(card)}
-                          className="apple-btn apple-btn--tinted text-[0.9375rem]"
-                          style={{ padding: "0 14px" }}
-                        >
-                          <ExternalLink
-                            className="h-4 w-4"
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                          <span>View &amp; Book</span>
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => handleCopySummary(card)}
-                          className="apple-btn apple-btn--tinted text-[0.9375rem]"
-                          style={{
-                            padding: "0 14px",
-                            color: isCopied
-                              ? "var(--green-text)"
-                              : "var(--label)",
-                          }}
-                        >
-                          {isCopied ? (
-                            <>
-                              <Check
-                                className="h-4 w-4"
-                                strokeWidth={2.2}
-                                aria-hidden="true"
-                              />
-                              <span>Copied</span>
-                            </>
-                          ) : (
-                            <>
-                              <Copy
-                                className="h-4 w-4"
-                                strokeWidth={2}
-                                aria-hidden="true"
-                              />
-                              <span>Copy Summary</span>
-                            </>
-                          )}
-                        </button>
-
-                        <button
-                          type="button"
-                          onClick={() => onRemoveTrip(card.id)}
-                          className="apple-btn apple-btn--tinted text-[0.9375rem]"
-                          style={{
-                            padding: "0 14px",
-                            color: "var(--red-text)",
-                          }}
-                          aria-label={`Remove ${card.destinationCity} from saved trips`}
-                        >
-                          <Trash2
-                            className="h-4 w-4"
-                            strokeWidth={2}
-                            aria-hidden="true"
-                          />
-                          <span>Remove</span>
-                        </button>
-                      </div>
-                    </div>
+                    <button
+                      type="button"
+                      onClick={() =>
+                        removingId === card.id
+                          ? remove(card.id)
+                          : setRemovingId(card.id)
+                      }
+                      onBlur={() => setRemovingId(null)}
+                      aria-label={
+                        removingId === card.id
+                          ? `Yes, remove ${card.destinationCity}`
+                          : `Remove ${card.destinationCity} from saved trips`
+                      }
+                      className="apple-btn apple-btn--tinted"
+                      style={{ padding: "0 14px" }}
+                    >
+                      <Trash2 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                      {removingId === card.id && "Remove?"}
+                    </button>
                   </div>
                 </article>
-              );
-            })}
-          </div>
-        </>
+              </li>
+            );
+          })}
+        </ul>
       )}
     </section>
   );

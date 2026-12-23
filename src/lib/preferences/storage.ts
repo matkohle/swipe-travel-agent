@@ -1,4 +1,6 @@
 import { z } from "zod";
+import { renewPastDates } from "@/lib/preferences/tripDates";
+import { readSavedTrip } from "@/lib/pricing/migrate";
 import {
   AccommodationTypeSchema,
   AIProviderChoiceSchema,
@@ -43,26 +45,21 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   provider: "provider:v1",
   onboarded: "onboarded:v1",
   apiKeys: "api-keys:v1",
+  // Written by the former key setup. Only listed so that deleting data removes it too.
   keySetup: "key-setup:v1",
 };
 
 export const DEFAULT_TRIP_BRIEF: TripBrief = {
   originCity: "Munich",
   originIata: "MUC",
-  totalBudget: 1800,
   currency: "EUR",
   timeframeMode: "flexible",
   flexibleDays: 4,
   flexibleWindow: "Next 3 months",
   travelers: 2,
   preferredRegion: "anywhere",
-  travelStyles: [],
+  tripKinds: [],
   includeActivities: true,
-};
-
-export const DEMO_TRIP_BRIEF: TripBrief = {
-  ...DEFAULT_TRIP_BRIEF,
-  travelStyles: ["city-culture", "food-coffee"],
 };
 
 function createZeroScoreMap<K extends string>(
@@ -102,7 +99,7 @@ export function createInitialTasteProfile(): LearnedTasteProfile {
 
 /**
  * Derives a deterministic, account-isolated storage prefix from a Google email.
- * Falls back to `"drift"` when unauthenticated.
+ * Without an email it is `"drift"`: the data of a visitor who is not signed in.
  */
 export function getUserScope(email?: string | null): string {
   const normalized = email?.trim().toLowerCase();
@@ -178,13 +175,14 @@ const SavedTripsArraySchema = ItineraryCardSchema.array();
 const GoogleClientIdSchema = z.string().trim().max(300);
 
 export function hasStoredTripBrief(email?: string | null): boolean {
-  return readStoredJson(getScopedStorageKey("brief", email)) !== null;
+  const raw = readStoredJson(getScopedStorageKey("brief", email));
+  return TripBriefSchema.safeParse(raw).success;
 }
 
 export function loadTripBrief(email?: string | null): TripBrief {
   const raw = readStoredJson(getScopedStorageKey("brief", email));
   const parsed = TripBriefSchema.safeParse(raw);
-  return parsed.success ? parsed.data : DEFAULT_TRIP_BRIEF;
+  return parsed.success ? renewPastDates(parsed.data) : DEFAULT_TRIP_BRIEF;
 }
 
 export function saveTripBrief(
@@ -217,8 +215,8 @@ export function saveTasteProfile(
 
 export function loadSavedTrips(email?: string | null): ItineraryCard[] {
   const raw = readStoredJson(getScopedStorageKey("saved", email));
-  const parsed = SavedTripsArraySchema.safeParse(raw);
-  return parsed.success ? parsed.data : [];
+  if (!Array.isArray(raw)) return [];
+  return raw.flatMap((item) => readSavedTrip(item) ?? []);
 }
 
 export function saveSavedTrips(
@@ -268,17 +266,8 @@ export function saveOnboarded(
   return writeStoredJson(getScopedStorageKey("onboarded", email), parsed.data);
 }
 
-/** Whether this person has finished or skipped the key setup in this browser. */
-export function loadKeySetupDone(email?: string | null): boolean {
-  return readStoredJson(getScopedStorageKey("keySetup", email)) === true;
-}
-
-export function saveKeySetupDone(email?: string | null): boolean {
-  return writeStoredJson(getScopedStorageKey("keySetup", email), true);
-}
-
-/** Deletes everything Drift stores for one person in this browser. */
-export function deleteUserData(email: string): void {
+/** Deletes everything Drift stores for one account, or for the visitor (null), in this browser. */
+export function deleteUserData(email: string | null): void {
   for (const slot of Object.keys(SLOT_SUFFIXES) as UserStorageSlot[]) {
     removeStoredKey(getScopedStorageKey(slot, email));
   }

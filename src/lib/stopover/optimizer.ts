@@ -24,8 +24,10 @@ import type {
 
 export type PricedFlight = Pick<
   FlightOffer,
-  "price" | "airline" | "stops" | "durationText" | "bookingLookup"
->;
+  "price" | "airline" | "durationText" | "bookingLookup"
+> &
+  // An estimate knows no specific flight and so no stops.
+  Partial<Pick<FlightOffer, "stops">>;
 
 /** Supplies prices. Null means "no price"; the reason is listed in `issues`. */
 export interface StopoverPriceSource {
@@ -345,7 +347,7 @@ export async function optimizeStopover(
     priceSource: source.kind,
     searchesUsed: source.callsUsed(),
     searchLimit: source.callLimit,
-    checkedAt: new Date().toISOString(),
+    ...(source.kind === "live" ? { checkedAt: new Date().toISOString() } : {}),
     issues: source.issues(),
   };
 }

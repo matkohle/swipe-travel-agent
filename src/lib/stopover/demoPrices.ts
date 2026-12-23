@@ -1,61 +1,56 @@
-import { airportDistanceKm } from "@/lib/search/geo";
+import { estimateFlight, estimateFlightTimeText } from "@/lib/pricing/flight";
+import { estimateStay, roomsFor } from "@/lib/pricing/stay";
 import {
   optimizeStopover,
   type StopoverPriceSource,
 } from "@/lib/stopover/optimizer";
-import {
-  CURRENCY_RATES_FROM_EUR,
-  type Currency,
-  type StopoverRequest,
-  type StopoverResponse,
-} from "@/types/travel";
+import type { StopoverRequest, StopoverResponse } from "@/types/travel";
 
-/** Stable pseudo-random number from 0 to 1, so a demo search always gives the same result. */
-function variation(seed: string): number {
-  let hash = 2166136261;
-  for (const char of seed) {
-    hash = Math.imul(hash ^ char.charCodeAt(0), 16777619);
-  }
-  return (hash >>> 0) / 4294967295;
-}
+/**
+ * What one leg costs as a share of the round trip on the same route. Our own
+ * rough assumption: single legs cost more than half of a round trip.
+ */
+const LEG_SHARE = { "one-way": 0.6, "multi-city": 0.55 };
 
-const inCurrency = (eur: number, currency: Currency) =>
-  Math.round(eur * CURRENCY_RATES_FROM_EUR[currency]);
-
-/** Invented but plausible prices based on distance. Never mixed with live ones. */
+/** The same estimates the offline trips use. Never mixed with live prices. */
 export const demoPriceSource: StopoverPriceSource = {
   kind: "demo",
   callLimit: 0,
   callsLeft: () => Number.POSITIVE_INFINITY,
   callsUsed: () => 0,
   issues: () => [],
-  async flight(search) {
-    const legPrices = search.legs.map((leg) => {
-      const km =
-        airportDistanceKm(leg.originIata, leg.destinationIata) ?? 2000;
-      const pair = [leg.originIata, leg.destinationIata].sort().join("");
-      return (45 + km * 0.052) * (0.7 + variation(pair) * 0.6);
-    });
-    const oneWaySum = legPrices.reduce((total, price) => total + price, 0);
-    const bundle = { "one-way": 1, "round-trip": 0.92, "multi-city": 0.88 };
-    const [first] = search.legs;
-    const km = airportDistanceKm(first.originIata, first.destinationIata) ?? 2000;
-    const minutes = Math.round((km / 850) * 60 + 45);
+  async flight({ tripType, legs, travelers, currency }) {
+    const roundTripOn = (leg: (typeof legs)[number]) =>
+      estimateFlight({
+        originIata: leg.originIata,
+        destinationIata: leg.destinationIata,
+        departureDate: leg.date,
+        travelers,
+        currency,
+      }).amount;
     return {
       price:
-        inCurrency(oneWaySum * bundle[search.tripType], search.currency) *
-        search.travelers,
-      airline: "Demo airline",
-      stops: 0,
-      durationText: `${Math.floor(minutes / 60)}h ${minutes % 60}m`,
+        tripType === "round-trip"
+          ? roundTripOn(legs[0])
+          : Math.round(
+              legs.reduce((total, leg) => total + roundTripOn(leg), 0) *
+                LEG_SHARE[tripType]
+            ),
+      airline: "Airline open",
+      durationText: estimateFlightTimeText(legs[0]),
     };
   },
-  async stay(search) {
-    const nightly = 48 + variation(`${search.city}|${search.country}`) * 85;
+  async stay({ city, country, nights, travelers, currency }) {
+    const roomNight = estimateStay({
+      city,
+      country,
+      comfortLevel: "comfortable",
+      currency,
+    });
     return {
-      name: `Demo hotel in ${search.city}`,
-      totalPrice: inCurrency(nightly * search.nights, search.currency),
-      nights: search.nights,
+      name: `Comfortable stay in ${city}`,
+      totalPrice: roomNight.amount * roomsFor(travelers) * nights,
+      nights,
     };
   },
 };

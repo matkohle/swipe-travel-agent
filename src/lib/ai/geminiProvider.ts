@@ -166,16 +166,12 @@ export async function generateWithGemini(
     });
   }
 
-  const hasGroundedPricing =
-    sources.length > 0 || (groundingMetadata?.webSearchQueries?.length ?? 0) > 0;
-  const checkedAt = new Date().toISOString();
+  const generatedAt = new Date().toISOString();
 
   const parsed = parseRawModelItineraries(responseText, req.brief, {
     providerUsed: "gemini",
     groundingMode: "live-google-search",
     sources,
-    checkedAt,
-    hasGroundedPricing,
   });
 
   const itineraries = filterValidUniqueItineraries(parsed, req);
@@ -189,7 +185,7 @@ export async function generateWithGemini(
     itineraries,
     providerUsed: "gemini",
     groundingMode: "live-google-search",
-    generatedAt: checkedAt,
+    generatedAt,
     modelUsed,
   };
 }

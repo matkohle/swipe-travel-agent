@@ -1,8 +1,8 @@
 "use client";
 
-import React from "react";
+import React, { useEffect } from "react";
 import { Loader2, SlidersHorizontal } from "lucide-react";
-import { FlightKeySetup } from "@/components/FlightKeySetup";
+import { AdvancedHint } from "@/components/AdvancedHint";
 import { StopoverForm } from "@/components/StopoverForm";
 import { StopoverResults } from "@/components/StopoverResults";
 import type { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
@@ -12,26 +12,38 @@ interface StopoverViewProps {
   brief: TripBrief;
   apiKeys: UserApiKeys;
   isOfflineDemo: boolean;
-  needsKey: boolean;
+  /** Nobody is signed in, or there is no key for flight prices. */
+  needsSetup: boolean;
   stopover: ReturnType<typeof useStopoverSearch>;
   onRememberRequest: (request: StopoverRequest) => void;
-  onOpenKeys: () => void;
+  onOpenAdvanced: () => void;
 }
 
 export function StopoverView({
   brief,
   apiKeys,
   isOfflineDemo,
-  needsKey,
+  needsSetup,
   stopover: { state, search, reset },
   onRememberRequest,
-  onOpenKeys,
+  onOpenAdvanced,
 }: StopoverViewProps) {
+
+  // The form is longer than the results, so the page would open in the middle of them.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+  }, [state.status]);
+
   if (state.status === "idle") {
-    const useDemoPrices = isOfflineDemo || needsKey;
+    const useDemoPrices = isOfflineDemo || needsSetup;
     return (
-      <div className="mx-auto w-full max-w-[640px] space-y-5">
-        {needsKey && <FlightKeySetup onOpenKeys={onOpenKeys} />}
+      <div className="w-full max-w-[640px] space-y-5">
+        {needsSetup && (
+          <AdvancedHint onOpenAdvanced={onOpenAdvanced}>
+            This comparison uses estimates; for live fares, add a flight key in
+            Profile → Advanced.
+          </AdvancedHint>
+        )}
         <StopoverForm
           brief={brief}
           isDemo={useDemoPrices}
@@ -45,8 +57,8 @@ export function StopoverView({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[640px] space-y-4">
-      <header className="px-1 flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full max-w-[640px] space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="t-title-2 font-bold">
           {state.status === "ready"
             ? `${state.result.request.origin.city} to ${state.result.request.destination.city}`
@@ -66,10 +78,10 @@ export function StopoverView({
       {state.status === "loading" && (
         <div
           role="status"
-          className="rounded-[22px] px-4 py-10 flex flex-col items-center gap-3 text-center"
+          className="rounded-[var(--radius-lg)] px-4 py-10 flex flex-col items-center gap-3 text-center"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <Loader2
@@ -83,10 +95,10 @@ export function StopoverView({
 
       {state.status === "failed" && (
         <div
-          className="rounded-[22px] p-4 space-y-3"
+          className="rounded-[var(--radius-lg)] p-4 space-y-3"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <p role="alert" className="t-subhead">
@@ -95,11 +107,11 @@ export function StopoverView({
           <div className="flex flex-wrap gap-2">
             <button
               type="button"
-              onClick={onOpenKeys}
+              onClick={onOpenAdvanced}
               className="apple-btn apple-btn--prominent text-[0.9375rem]"
               style={{ padding: "0 16px" }}
             >
-              Open Keys
+              Open Advanced
             </button>
             <button
               type="button"
@@ -107,7 +119,7 @@ export function StopoverView({
               className="apple-btn apple-btn--tinted text-[0.9375rem]"
               style={{ padding: "0 16px" }}
             >
-              Show Demo Prices
+              Use Estimates
             </button>
           </div>
         </div>

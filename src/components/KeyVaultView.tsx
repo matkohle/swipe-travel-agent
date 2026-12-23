@@ -28,8 +28,7 @@ import {
   UserApiKeys,
 } from "@/types/travel";
 
-interface KeyVaultViewProps {
-  embedded?: boolean;
+export interface KeyVaultViewProps {
   apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
   selectedProvider: AIProviderChoice;
@@ -51,7 +50,7 @@ interface KeyVaultViewProps {
     overrideKeys?: UserApiKeys,
     overrideProvider?: AIProviderChoice
   ) => Promise<void>;
-  onGoToDiscover?: () => void;
+  onGoToDeck?: () => void;
 }
 
 const GEMINI_MODELS = [
@@ -76,7 +75,6 @@ function sanitizeKeysDraft(draft: UserApiKeys): UserApiKeys {
 }
 
 export function KeyVaultView({
-  embedded = false,
   apiKeys,
   providerStatus,
   selectedProvider,
@@ -88,7 +86,7 @@ export function KeyVaultView({
   onClearApiKeys,
   onTestApiKey,
   onRefreshTrips,
-  onGoToDiscover,
+  onGoToDeck,
 }: KeyVaultViewProps) {
   const sectionId = useId();
   const [draft, setDraft] = useState<UserApiKeys>(() => ({
@@ -143,10 +141,10 @@ export function KeyVaultView({
         : "auto";
 
   const activeAiSummary = (() => {
-    const geminiLabel = `${hasByokGemini ? "BYOK" : "Server"} Gemini (${
+    const geminiLabel = `${hasByokGemini ? "Your" : "Server"} Gemini (${
       draft.geminiModel || providerStatus?.defaultGeminiModel || "gemini-3.5-flash-lite"
     })`;
-    const deepSeekLabel = `${hasByokDeepSeek ? "BYOK" : "Server"} DeepSeek`;
+    const deepSeekLabel = `${hasByokDeepSeek ? "Your" : "Server"} DeepSeek`;
 
     if (effectiveSelectedProvider === "deepseek" && hasDeepSeek) {
       return `${deepSeekLabel} · Active`;
@@ -162,7 +160,7 @@ export function KeyVaultView({
     if (hasGemini) return geminiLabel;
     if (hasDeepSeek) return deepSeekLabel;
     if (hasAnyAiKey) return "Configured";
-    return "Demo Fallback";
+    return "None (built-in trips)";
   })();
 
   const isServerKeyActive = (provider: KeyTestProvider): boolean => {
@@ -216,7 +214,7 @@ export function KeyVaultView({
       return diagnostics.travelDataEngine;
     }
     if (hasLiveTravelEngine) return "Active";
-    return "None (Search Links)";
+    return "None (estimates)";
   })();
 
   const handleTest = async (cfg: KeyFieldConfig) => {
@@ -328,7 +326,7 @@ export function KeyVaultView({
         key={cfg.provider}
         className="p-4 space-y-3"
         style={{
-          borderTop: idx > 0 ? "0.5px solid var(--separator)" : "none",
+          borderTop: idx > 0 ? "1px solid var(--separator)" : "none",
         }}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -342,11 +340,11 @@ export function KeyVaultView({
               </label>
               {isServerKeyActive(cfg.provider) && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 t-caption-2 font-semibold"
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
                   style={{
                     background: "var(--bg-grouped)",
                     color: "var(--green-text)",
-                    border: "0.5px solid var(--separator)",
+                    border: "1px solid var(--separator)",
                   }}
                 >
                   Server Key Active
@@ -391,7 +389,7 @@ export function KeyVaultView({
               placeholder={cfg.placeholder}
               autoComplete="off"
               spellCheck={false}
-              className="w-full min-h-[44px] rounded-[12px] pl-3.5 pr-12 t-subhead outline-none"
+              className="w-full min-h-[44px] rounded-[var(--radius-sm)] pl-3.5 pr-12 t-subhead outline-none"
               style={{
                 background: "var(--fill-2)",
                 color: "var(--label)",
@@ -408,7 +406,7 @@ export function KeyVaultView({
               aria-label={
                 isRevealed ? `Hide ${cfg.title}` : `Show ${cfg.title}`
               }
-              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
+              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-sm)] cursor-pointer"
               style={{ color: "var(--label-2)" }}
             >
               {isRevealed ? (
@@ -468,7 +466,7 @@ export function KeyVaultView({
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, geminiModel: e.target.value }))
               }
-              className="min-h-[44px] rounded-[12px] px-3 t-footnote font-medium outline-none cursor-pointer"
+              className="min-h-[44px] rounded-[var(--radius-sm)] px-3 t-footnote font-medium outline-none cursor-pointer"
               style={{
                 background: "var(--fill-2)",
                 color: "var(--label)",
@@ -487,7 +485,7 @@ export function KeyVaultView({
         {testResult && (
           <div
             role="status"
-            className="rounded-[12px] px-3 py-2 flex items-start gap-2"
+            className="rounded-[var(--radius-sm)] px-3 py-2 flex items-start gap-2"
             style={{
               background: "var(--bg-grouped)",
               color: testResult.ok ? "var(--green-text)" : "var(--red-text)",
@@ -520,18 +518,8 @@ export function KeyVaultView({
   };
 
   return (
-    <section aria-label="API Keys Vault" className="space-y-5">
-      {!embedded && (
-        <header className="px-1">
-          <h1 className="t-large-title tracking-tight">Keys Vault</h1>
-          <p className="t-subhead t-secondary mt-0.5">
-            Bring your own AI and live flight/stay API keys for real-time fares
-            and direct Airbnb listings.
-          </p>
-        </header>
-      )}
-
-      {/* Live Stack Status Header Card */}
+    <section aria-label="Your keys" className="space-y-5">
+      {/* Status Header Card */}
       <div className="apple-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <div className="flex items-center gap-2">
@@ -541,11 +529,11 @@ export function KeyVaultView({
               strokeWidth={2}
               aria-hidden="true"
             />
-            <h2 className="t-headline">Live Stack Status</h2>
+            <h2 className="t-headline">Your Keys</h2>
           </div>
           {savedToast && (
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold"
+              className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-0.5 t-caption-1 font-semibold"
               style={{
                 background: "var(--fill-2)",
                 color: "var(--green-text)",
@@ -559,7 +547,7 @@ export function KeyVaultView({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div
-            className="rounded-[14px] p-3 flex items-start gap-2.5"
+            className="rounded-[var(--radius-sm)] p-3 flex items-start gap-2.5"
             style={{ background: "var(--bg-grouped)" }}
           >
             <Cpu
@@ -570,7 +558,7 @@ export function KeyVaultView({
             />
             <div className="min-w-0">
               <div className="t-caption-1 font-medium t-secondary">
-                Active AI Brain
+                AI trip ideas
               </div>
               <div className="t-subhead font-semibold truncate mt-0.5">
                 {activeAiSummary}
@@ -579,14 +567,14 @@ export function KeyVaultView({
           </div>
 
           <div
-            className="rounded-[14px] p-3 flex items-start gap-2.5"
+            className="rounded-[var(--radius-sm)] p-3 flex items-start gap-2.5"
             style={{ background: "var(--bg-grouped)" }}
           >
             <Globe
               className="h-4.5 w-4.5 shrink-0 mt-0.5"
               style={{
                 color:
-                  activeTravelEngineSummary === "None (Search Links)"
+                  activeTravelEngineSummary === "None (estimates)"
                     ? "var(--orange-text)"
                     : "var(--green-text)",
               }}
@@ -595,7 +583,7 @@ export function KeyVaultView({
             />
             <div className="min-w-0">
               <div className="t-caption-1 font-medium t-secondary">
-                Live Travel Engine
+                Live prices
               </div>
               <div className="t-subhead font-semibold truncate mt-0.5">
                 {activeTravelEngineSummary}
@@ -606,18 +594,18 @@ export function KeyVaultView({
 
         {/* Direct Active AI Brain Switcher */}
         <div
-          className="rounded-[14px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          className="rounded-[var(--radius-sm)] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
           style={{ background: "var(--bg-grouped)" }}
         >
           <div className="min-w-0">
-            <div className="t-subhead font-semibold">Active AI Brain</div>
+            <div className="t-subhead font-semibold">AI provider</div>
             <p className="t-caption-1 t-secondary">
-              Switch immediately between Auto fallback, Gemini, and DeepSeek.
+              Auto uses the second one when the first one fails.
             </p>
           </div>
           <div
             role="group"
-            aria-label="Choose active AI brain"
+            aria-label="Choose AI provider"
             className="apple-segmented shrink-0 self-start sm:self-auto"
           >
             {(
@@ -643,10 +631,10 @@ export function KeyVaultView({
 
         {showQuotaSwitchBanner && (
           <div
-            className="rounded-[14px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+            className="rounded-[var(--radius-sm)] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
             style={{
               background: "var(--bg-grouped)",
-              border: "0.5px solid var(--separator)",
+              border: "1px solid var(--separator)",
             }}
           >
             <p
@@ -660,38 +648,38 @@ export function KeyVaultView({
               type="button"
               onClick={() => {
                 handleSelectAiBrain("deepseek");
-                onGoToDiscover?.();
+                onGoToDeck?.();
               }}
               className="apple-btn apple-btn--prominent shrink-0"
               style={{ minHeight: "44px", padding: "0 14px", fontSize: "0.875rem" }}
             >
-              Switch to DeepSeek &amp; Discover
+              Switch to DeepSeek and see trips
             </button>
           </div>
         )}
       </div>
 
       <form onSubmit={handleSaveAndRefresh} className="space-y-5">
-        {/* AI Brain (BYOK) Section */}
+        {/* AI Keys */}
         <section aria-labelledby={`${sectionId}-ai-heading`}>
           <h2
             id={`${sectionId}-ai-heading`}
-            className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+            className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
           >
-            AI Brain (BYOK)
+            AI Trip Ideas
           </h2>
           <div className="apple-card overflow-hidden">
             {AI_KEY_FIELDS.map((cfg, idx) => renderKeyRow(cfg, idx))}
           </div>
         </section>
 
-        {/* Live Flights & Exact Airbnb Listings (BYOK) Section */}
+        {/* Flight and Stay Keys */}
         <section aria-labelledby={`${sectionId}-travel-heading`}>
           <h2
             id={`${sectionId}-travel-heading`}
-            className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+            className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
           >
-            Live Flights &amp; Exact Airbnb Listings (BYOK)
+            Live Flight and Stay Prices
           </h2>
           <div className="apple-card overflow-hidden">
             {TRAVEL_KEY_FIELDS.map((cfg, idx) => renderKeyRow(cfg, idx))}
@@ -700,10 +688,10 @@ export function KeyVaultView({
 
         {/* Privacy Note */}
         <div
-          className="rounded-[16px] px-4 py-3 flex items-start gap-2.5"
+          className="rounded-[var(--radius-lg)] px-4 py-3 flex items-start gap-2.5"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <Lock
@@ -741,10 +729,10 @@ export function KeyVaultView({
               </span>
             </button>
 
-            {refreshedToast && onGoToDiscover && (
+            {refreshedToast && onGoToDeck && (
               <button
                 type="button"
-                onClick={onGoToDiscover}
+                onClick={onGoToDeck}
                 className="apple-btn apple-btn--tinted shrink-0"
               >
                 Open Search
@@ -774,7 +762,7 @@ export function KeyVaultView({
                   className="t-subhead font-semibold"
                   style={{ color: "var(--red-text)" }}
                 >
-                  Clear all saved BYOK API keys?
+                  Clear all your saved keys?
                 </div>
                 <p className="t-caption-1 t-secondary mt-0.5">
                   Removes Gemini, DeepSeek, SerpApi, SearchApi, and Apify keys

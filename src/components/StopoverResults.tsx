@@ -21,11 +21,21 @@ interface StopoverResultsProps {
 
 const CELL_STYLE = {
   background: "var(--bg-cell)",
-  border: "0.5px solid var(--separator)",
+  border: "1px solid var(--separator)",
 };
 
 const nightsLabel = (nights: number) =>
   `${nights} ${nights === 1 ? "night" : "nights"}`;
+
+/** Airline and stops are only known for a fare that was looked up. */
+function describeStopoverFlight(
+  flight: { airline: string; stops?: number; durationText: string },
+  source: StopoverResponse["priceSource"]
+): string {
+  return source === "live"
+    ? `${flight.airline}, ${formatFlightStopsLabel(flight.stops).toLowerCase()}, ${flight.durationText}`
+    : flight.durationText;
+}
 
 function signedMoney(amount: number, currency: Currency): string {
   const rounded = Math.round(amount);
@@ -36,10 +46,10 @@ function signedMoney(amount: number, currency: Currency): string {
 function DemoBadge() {
   return (
     <span
-      className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
+      className="rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
       style={{ background: "var(--fill-2)", color: "var(--orange-text)" }}
     >
-      Demo prices
+      Estimate
     </span>
   );
 }
@@ -76,7 +86,7 @@ function CostRow({
         isResult ? "t-headline" : "t-subhead"
       }`}
       style={
-        isResult ? { borderTop: "0.5px solid var(--separator)" } : undefined
+        isResult ? { borderTop: "1px solid var(--separator)" } : undefined
       }
     >
       <dt>{label}</dt>
@@ -131,11 +141,12 @@ function OptionCard({
     { city: destination.city, nights: option.nightsAtDestination },
   ];
   if (!isOutbound) stays.reverse();
-  const overBudget = option.totalCost - totalBudget;
+  const overBudget =
+    totalBudget === undefined ? 0 : option.totalCost - totalBudget;
   const isSeparate = option.ticketType === "separate";
 
   return (
-    <article className="rounded-[22px] p-4 space-y-3.5" style={CELL_STYLE}>
+    <article className="rounded-[var(--radius-lg)] p-4 space-y-3.5" style={CELL_STYLE}>
       <header className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="t-title-3 font-bold">{stopover.city}</h3>
@@ -165,7 +176,7 @@ function OptionCard({
         {stays.map(({ city, nights }) => (
           <li
             key={city}
-            className="rounded-[12px] px-3 py-2"
+            className="rounded-[var(--radius-sm)] px-3 py-2"
             style={{ background: "var(--bg-grouped)" }}
           >
             <div className="t-headline tabular-nums">{nightsLabel(nights)}</div>
@@ -218,15 +229,16 @@ function OptionCard({
             ` (${formatMoney(option.alternativeFlightPrice, currency)} as ${
               isSeparate ? "one multi-city ticket" : "separate tickets"
             })`}
-          . First flight: {option.firstFlight.airline},{" "}
-          {formatFlightStopsLabel(option.firstFlight.stops).toLowerCase()},{" "}
-          {option.firstFlight.durationText}.
+          . First flight:{" "}
+          {describeStopoverFlight(option.firstFlight, result.priceSource)}.
         </p>
-        <p>
-          {overBudget > 0
-            ? `${formatMoney(overBudget, currency)} over your budget.`
-            : "Within your budget."}
-        </p>
+        {totalBudget !== undefined && (
+          <p>
+            {overBudget > 0
+              ? `${formatMoney(overBudget, currency)} over your budget.`
+              : "Within your budget."}
+          </p>
+        )}
       </div>
 
       {isSeparate && (
@@ -274,7 +286,12 @@ function OptionCard({
   );
 }
 
-function getVerdict({ options, beatsBaseline, request }: StopoverResponse): string {
+function getVerdict({
+  options,
+  beatsBaseline,
+  request,
+  priceSource,
+}: StopoverResponse): string {
   if (options.length === 0) return "No stopover could be priced.";
   if (beatsBaseline === null) {
     return "These stopovers can't be fully compared with the normal round trip.";
@@ -285,10 +302,13 @@ function getVerdict({ options, beatsBaseline, request }: StopoverResponse): stri
   const best = options.reduce((a, b) =>
     (b.netDifference ?? 0) < (a.netDifference ?? 0) ? b : a
   );
-  return `Stopping in ${best.stopover.city} makes the whole trip ${formatMoney(
+  const saving = formatMoney(
     Math.abs(best.netDifference ?? 0),
     request.currency
-  )} cheaper.`;
+  );
+  return priceSource === "demo"
+    ? `By our rough estimate, stopping in ${best.stopover.city} could make the whole trip about ${saving} cheaper.`
+    : `Stopping in ${best.stopover.city} makes the whole trip ${saving} cheaper.`;
 }
 
 export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
@@ -303,15 +323,16 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
       </p>
 
       {isDemo && (
-        <div className="rounded-[16px] px-4 py-3" style={CELL_STYLE}>
+        <div className="rounded-[var(--radius-lg)] px-4 py-3" style={CELL_STYLE}>
           <Note icon={Info}>
-            Demo prices: invented for this preview and not bookable.
+            Rough estimates from distance, season and city cost level. No fare or
+            hotel was checked, so treat the comparison as a hint.
           </Note>
         </div>
       )}
 
       {result.issues.length > 0 && (
-        <div className="rounded-[16px] px-4 py-3 space-y-2" style={CELL_STYLE}>
+        <div className="rounded-[var(--radius-lg)] px-4 py-3 space-y-2" style={CELL_STYLE}>
           {result.issues.map((issue) => (
             <Note key={issue} icon={TriangleAlert}>
               {issue}
@@ -320,7 +341,7 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
         </div>
       )}
 
-      <section className="rounded-[22px] p-4 space-y-2" style={CELL_STYLE}>
+      <section className="rounded-[var(--radius-lg)] p-4 space-y-2" style={CELL_STYLE}>
         <div className="flex items-start justify-between gap-3">
           <div>
             <h2 className="t-headline">Normal round trip</h2>
@@ -344,10 +365,9 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
         {baseline ? (
           <>
             <Note icon={Plane}>
-              {formatMoney(baseline.flightPrice, currency)} with{" "}
-              {baseline.airline},{" "}
-              {formatFlightStopsLabel(baseline.stops).toLowerCase()},{" "}
-              {baseline.durationText} on the way there
+              {formatMoney(baseline.flightPrice, currency)} for the flights,{" "}
+              {describeStopoverFlight(baseline, result.priceSource)} on the way
+              there
             </Note>
             {baseline.destinationStay ? (
               <Note icon={BedDouble}>
@@ -386,7 +406,7 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
               />
             ))}
           </section>
-          <div className="rounded-[16px] px-4 py-3" style={CELL_STYLE}>
+          <div className="rounded-[var(--radius-lg)] px-4 py-3" style={CELL_STYLE}>
             <Note icon={TriangleAlert}>
               Leaving the airport means entering the country. Check the visa
               rules for {options.map((o) => o.stopover.country).join(", ")} with
@@ -403,7 +423,7 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
         )}
         {" · "}
         {isDemo
-          ? "No API searches used"
+          ? "Estimates only, nothing was looked up"
           : `${result.searchesUsed} of ${result.searchLimit} API searches used`}
         . Prices are for {request.travelers}{" "}
         {request.travelers === 1 ? "traveler" : "travelers"} and can change

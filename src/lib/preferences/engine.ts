@@ -424,15 +424,15 @@ export function computeTasteInsights(
   if (profile.totalSwipes <= 2) {
     learningStage = "Warming up";
     stageDescription =
-      "Swipe a few itineraries to teach Drift your ideal pace, climate, and neighborhood style.";
+      "Swipe a few trips and Drift starts to learn what you like.";
   } else if (profile.totalSwipes <= 5) {
     learningStage = "Learning your taste";
     stageDescription =
-      "Early patterns are forming across your saved styles, stays, and trip pacing.";
+      "Drift has a first idea of what you like.";
   } else {
     learningStage = "Tuned to you";
     stageDescription =
-      "Your taste model is actively steering destination picks, pacing, and budget balance.";
+      "What you saved and passed on now decides which trips come first.";
   }
 
   const dislikeBreakdown = DislikeReasonSchema.options
@@ -477,4 +477,75 @@ export function resetLearnedTaste(
 ): LearnedTasteProfile {
   removeStoredKey(getScopedStorageKey("taste", email));
   return createInitialTasteProfile();
+}
+
+/** Lets passed places come up again, except those the person has been to. Keeps the taste. */
+export function forgetPasses(profile: LearnedTasteProfile): LearnedTasteProfile {
+  const visited = new Set(
+    profile.recentSignals
+      .filter((signal) => signal.reason === "been-there")
+      .map((signal) => signal.destination)
+  );
+  return {
+    ...profile,
+    excludedDestinations: profile.excludedDestinations.filter((destination) =>
+      visited.has(destination)
+    ),
+  };
+}
+
+function addScores<K extends string>(
+  a: Record<K, number>,
+  b: Record<K, number>
+): Record<K, number> {
+  const sum = { ...a };
+  for (const key of Object.keys(b) as K[]) {
+    sum[key] = clampScore((sum[key] ?? 0) + b[key]);
+  }
+  return sum;
+}
+
+/** Joins two profiles of the same person, as if all swipes had been made in one place. */
+export function mergeTasteProfiles(
+  a: LearnedTasteProfile,
+  b: LearnedTasteProfile
+): LearnedTasteProfile {
+  if (b.totalSwipes === 0) return a;
+  if (a.totalSwipes === 0) return b;
+
+  const weigh = (part: keyof LearnedTasteProfile["budgetSplitPreference"]) =>
+    a.budgetSplitPreference[part] * a.totalSwipes +
+    b.budgetSplitPreference[part] * b.totalSwipes;
+  const dislikeReasonCounts = { ...a.dislikeReasonCounts };
+  for (const reason of DislikeReasonSchema.options) {
+    dislikeReasonCounts[reason] += b.dislikeReasonCounts[reason];
+  }
+
+  return {
+    version: 1,
+    totalSwipes: a.totalSwipes + b.totalSwipes,
+    rightSwipes: a.rightSwipes + b.rightSwipes,
+    leftSwipes: a.leftSwipes + b.leftSwipes,
+    styleScores: addScores(a.styleScores, b.styleScores),
+    climateScores: addScores(a.climateScores, b.climateScores),
+    paceScores: addScores(a.paceScores, b.paceScores),
+    accommodationScores: addScores(a.accommodationScores, b.accommodationScores),
+    budgetSplitPreference: normalizeBudgetSplit(
+      weigh("flightWeight"),
+      weigh("stayWeight"),
+      weigh("activitiesWeight")
+    ),
+    dislikeReasonCounts,
+    excludedDestinations: b.excludedDestinations.reduce(
+      addUniqueString,
+      a.excludedDestinations
+    ),
+    savedDestinationIds: b.savedDestinationIds.reduce(
+      addUniqueString,
+      a.savedDestinationIds
+    ),
+    recentSignals: [...a.recentSignals, ...b.recentSignals]
+      .sort((x, y) => y.timestamp.localeCompare(x.timestamp))
+      .slice(0, MAX_RECENT_SIGNALS),
+  };
 }

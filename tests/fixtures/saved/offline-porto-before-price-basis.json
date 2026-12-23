@@ -1,0 +1,329 @@
+{
+  "id": "offline-porto-fra-2027-05-13-b0",
+  "destinationCity": "Porto",
+  "destinationCountry": "Portugal",
+  "destinationIata": "OPO",
+  "region": "europe",
+  "tagline": "Granite riverbanks, Douro terraced vines & slow studio streets",
+  "durationDays": 5,
+  "travelers": 1,
+  "resolvedStartDate": "2027-05-13",
+  "resolvedEndDate": "2027-05-18",
+  "currency": "EUR",
+  "estimatedTotal": 6801,
+  "budgetDelta": 1199,
+  "vibeTags": [
+    "Douro Wine",
+    "Tile & Granite",
+    "Laid-Back Rhythm"
+  ],
+  "styles": [
+    "food-coffee",
+    "city-culture",
+    "hidden-gems",
+    "relaxed-pace"
+  ],
+  "climate": "mild",
+  "pace": "relaxed",
+  "honestTradeOff": "Atlantic mist drifts in quickly on mornings and riverside Ribeira gets busy on weekends — Cedofeita gives you a calmer creative neighborhood base.",
+  "whyThisFits": "Well-balanced 5-day escape from Frankfurt (FRA) pairing Cedofeita / Miguel Bombarda character, staying €1,199 under your €8,000 ceiling.",
+  "isWildcard": false,
+  "heroImageUrl": "https://thumb.wikimedia.org/wikipedia/commons/thumb/e/e5/Puente_Don_Luis_I%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_13.JPG/3840px-Puente_Don_Luis_I%2C_Oporto%2C_Portugal%2C_2012-05-09%2C_DD_13.JPG",
+  "heroImageFallbackUrl": "data:image/svg+xml;charset=utf-8,%3Csvg%20xmlns%3D%22http%3A%2F%2Fwww.w3.org%2F2000%2Fsvg%22%20viewBox%3D%220%200%201200%20800%22%20width%3D%221200%22%20height%3D%22800%22%3E%0A%20%20%3Cdefs%3E%0A%20%20%20%20%3ClinearGradient%20id%3D%22sky%22%20x1%3D%220%22%20y1%3D%220%22%20x2%3D%221%22%20y2%3D%221%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23101826%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%2255%25%22%20stop-color%3D%22%233D6A8A%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%231C2433%22%2F%3E%0A%20%20%20%20%3C%2FlinearGradient%3E%0A%20%20%20%20%3CradialGradient%20id%3D%22glow%22%20cx%3D%2275%25%22%20cy%3D%2228%25%22%20r%3D%2255%25%22%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%220%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220.28%22%2F%3E%0A%20%20%20%20%20%20%3Cstop%20offset%3D%22100%25%22%20stop-color%3D%22%23ffffff%22%20stop-opacity%3D%220%22%2F%3E%0A%20%20%20%20%3C%2FradialGradient%3E%0A%20%20%3C%2Fdefs%3E%0A%20%20%3Crect%20width%3D%221200%22%20height%3D%22800%22%20fill%3D%22url(%23sky)%22%2F%3E%0A%20%20%3Crect%20width%3D%221200%22%20height%3D%22800%22%20fill%3D%22url(%23glow)%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%20570%20Q%20320%20490%20660%20560%20T%201200%20520%20L%201200%20800%20L%200%20800%20Z%22%20fill%3D%22%230B111B%22%20fill-opacity%3D%220.34%22%2F%3E%0A%20%20%3Cpath%20d%3D%22M0%20640%20Q%20420%20580%20820%20640%20T%201200%20610%20L%201200%20800%20L%200%20800%20Z%22%20fill%3D%22%23080D14%22%20fill-opacity%3D%220.52%22%2F%3E%0A%20%20%3Ctext%20x%3D%2272%22%20y%3D%22130%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.65%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20sans-serif%22%20font-size%3D%2224%22%20font-weight%3D%22600%22%20letter-spacing%3D%224%22%3EPORTUGAL%3C%2Ftext%3E%0A%20%20%3Ctext%20x%3D%2272%22%20y%3D%22198%22%20fill%3D%22%23ffffff%22%20fill-opacity%3D%220.92%22%20font-family%3D%22-apple-system%2C%20BlinkMacSystemFont%2C%20sans-serif%22%20font-size%3D%2264%22%20font-weight%3D%22700%22%20letter-spacing%3D%22-1%22%3EPorto%3C%2Ftext%3E%0A%3C%2Fsvg%3E",
+  "heroImageAlt": "Porto, Portugal skyline and neighborhood view",
+  "heroAccentColor": "#3D6A8A",
+  "flight": {
+    "airline": "Lufthansa / Ryanair",
+    "routeSummary": "FRA → OPO (Lufthansa / Ryanair)",
+    "stops": 0,
+    "durationText": "3h 05m",
+    "originIata": "FRA",
+    "destinationIata": "OPO",
+    "departureDate": "2027-05-13",
+    "returnDate": "2027-05-18",
+    "isLivePrice": false,
+    "price": {
+      "amount": 190,
+      "currency": "EUR",
+      "isEstimate": false,
+      "sourceLabel": "Google Flights",
+      "checkedAt": "2026-12-23T16:34:37.357Z"
+    },
+    "bookingLinks": [
+      {
+        "provider": "Google Flights",
+        "label": "Book Flight",
+        "url": "https://www.google.com/travel/flights/search?tfs=CBwQAhoeEgoyMDI3LTA1LTEzagcIARIDRlJBcgcIARIDT1BPGh4SCjIwMjctMDUtMThqBwgBEgNPUE9yBwgBEgNGUkFAAUgBmAEB&hl=en&curr=EUR",
+        "kind": "partner-search"
+      }
+    ]
+  },
+  "stay": {
+    "name": "Cedofeita Terrace Residence",
+    "type": "airbnb-apartment",
+    "neighborhood": "Cedofeita / Miguel Bombarda",
+    "nights": 5,
+    "nightlyRate": 1256,
+    "checkIn": "2027-05-13",
+    "checkOut": "2027-05-18",
+    "highlights": [
+      "Sunlit private balcony overlooking terracotta roofs",
+      "Surrounded by independent galleries and bakeries",
+      "Quiet residential block 10 min from Clérigos"
+    ],
+    "isDirectListing": false,
+    "isLivePrice": false,
+    "price": {
+      "amount": 6280,
+      "currency": "EUR",
+      "isEstimate": true,
+      "sourceLabel": "Google Hotels market rate",
+      "checkedAt": "2026-12-23T16:34:37.357Z"
+    },
+    "bookingLinks": [
+      {
+        "provider": "Google Hotels",
+        "label": "Book on Google Hotels",
+        "url": "https://www.google.com/travel/hotels?q=vacation%20rentals%20Cedofeita%20%2F%20Miguel%20Bombarda%20Porto%20Portugal&checkin=2027-05-13&checkout=2027-05-18&adults=1&curr=EUR&hl=en",
+        "kind": "partner-search"
+      }
+    ]
+  },
+  "stayOptions": [
+    {
+      "name": "Cedofeita / Miguel Bombarda Smart Residence",
+      "type": "airbnb-apartment",
+      "neighborhood": "Cedofeita / Miguel Bombarda",
+      "nights": 5,
+      "nightlyRate": 980,
+      "checkIn": "2027-05-13",
+      "checkOut": "2027-05-18",
+      "highlights": [
+        "Great value in Cedofeita / Miguel Bombarda",
+        "Sunlit private balcony overlooking terracotta roofs",
+        "Surrounded by independent galleries and bakeries"
+      ],
+      "isDirectListing": false,
+      "isLivePrice": false,
+      "price": {
+        "amount": 4900,
+        "currency": "EUR",
+        "isEstimate": true,
+        "sourceLabel": "Google Hotels market rate",
+        "checkedAt": "2026-12-23T16:34:37.357Z"
+      },
+      "bookingLinks": [
+        {
+          "provider": "Google Hotels",
+          "label": "Book on Google Hotels",
+          "url": "https://www.google.com/travel/hotels?q=vacation%20rentals%20Cedofeita%20%2F%20Miguel%20Bombarda%20Porto%20Portugal&checkin=2027-05-13&checkout=2027-05-18&adults=1&curr=EUR&hl=en",
+          "kind": "partner-search"
+        }
+      ]
+    },
+    {
+      "name": "Cedofeita Terrace Residence",
+      "type": "airbnb-apartment",
+      "neighborhood": "Cedofeita / Miguel Bombarda",
+      "nights": 5,
+      "nightlyRate": 1256,
+      "checkIn": "2027-05-13",
+      "checkOut": "2027-05-18",
+      "highlights": [
+        "Sunlit private balcony overlooking terracotta roofs",
+        "Surrounded by independent galleries and bakeries",
+        "Quiet residential block 10 min from Clérigos"
+      ],
+      "isDirectListing": false,
+      "isLivePrice": false,
+      "price": {
+        "amount": 6280,
+        "currency": "EUR",
+        "isEstimate": true,
+        "sourceLabel": "Google Hotels market rate",
+        "checkedAt": "2026-12-23T16:34:37.357Z"
+      },
+      "bookingLinks": [
+        {
+          "provider": "Google Hotels",
+          "label": "Book on Google Hotels",
+          "url": "https://www.google.com/travel/hotels?q=vacation%20rentals%20Cedofeita%20%2F%20Miguel%20Bombarda%20Porto%20Portugal&checkin=2027-05-13&checkout=2027-05-18&adults=1&curr=EUR&hl=en",
+          "kind": "partner-search"
+        }
+      ]
+    },
+    {
+      "name": "Atelier Cedofeita / Miguel Bombarda Suites",
+      "type": "airbnb-apartment",
+      "neighborhood": "Cedofeita / Miguel Bombarda",
+      "nights": 5,
+      "nightlyRate": 1482,
+      "checkIn": "2027-05-13",
+      "checkOut": "2027-05-18",
+      "highlights": [
+        "Upgraded rooms in Cedofeita / Miguel Bombarda",
+        "Sunlit private balcony overlooking terracotta roofs",
+        "Surrounded by independent galleries and bakeries"
+      ],
+      "isDirectListing": false,
+      "isLivePrice": false,
+      "price": {
+        "amount": 7410,
+        "currency": "EUR",
+        "isEstimate": true,
+        "sourceLabel": "Google Hotels market rate",
+        "checkedAt": "2026-12-23T16:34:37.357Z"
+      },
+      "bookingLinks": [
+        {
+          "provider": "Google Hotels",
+          "label": "Book on Google Hotels",
+          "url": "https://www.google.com/travel/hotels?q=vacation%20rentals%20Cedofeita%20%2F%20Miguel%20Bombarda%20Porto%20Portugal&checkin=2027-05-13&checkout=2027-05-18&adults=1&curr=EUR&hl=en",
+          "kind": "partner-search"
+        }
+      ]
+    }
+  ],
+  "activities": [
+    {
+      "id": "offline-porto-fra-2027-05-13-b0-gaia-cellars",
+      "title": "Vila Nova de Gaia Historic Port Cellar Tasting",
+      "day": 1,
+      "timeOfDay": "Afternoon",
+      "durationText": "2h",
+      "description": "Cross the Dom Luís I Bridge for a guided tasting of aged tawny and vintage ports overlooking Porto.",
+      "price": {
+        "amount": 77,
+        "currency": "EUR",
+        "isEstimate": true,
+        "sourceLabel": "Partner ticket rate",
+        "checkedAt": "2026-12-23T16:34:37.357Z"
+      },
+      "bookingLinks": [
+        {
+          "provider": "Google",
+          "label": "Book Activity",
+          "url": "https://www.google.com/search?q=Vila%20Nova%20de%20Gaia%20Historic%20Port%20Cellar%20Tasting%20Porto%20tickets&hl=en",
+          "kind": "partner-search"
+        }
+      ]
+    },
+    {
+      "id": "offline-porto-fra-2027-05-13-b0-douro-valley",
+      "title": "Douro Valley Scenic Train & Quinta Vineyard Lunch",
+      "day": 2,
+      "timeOfDay": "Morning",
+      "durationText": "7h",
+      "description": "Ride the riverside Linha do Douro into Pinhão for terraced vineyard tastings and a slow river cruise.",
+      "price": {
+        "amount": 187,
+        "currency": "EUR",
+        "isEstimate": true,
+        "sourceLabel": "Partner ticket rate",
+        "checkedAt": "2026-12-23T16:34:37.357Z"
+      },
+      "bookingLinks": [
+        {
+          "provider": "Google",
+          "label": "Book Activity",
+          "url": "https://www.google.com/search?q=Douro%20Valley%20Scenic%20Train%20%26%20Quinta%20Vineyard%20Lunch%20Porto%20tickets&hl=en",
+          "kind": "partner-search"
+        }
+      ]
+    },
+    {
+      "id": "offline-porto-fra-2027-05-13-b0-tiles-walk",
+      "title": "Miguel Bombarda Galleries & Azulejo Churches Walk",
+      "day": 3,
+      "timeOfDay": "Morning",
+      "durationText": "2h 30m",
+      "description": "Explore São Bento station, Carmo Church, and independent ceramic studios across Cedofeita.",
+      "price": {
+        "amount": 67,
+        "currency": "EUR",
+        "isEstimate": true,
+        "sourceLabel": "Partner ticket rate",
+        "checkedAt": "2026-12-23T16:34:37.357Z"
+      },
+      "bookingLinks": [
+        {
+          "provider": "Google",
+          "label": "Book Activity",
+          "url": "https://www.google.com/search?q=Miguel%20Bombarda%20Galleries%20%26%20Azulejo%20Churches%20Walk%20Porto%20tickets&hl=en",
+          "kind": "partner-search"
+        }
+      ]
+    }
+  ],
+  "dayByDay": [
+    {
+      "day": 1,
+      "title": "Cedofeita Roasters & Gaia Sunset",
+      "summary": "Settle into your apartment on Rua de Miguel Bombarda and cross the upper bridge deck for port tastings at dusk.",
+      "neighborhoods": [
+        "Cedofeita",
+        "Vila Nova de Gaia"
+      ],
+      "activityIds": [
+        "offline-porto-fra-2027-05-13-b0-gaia-cellars"
+      ]
+    },
+    {
+      "day": 2,
+      "title": "Douro Valley Vineyards by Rail",
+      "summary": "Spend a full unhurried day amid schist terraces, olive groves, and family-owned wine quintas.",
+      "neighborhoods": [
+        "Pinhão",
+        "Douro Valley"
+      ],
+      "activityIds": [
+        "offline-porto-fra-2027-05-13-b0-douro-valley"
+      ]
+    },
+    {
+      "day": 3,
+      "title": "Gallery Lanes & Foz Atlantic Walk",
+      "summary": "Morning architecture walk through São Bento and Carmo, then take the vintage tram out to Foz do Douro's ocean boardwalk.",
+      "neighborhoods": [
+        "Baixa",
+        "Foz do Douro"
+      ],
+      "activityIds": [
+        "offline-porto-fra-2027-05-13-b0-tiles-walk"
+      ]
+    },
+    {
+      "day": 4,
+      "title": "Mercado do Bolhão & Farewell Espresso",
+      "summary": "Pick up tinned sardines and regional cheeses at renovated Bolhão Market before heading to OPO.",
+      "neighborhoods": [
+        "Bolhão",
+        "Cedofeita"
+      ],
+      "activityIds": []
+    },
+    {
+      "day": 5,
+      "title": "Slow Porto Exploration — Day 5",
+      "summary": "Flexible extra day to linger around Cedofeita, revisit favorite cafés, or take an unhurried regional excursion.",
+      "neighborhoods": [
+        "Cedofeita",
+        "Vila Nova de Gaia"
+      ],
+      "activityIds": []
+    }
+  ],
+  "sources": [
+    {
+      "title": "Visit Porto Official Tourism",
+      "url": "https://visitporto.travel/en-GB"
+    },
+    {
+      "title": "Porto — Wikivoyage",
+      "url": "https://en.wikivoyage.org/wiki/Porto"
+    }
+  ],
+  "checkedAt": "2026-12-23T16:34:37.357Z",
+  "providerUsed": "demo",
+  "groundingMode": "offline-demo"
+}

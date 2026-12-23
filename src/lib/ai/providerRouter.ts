@@ -4,6 +4,11 @@ import {
   generateWithGemini,
 } from "@/lib/ai/geminiProvider";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import {
+  describeBudgetGap,
+  fitsBudget,
+  getTripCost,
+} from "@/lib/pricing/budget";
 import { SearchSession } from "@/lib/search/providers/session";
 import {
   enrichItineraryWithLiveTravelData,
@@ -11,7 +16,6 @@ import {
 } from "@/lib/search/travelEngines";
 import {
   AIProviderChoiceSchema,
-  formatMoney,
   type AIProviderChoice,
   type GenerateItinerariesRequest,
   type GenerateItinerariesResponse,
@@ -113,70 +117,11 @@ function getProviderOrder(
   return secondary ? [primary, secondary] : [primary];
 }
 
-function trimActivitiesToFitBudget(
-  card: ItineraryCard,
-  totalBudget: number
-): ItineraryCard {
-  const baseTotal = card.flight.price.amount + card.stay.price.amount;
-  const activitiesTotal = card.activities.reduce(
-    (sum, act) => sum + act.price.amount,
-    0
-  );
-  const currentTotal = Math.round(baseTotal + activitiesTotal);
-
-  if (currentTotal <= totalBudget || card.activities.length === 0) {
-    return {
-      ...card,
-      estimatedTotal: currentTotal,
-      budgetDelta: Math.round(totalBudget - currentTotal),
-    };
-  }
-
-  if (baseTotal > totalBudget) {
-    return {
-      ...card,
-      estimatedTotal: currentTotal,
-      budgetDelta: Math.round(totalBudget - currentTotal),
-    };
-  }
-
-  const activityHeadroom = Math.max(0, totalBudget - baseTotal);
-  // Keep highest-value / lowest-cost activities that fit cleanly inside headroom
-  const sortedByCost = [...card.activities].sort(
-    (a, b) => a.price.amount - b.price.amount || a.day - b.day
-  );
-
-  const keptIds = new Set<string>();
-  let runningActivityCost = 0;
-
-  for (const act of sortedByCost) {
-    if (runningActivityCost + act.price.amount <= activityHeadroom) {
-      keptIds.add(act.id);
-      runningActivityCost += act.price.amount;
-    }
-  }
-
-  const keptActivities = card.activities.filter((act) => keptIds.has(act.id));
-  const updatedDayByDay = card.dayByDay.map((dayPlan) => ({
-    ...dayPlan,
-    activityIds: dayPlan.activityIds.filter((id) => keptIds.has(id)),
-  }));
-
-  const newTotal = Math.round(baseTotal + runningActivityCost);
-  return {
-    ...card,
-    activities: keptActivities,
-    dayByDay: updatedDayByDay,
-    estimatedTotal: newTotal,
-    budgetDelta: Math.round(totalBudget - newTotal),
-  };
-}
-
 function selectCardsPreservingWildcard(
   cards: ItineraryCard[],
   targetCount: number
 ): ItineraryCard[] {
-  if (cards.length <= targetCount) return cards;
+  if (cards.length <= targetCount) return [...cards];
 
   if (targetCount <= 1) {
     const regular = cards.find((c) => !c.isWildcard);
@@ -212,65 +157,37 @@ function selectCardsPreservingWildcard(
   return selected;
 }
 
-function applyStrictBudgetGate(
+/**
+ * Trips that fit the budget first, then the cheapest others with the honest gap.
+ * Never changes a card, so a trip costs the same whatever the budget is.
+ */
+export function rankByBudget(
   cards: ItineraryCard[],
   req: GenerateItinerariesRequest
 ): {
   cards: ItineraryCard[];
+  fittingCount: number;
   budgetWarning?: string;
 } {
   const { totalBudget, currency } = req.brief;
-  const stayAligned = cards.map((card) => {
-    if (!card.stayOptions || card.stayOptions.length === 0) return card;
-    const affordableStays = card.stayOptions.filter(
-      (opt) => card.flight.price.amount + opt.price.amount <= totalBudget
-    );
-    const chosenStay =
-      card.flight.price.amount + card.stay.price.amount <= totalBudget
-        ? card.stay
-        : affordableStays[0] ?? card.stay;
-    const nextStayOptions =
-      affordableStays.length > 0 ? affordableStays : card.stayOptions;
-    const actsTotal = card.activities.reduce((s, a) => s + a.price.amount, 0);
-    const nextTotal = Math.round(
-      card.flight.price.amount + chosenStay.price.amount + actsTotal
-    );
-    return {
-      ...card,
-      stay: chosenStay,
-      stayOptions: nextStayOptions,
-      estimatedTotal: nextTotal,
-      budgetDelta: Math.round(totalBudget - nextTotal),
-    };
-  });
-
-  const adjusted = stayAligned.map((card) =>
-    trimActivitiesToFitBudget(card, totalBudget)
+  const fitting = cards.filter((card) =>
+    fitsBudget(getTripCost(card), totalBudget)
   );
+  const cheapestOver = cards
+    .filter((card) => !fitting.includes(card))
+    .sort((a, b) => getTripCost(a).cheapestTotal - getTripCost(b).cheapestTotal);
 
-  const withinBudget = adjusted.filter(
-    (card) => card.estimatedTotal <= totalBudget
+  const selected = selectCardsPreservingWildcard(fitting, req.count);
+  selected.push(...cheapestOver.slice(0, req.count - selected.length));
+  const budgetWarning = describeBudgetGap(
+    selected.map(getTripCost),
+    totalBudget,
+    currency
   );
-
-  if (withinBudget.length > 0) {
-    const selected = selectCardsPreservingWildcard(withinBudget, req.count);
-    return { cards: selected };
-  }
-
-  const sortedClosest = [...adjusted].sort(
-    (a, b) => a.estimatedTotal - b.estimatedTotal
-  );
-  const closestSelected = selectCardsPreservingWildcard(
-    sortedClosest,
-    req.count
-  );
-
   return {
-    cards: closestSelected,
-    budgetWarning: `Live market flight and stay rates currently exceed your ${formatMoney(
-      totalBudget,
-      currency
-    )} budget ceiling — showing the closest available options.`,
+    cards: selected,
+    fittingCount: fitting.length,
+    ...(budgetWarning ? { budgetWarning } : {}),
   };
 }
 
@@ -347,7 +264,7 @@ export function getProviderStatus(byokKeys: UserApiKeys = {}): ProviderStatus {
 /**
  * Routes itinerary generation through configured live AI providers (respecting BYOK keys),
  * enriches candidates in parallel with Wikipedia city imagery and live SerpApi/SearchApi/Apify
- * flight & stay pricing, and enforces strict S0 budget compliance.
+ * flight & stay pricing, and ranks them by how well they fit the budget.
  */
 export async function generateItineraries(
   req: GenerateItinerariesRequest,
@@ -404,8 +321,8 @@ export async function generateItineraries(
   if (!baseResponse) {
     const message =
       providerOrder.length === 0
-        ? "Preview mode: add your Gemini or DeepSeek API key in Settings (or configure server env keys) for live AI itinerary discovery."
-        : "Live AI search failed; showing offline-ready itineraries with live partner booking links.";
+        ? "These trips are built in. For AI trip ideas, add a Gemini or DeepSeek key in Profile → Advanced."
+        : "AI search failed, so these are built-in trips.";
     baseResponse = generateOfflineBatch(req, message);
     fallbackNotice = message;
   } else {
@@ -430,16 +347,13 @@ export async function generateItineraries(
     (card) => !firstPicks.includes(card)
   );
   const enrichedResults = await enrich(firstPicks);
-  let gated = applyStrictBudgetGate(
+  let gated = rankByBudget(
     enrichedResults.map((res) => res.card),
     req
   );
-  if (
-    spares.length > 0 &&
-    (gated.budgetWarning || gated.cards.length < req.count)
-  ) {
+  if (spares.length > 0 && gated.fittingCount < req.count) {
     enrichedResults.push(...(await enrich(spares)));
-    gated = applyStrictBudgetGate(
+    gated = rankByBudget(
       enrichedResults.map((res) => res.card),
       req
     );
