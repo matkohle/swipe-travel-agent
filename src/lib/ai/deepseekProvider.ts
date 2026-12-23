@@ -16,6 +16,12 @@ import {
 } from "@/types/travel";
 
 const DEEPSEEK_TIMEOUT_MS = 40_000;
+/** Replaces "deepseek-chat", which DeepSeek discontinued on 2026-07-24. */
+export const DEFAULT_DEEPSEEK_MODEL = "deepseek-flash";
+/** Thinking is on by default for this model and could exceed our timeouts. */
+export const DEEPSEEK_WITHOUT_THINKING = {
+  thinking: { type: "disabled" as const },
+};
 
 export interface DeepSeekProviderOptions {
   apiKeyOverride?: string;
@@ -70,7 +76,7 @@ export async function generateWithDeepSeek(
   const model =
     options.modelOverride?.trim() ||
     process.env.DEEPSEEK_MODEL?.trim() ||
-    "deepseek-chat";
+    DEFAULT_DEEPSEEK_MODEL;
   const resolvedDates = resolveTripDates(req.brief);
 
   const queries = buildSearchQueries(req.brief, resolvedDates);
@@ -94,6 +100,7 @@ export async function generateWithDeepSeek(
     {
       model,
       temperature: 0.7,
+      ...DEEPSEEK_WITHOUT_THINKING,
       response_format: { type: "json_object" },
       messages: [
         { role: "system", content: systemInstruction },

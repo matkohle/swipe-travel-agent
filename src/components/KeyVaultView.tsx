@@ -15,6 +15,11 @@ import {
   Trash2,
 } from "lucide-react";
 import {
+  AI_KEY_FIELDS,
+  TRAVEL_KEY_FIELDS,
+  type KeyFieldConfig,
+} from "@/lib/constants/keyFields";
+import {
   AIProviderChoice,
   ItineraryDiagnostics,
   KeyTestProvider,
@@ -54,69 +59,6 @@ const GEMINI_MODELS = [
   { id: "gemini-3.6-flash", label: "Gemini 3.6 Flash" },
   { id: "gemini-2.5-flash", label: "Gemini 2.5 Flash" },
 ] as const;
-
-type KeyFieldConfig = {
-  provider: KeyTestProvider;
-  field: keyof UserApiKeys;
-  title: string;
-  subtitle: string;
-  placeholder: string;
-  docsUrl: string;
-  docsLabel: string;
-};
-
-const AI_KEY_FIELDS: KeyFieldConfig[] = [
-  {
-    provider: "gemini",
-    field: "geminiApiKey",
-    title: "Gemini API Key",
-    subtitle: "Powers structured itinerary curation and search grounding",
-    placeholder: "AIzaSy…",
-    docsUrl: "https://aistudio.google.com/apikey",
-    docsLabel: "Get Gemini key",
-  },
-  {
-    provider: "deepseek",
-    field: "deepseekApiKey",
-    title: "DeepSeek API Key",
-    subtitle: "Alternative AI reasoning brain for budget-strict curation",
-    placeholder: "sk-…",
-    docsUrl: "https://platform.deepseek.com/api_keys",
-    docsLabel: "Get DeepSeek key",
-  },
-];
-
-const TRAVEL_KEY_FIELDS: KeyFieldConfig[] = [
-  {
-    provider: "serpapi",
-    field: "serpApiKey",
-    title: "SerpApi Key",
-    subtitle:
-      "250 free searches/mo — Google Flights checkout links + direct Airbnb & Google Hotels listings",
-    placeholder: "SerpApi private key…",
-    docsUrl: "https://serpapi.com/manage-api-key",
-    docsLabel: "Get SerpApi key",
-  },
-  {
-    provider: "searchapi",
-    field: "searchApiKey",
-    title: "SearchApi Key",
-    subtitle:
-      "100 free searches/mo — Google Flights + direct airbnb.com/rooms/... listings",
-    placeholder: "SearchApi key…",
-    docsUrl: "https://www.searchapi.io/",
-    docsLabel: "Get SearchApi key",
-  },
-  {
-    provider: "apify",
-    field: "apifyApiToken",
-    title: "Apify API Token",
-    subtitle: "Optional actor integration for live stay availability & photos",
-    placeholder: "apify_api_…",
-    docsUrl: "https://console.apify.com/account/integrations",
-    docsLabel: "Get Apify token",
-  },
-];
 
 function sanitizeKeysDraft(draft: UserApiKeys): UserApiKeys {
   const clean = (v?: string) => {
@@ -324,6 +266,31 @@ export function KeyVaultView({
     }
   };
 
+  /** Saves as soon as a field is left, so a typed or emptied key is never silently lost. */
+  const persistDraft = (next: UserApiKeys) => {
+    const cleaned = sanitizeKeysDraft(next);
+    const hasChanged = [...AI_KEY_FIELDS, ...TRAVEL_KEY_FIELDS].some(
+      ({ field }) => (cleaned[field] ?? "") !== (apiKeys[field] ?? "")
+    );
+    if (!hasChanged) return;
+    onSaveApiKeys(cleaned);
+    const lostSelectedBrain =
+      (selectedProvider === "gemini" &&
+        !cleaned.geminiApiKey &&
+        !hasServerGemini) ||
+      (selectedProvider === "deepseek" &&
+        !cleaned.deepseekApiKey &&
+        !hasServerDeepSeek);
+    if (lostSelectedBrain) onSelectProvider("auto", { refresh: false });
+  };
+
+  const handleRemove = (cfg: KeyFieldConfig) => {
+    const next = { ...draft, [cfg.field]: undefined };
+    setDraft(next);
+    setTestResults((prev) => ({ ...prev, [cfg.provider]: undefined }));
+    persistDraft(next);
+  };
+
   const handleSelectAiBrain = (choice: AIProviderChoice) => {
     const cleaned = sanitizeKeysDraft(draft);
     onSaveApiKeys(cleaned);
@@ -353,6 +320,8 @@ export function KeyVaultView({
     const isRevealed = revealed[cfg.provider];
     const isTesting = testingProvider === cfg.provider;
     const testResult = testResults[cfg.provider];
+    const isSaved = Boolean(apiKeys[cfg.field]?.trim());
+    const statusId = `${sectionId}-${cfg.provider}-status`;
 
     return (
       <div
@@ -417,6 +386,8 @@ export function KeyVaultView({
                   });
                 }
               }}
+              onBlur={() => persistDraft(draft)}
+              aria-describedby={statusId}
               placeholder={cfg.placeholder}
               autoComplete="off"
               spellCheck={false}
@@ -457,6 +428,29 @@ export function KeyVaultView({
           >
             {isTesting ? "Testing…" : "Test"}
           </button>
+        </div>
+
+        {/* Always the same height, so saving on blur never moves what is being tapped */}
+        <div className="flex min-h-[44px] items-center justify-between gap-2">
+          <p id={statusId} role="status" className="t-caption-1 t-secondary">
+            {isSaved
+              ? "Saved in this browser only"
+              : isServerKeyActive(cfg.provider)
+                ? "Using the key set up on Drift's server"
+                : "No key saved in this browser"}
+          </p>
+          {isSaved && (
+            <button
+              type="button"
+              onClick={() => handleRemove(cfg)}
+              aria-label={`Remove ${cfg.title}`}
+              className="apple-btn apple-btn--plain shrink-0 text-[0.9375rem]"
+              style={{ color: "var(--red-text)", padding: "0 8px" }}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              <span>Remove</span>
+            </button>
+          )}
         </div>
 
         {/* Gemini Model Selector */}
@@ -719,8 +713,9 @@ export function KeyVaultView({
           />
           <p className="t-caption-1 t-secondary leading-relaxed">
             Keys are stored locally in your browser via <code>localStorage</code>{" "}
-            and forwarded only on live itinerary generation and key-test
-            requests. They are never saved to a server database.
+            and sent through Drift only for trip searches, booking links and key
+            tests. They are never saved to a server database, so add them once on
+            each device you use.
           </p>
         </div>
 
@@ -798,6 +793,7 @@ export function KeyVaultView({
                   type="button"
                   onClick={() => {
                     onClearApiKeys();
+                    onSelectProvider("auto", { refresh: false });
                     setDraft({
                       geminiModel:
                         providerStatus?.defaultGeminiModel ||

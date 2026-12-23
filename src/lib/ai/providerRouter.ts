@@ -4,6 +4,7 @@ import {
   generateWithGemini,
 } from "@/lib/ai/geminiProvider";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import { SearchSession } from "@/lib/search/providers/session";
 import {
   enrichItineraryWithLiveTravelData,
   resolveEffectiveTravelKeys,
@@ -413,14 +414,36 @@ export async function generateItineraries(
       : baseResponse.providerUsed;
   }
 
-  const enrichedResults = await Promise.all(
-    baseResponse.itineraries.map((card) =>
-      enrichItineraryWithLiveTravelData(card, req.brief, byokKeys)
-    )
+  // Price only the cards we intend to show; price the spares only if some do not fit the budget.
+  const session = new SearchSession();
+  const enrich = (cards: ItineraryCard[]) =>
+    Promise.all(
+      cards.map((card) =>
+        enrichItineraryWithLiveTravelData(card, req.brief, byokKeys, session)
+      )
+    );
+  const firstPicks = selectCardsPreservingWildcard(
+    baseResponse.itineraries,
+    req.count
   );
-
-  const enrichedCards = enrichedResults.map((res) => res.card);
-  const gated = applyStrictBudgetGate(enrichedCards, req);
+  const spares = baseResponse.itineraries.filter(
+    (card) => !firstPicks.includes(card)
+  );
+  const enrichedResults = await enrich(firstPicks);
+  let gated = applyStrictBudgetGate(
+    enrichedResults.map((res) => res.card),
+    req
+  );
+  if (
+    spares.length > 0 &&
+    (gated.budgetWarning || gated.cards.length < req.count)
+  ) {
+    enrichedResults.push(...(await enrich(spares)));
+    gated = applyStrictBudgetGate(
+      enrichedResults.map((res) => res.card),
+      req
+    );
+  }
   const finalCardIds = new Set(gated.cards.map((card) => card.id));
   const finalEnrichmentStats = enrichedResults.filter((res) =>
     finalCardIds.has(res.card.id)
@@ -459,6 +482,7 @@ export async function generateItineraries(
       ? [`${failureDetails[0].provider}: ${failureDetails[0].message}`]
       : []),
     ...(nonByokFallback ? [nonByokFallback] : []),
+    ...session.issues,
     ...(gated.budgetWarning ? [gated.budgetWarning] : []),
   ];
 
@@ -487,6 +511,7 @@ export async function generateItineraries(
     travelDataEngine: enginesUsed.length > 0 ? enginesUsed.join(" + ") : "none",
     livePriceCount,
     directListingCount,
+    searchesUsed: session.callsUsed,
     ...(warningDetail ? { warningDetail } : {}),
   };
 

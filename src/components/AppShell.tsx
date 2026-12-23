@@ -238,7 +238,13 @@ export function AppShell({
     bannerActionLabel = "Open Keys";
   } else if (diagnostics) {
     const parts: string[] = [];
-    if (diagnostics.aiProvider) parts.push(diagnostics.aiProvider);
+    // Demo trips must never appear in a line that starts with "Live".
+    if (
+      diagnostics.aiProvider &&
+      !diagnostics.aiProvider.toLowerCase().includes("demo")
+    ) {
+      parts.push(diagnostics.aiProvider);
+    }
     if (
       diagnostics.travelDataEngine &&
       diagnostics.travelDataEngine.toLowerCase() !== "none"

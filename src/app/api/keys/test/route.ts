@@ -1,5 +1,9 @@
 import { GoogleGenAI } from "@google/genai";
 import OpenAI from "openai";
+import {
+  DEEPSEEK_WITHOUT_THINKING,
+  DEFAULT_DEEPSEEK_MODEL,
+} from "@/lib/ai/deepseekProvider";
 import { readSessionFromRequest } from "@/lib/auth/session";
 import {
   buildGeminiModelCascade,
@@ -67,7 +71,7 @@ async function testDeepSeekKey(
   apiKey: string,
   modelOverride?: string
 ): Promise<{ ok: boolean; modelUsed?: string; detail: string }> {
-  const model = modelOverride?.trim() || "deepseek-chat";
+  const model = modelOverride?.trim() || DEFAULT_DEEPSEEK_MODEL;
   const client = new OpenAI({
     baseURL: "https://api.deepseek.com",
     apiKey,
@@ -81,6 +85,7 @@ async function testDeepSeekKey(
         model,
         messages: [{ role: "user", content: "ok" }],
         max_tokens: 4,
+        ...DEEPSEEK_WITHOUT_THINKING,
       },
       { signal: AbortSignal.timeout(KEY_TEST_TIMEOUT_MS) }
     );

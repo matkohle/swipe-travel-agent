@@ -28,7 +28,9 @@ import {
   ItineraryCard,
   PACE_LABELS,
   formatMoney,
+  type UserApiKeys,
 } from "@/types/travel";
+import { FlightBookingActions } from "@/components/FlightBookingActions";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
   formatCheckedTime,
@@ -45,25 +47,17 @@ import {
 interface ItineraryDetailSheetProps {
   card: ItineraryCard | null;
   source: "discover" | "search" | "saved";
+  apiKeys: UserApiKeys;
   onClose: () => void;
   onPass?: (card: ItineraryCard) => void;
   onSave?: (card: ItineraryCard) => void;
   onRemove?: (card: ItineraryCard) => void;
 }
 
-function parsePostDataEntries(postData?: string): Array<[string, string]> {
-  if (!postData) return [];
-  const trimmed = postData.trim();
-  if (!trimmed) return [];
-  if (!trimmed.includes("=")) {
-    return [["u", trimmed]];
-  }
-  return Array.from(new URLSearchParams(trimmed).entries());
-}
-
 export function ItineraryDetailSheet({
   card,
   source,
+  apiKeys,
   onClose,
   onPass,
   onSave,
@@ -93,11 +87,6 @@ export function ItineraryDetailSheet({
   }, [card, onClose]);
 
   const stayOptions = useMemo(() => (card ? getStayOptions(card) : []), [card]);
-
-  const bookingPostEntries = useMemo(
-    () => parsePostDataEntries(card?.flight.bookingRequest?.postData),
-    [card?.flight.bookingRequest?.postData]
-  );
 
   if (!card) return null;
 
@@ -493,59 +482,13 @@ export function ItineraryDetailSheet({
               {formatCheckedTime(card.flight.price.checkedAt)}
             </div>
 
-            {/* Single Verified Flight Booking Action */}
-            <div className="flex flex-wrap gap-2 pt-1">
-              {card.flight.bookingRequest ? (
-                <form
-                  method="POST"
-                  action={card.flight.bookingRequest.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                >
-                  {bookingPostEntries.map(([name, value], idx) => (
-                    <input
-                      key={`${name}-${idx}`}
-                      type="hidden"
-                      name={name}
-                      value={value}
-                    />
-                  ))}
-                  <button
-                    type="submit"
-                    className="apple-btn apple-btn--prominent text-[0.9375rem]"
-                    style={{ padding: "0 16px" }}
-                  >
-                    <span>
-                      Book Flight · {card.flight.bookingRequest.bookWith}
-                    </span>
-                    <ExternalLink
-                      className="h-3.5 w-3.5"
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                  </button>
-                </form>
-              ) : (
-                singleFlightLink && (
-                  <a
-                    href={singleFlightLink.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
-                    style={{ padding: "0 16px" }}
-                  >
-                    <span>
-                      {singleFlightLink.label || "Book Flight"}
-                    </span>
-                    <ExternalLink
-                      className="h-3.5 w-3.5"
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                  </a>
-                )
-              )}
-            </div>
+            <FlightBookingActions
+              key={card.id}
+              apiKeys={apiKeys}
+              currency={card.flight.price.currency}
+              lookup={card.flight.bookingLookup}
+              searchLink={singleFlightLink}
+            />
           </section>
 
           {/* Bookable Stay Picker (3 Options) & Single Booking Link */}

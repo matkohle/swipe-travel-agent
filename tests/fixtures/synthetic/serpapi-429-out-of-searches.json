@@ -1,0 +1,8 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 429,
+  "body": {
+    "error": "Your account has run out of searches."
+  }
+}

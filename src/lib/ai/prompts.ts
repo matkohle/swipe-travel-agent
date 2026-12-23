@@ -5,7 +5,8 @@ import {
 } from "@/lib/booking/links";
 import { resolveDestinationHeroImage } from "@/lib/constants/images";
 import type { LiveSearchSnippet } from "@/lib/search/liveSearch";
-import { isReasonableFlight } from "@/lib/search/travelEngines";
+import { maxReasonableFlightMinutes } from "@/lib/search/geo";
+import { isReasonableFlight } from "@/lib/search/providers/googleFlights";
 import {
   ACCOMMODATION_LABELS,
   CLIMATE_LABELS,
@@ -809,7 +810,16 @@ export function parseRawModelItineraries(
     const stops = Math.min(3, Math.max(0, Math.round(rawStops)));
     const durationText =
       asCleanString(rawFlight.durationText) ?? "Varies by route";
-    if (!isReasonableFlight({ stops, durationText })) {
+    if (
+      !isReasonableFlight({
+        stops,
+        durationText,
+        maxTotalMinutes: maxReasonableFlightMinutes(
+          brief.originIata,
+          destinationIata
+        ),
+      })
+    ) {
       continue;
     }
 

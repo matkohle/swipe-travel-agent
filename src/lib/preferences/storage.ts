@@ -33,7 +33,8 @@ export type UserStorageSlot =
   | "saved"
   | "provider"
   | "onboarded"
-  | "apiKeys";
+  | "apiKeys"
+  | "keySetup";
 
 const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   brief: "brief:v1",
@@ -42,6 +43,7 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   provider: "provider:v1",
   onboarded: "onboarded:v1",
   apiKeys: "api-keys:v1",
+  keySetup: "key-setup:v1",
 };
 
 export const DEFAULT_TRIP_BRIEF: TripBrief = {
@@ -264,6 +266,22 @@ export function saveOnboarded(
     return false;
   }
   return writeStoredJson(getScopedStorageKey("onboarded", email), parsed.data);
+}
+
+/** Whether this person has finished or skipped the key setup in this browser. */
+export function loadKeySetupDone(email?: string | null): boolean {
+  return readStoredJson(getScopedStorageKey("keySetup", email)) === true;
+}
+
+export function saveKeySetupDone(email?: string | null): boolean {
+  return writeStoredJson(getScopedStorageKey("keySetup", email), true);
+}
+
+/** Deletes everything Drift stores for one person in this browser. */
+export function deleteUserData(email: string): void {
+  for (const slot of Object.keys(SLOT_SUFFIXES) as UserStorageSlot[]) {
+    removeStoredKey(getScopedStorageKey(slot, email));
+  }
 }
 
 /**
