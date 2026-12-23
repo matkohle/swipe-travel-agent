@@ -1,5 +1,5 @@
 import { estimateActivity } from "@/lib/pricing/activity";
-import { getTripCost } from "@/lib/pricing/budget";
+import { getFullTotal } from "@/lib/pricing/budget";
 import { describeOpenFlight, estimateFlight } from "@/lib/pricing/flight";
 import { aiPrice, livePrice } from "@/lib/pricing/price";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
@@ -120,7 +120,7 @@ function migrateCard(card: z.infer<typeof LegacyCardSchema>): ItineraryCard {
   if (migrated.stayOptions?.length === 0) delete migrated.stayOptions;
   if (!liveFlight && !liveStay) delete migrated.checkedAt;
 
-  migrated.estimatedTotal = getTripCost(migrated).total;
+  migrated.estimatedTotal = getFullTotal(migrated);
   if (card.budgetDelta !== undefined) {
     const budget = card.estimatedTotal + card.budgetDelta;
     migrated.budgetDelta = Math.round(budget - migrated.estimatedTotal);

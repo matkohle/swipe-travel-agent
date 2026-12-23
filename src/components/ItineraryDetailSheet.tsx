@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useLayoutEffect, useMemo, useState } from "react";
 import {
   Award,
   BedDouble,
@@ -30,6 +30,7 @@ import { formatPrice } from "@/lib/pricing/price";
 import {
   describeStay,
   formatDateRange,
+  formatDayLabel,
   formatFlightStopsLabel,
   formatPriceSource,
   hasEstimates,
@@ -66,6 +67,16 @@ export function ItineraryDetailSheet({
   onRemove,
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
+  const isOpen = card !== null;
+
+  // Closing puts the focus back on what opened the details.
+  useLayoutEffect(() => {
+    if (!isOpen) return;
+    const opener = document.activeElement;
+    return () => {
+      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
+    };
+  }, [isOpen]);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [failedStayPhotos, setFailedStayPhotos] = useState<
     Record<string, boolean>
@@ -112,7 +123,7 @@ export function ItineraryDetailSheet({
     card.flight.price.amount + selectedStay.price.amount
   );
   const selectedInclTotal = Math.round(selectedExclTotal + activitiesTotal);
-  const budgetStatus = getBudgetStatus(card, selectedInclTotal);
+  const budgetStatus = getBudgetStatus(card, selectedStay);
   const isCopied = copiedId === card.id;
   // Airline, number and times are only real when the fare was looked up.
   const isLiveFlight = card.flight.price.basis !== "estimate";
@@ -224,7 +235,6 @@ export function ItineraryDetailSheet({
               {budgetStatus && (
                 <p className="mt-1 t-subhead font-semibold tabular-nums">
                   {budgetStatus.label}, with the stay chosen below
-                  {hasActivities ? " and all activities" : ""}
                 </p>
               )}
             </div>
@@ -674,7 +684,7 @@ export function ItineraryDetailSheet({
                 Day by day
               </h3>
               <span className="t-caption-1 t-secondary">
-                {card.dayByDay.length} days
+                {card.durationDays} days
               </span>
             </div>
 
@@ -709,7 +719,7 @@ export function ItineraryDetailSheet({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="t-caption-1 font-semibold t-accent">
-                          Day {day.day}
+                          {formatDayLabel(day)}
                         </span>
                         <h4 className="t-headline">{day.title}</h4>
                       </div>

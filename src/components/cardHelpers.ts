@@ -1,6 +1,7 @@
 import { formatPrice, formatPriceRange } from "@/lib/pricing/price";
 import {
   ACCOMMODATION_LABELS,
+  type DayPlan,
   type ItineraryCard,
   type FlightSummary,
   type Price,
@@ -81,21 +82,25 @@ export function describeStay(stay: StaySummary): string {
 }
 
 /**
- * Computes human-readable cost-vs-budget status using the canonical
- * `budgetDelta = totalBudget - estimatedTotal` contract
- * (positive = under budget headroom, negative = over budget). Null without a budget.
+ * Compares flight and stay with the budget the trip was found with. That budget is
+ * `estimatedTotal + budgetDelta`. Null without a budget.
  */
 export function getBudgetStatus(
   card: ItineraryCard,
-  selectedTotalOverride?: number
+  selectedStay: StaySummary = card.stay
 ): BudgetStatus | null {
   if (card.budgetDelta === undefined) return null;
-  const headroom =
-    selectedTotalOverride !== undefined
-      ? Math.round(card.estimatedTotal + card.budgetDelta - selectedTotalOverride)
-      : Math.round(card.budgetDelta);
+  const headroom = Math.round(
+    card.estimatedTotal +
+      card.budgetDelta -
+      card.flight.price.amount -
+      selectedStay.price.amount
+  );
 
-  const about = hasEstimates(card) ? "About " : "";
+  const isEstimate = [card.flight.price, selectedStay.price].some(
+    (price) => price.basis === "estimate"
+  );
+  const about = isEstimate ? "About " : "";
   if (headroom === 0) {
     return {
       isOver: false,
@@ -170,6 +175,10 @@ export function describeFlight(flight: FlightSummary): string {
   ].join(" · ");
 }
 
+export function formatDayLabel({ day, lastDay }: DayPlan): string {
+  return lastDay ? `Day ${day} to ${lastDay}` : `Day ${day}`;
+}
+
 export function formatDateRange(startIso: string, endIso: string): string {
   const start = new Date(`${startIso}T12:00:00Z`);
   const end = new Date(`${endIso}T12:00:00Z`);
@@ -226,13 +235,11 @@ export function formatItinerarySummaryText(
 ): string {
   const activeStay = selectedStayOverride ?? card.stay;
   const activitiesTotal = getActivitiesTotal(card);
-  const totalCost =
-    card.flight.price.amount + activeStay.price.amount + activitiesTotal;
   const ranges = getPriceRanges(
     { ...card, stayOptions: [activeStay] },
     activeStay
   );
-  const budgetLabel = getBudgetStatus(card, totalCost)?.label;
+  const budgetLabel = getBudgetStatus(card, activeStay)?.label;
   const describe = (price: Price) =>
     `${formatPrice(price)}, ${formatPriceSource(price)}`;
 
@@ -240,7 +247,7 @@ export function formatItinerarySummaryText(
     `${card.destinationCity}, ${card.destinationCountry} (${card.destinationIata})`,
     `${formatDateRange(card.resolvedStartDate, card.resolvedEndDate)} · ${card.durationDays} days · ${card.travelers} ${card.travelers === 1 ? "guest" : "guests"}`,
     activitiesTotal > 0
-      ? `Total: ${ranges.exclRangeLabel} excl. activities (${ranges.inclRangeLabel} incl. activities${budgetLabel ? ` · ${budgetLabel}` : ""})`
+      ? `Total: ${ranges.exclRangeLabel}${budgetLabel ? `, ${budgetLabel}` : ""} (${ranges.inclRangeLabel} with activities)`
       : `Total: ${ranges.exclRangeLabel}${budgetLabel ? ` (${budgetLabel})` : ""}`,
     "",
     `Flight: ${card.flight.routeSummary}, ${describeFlight(card.flight)} (${describe(card.flight.price)})`,
@@ -255,7 +262,7 @@ export function formatItinerarySummaryText(
 
   lines.push("", "Day-by-Day Plan:");
   for (const day of card.dayByDay) {
-    lines.push(`Day ${day.day}: ${day.title} — ${day.summary}`);
+    lines.push(`${formatDayLabel(day)}: ${day.title} — ${day.summary}`);
   }
 
   lines.push("", `Trade-off: ${card.honestTradeOff}`);

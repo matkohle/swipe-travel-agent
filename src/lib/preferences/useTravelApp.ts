@@ -94,7 +94,7 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_not_configured:
     "Google sign-in is not set up on this server. You can add a Google Web Client ID below.",
   session_secret_missing:
-    "Sign-in is off because this server has no session secret. Its administrator needs to set AUTH_SECRET and redeploy.",
+    "Sign-in is not available on this server right now. Everything else works without it.",
   oauth_denied: "Google sign-in was cancelled before completion.",
   oauth_invalid_state:
     "Google sign-in state verification expired. Please try signing in again.",

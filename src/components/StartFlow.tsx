@@ -142,6 +142,12 @@ export function StartFlow({
       <h1 ref={headingRef} tabIndex={-1} className="t-poster mt-1 mb-4 outline-none">
         {QUESTIONS[step]}
       </h1>
+      {step === 0 && !isSearching && (
+        <p className="-mt-2 mb-3 t-subhead font-medium">
+          Three taps, then swipe through trips with honest price estimates. No
+          account.
+        </p>
+      )}
 
       {step === 0 &&
         (isSearching ? (

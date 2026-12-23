@@ -33,6 +33,8 @@ export function SavedTripsView({
   onGoToDeck,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  /** The first tap on the bin asks, the second one removes. */
+  const [removingId, setRemovingId] = useState<string | null>(null);
 
   const handleCopySummary = async (card: ItineraryCard) => {
     try {
@@ -124,12 +126,22 @@ export function SavedTripsView({
                     </button>
                     <button
                       type="button"
-                      onClick={() => onRemoveTrip(card.id)}
-                      aria-label={`Remove ${card.destinationCity} from saved trips`}
+                      onClick={() =>
+                        removingId === card.id
+                          ? onRemoveTrip(card.id)
+                          : setRemovingId(card.id)
+                      }
+                      onBlur={() => setRemovingId(null)}
+                      aria-label={
+                        removingId === card.id
+                          ? `Yes, remove ${card.destinationCity}`
+                          : `Remove ${card.destinationCity} from saved trips`
+                      }
                       className="apple-btn apple-btn--tinted"
                       style={{ padding: "0 14px" }}
                     >
                       <Trash2 className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
+                      {removingId === card.id && "Remove?"}
                     </button>
                   </div>
                 </article>

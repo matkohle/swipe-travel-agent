@@ -10,6 +10,7 @@ import { estimateActivity } from "@/lib/pricing/activity";
 import {
   describeBudgetGap,
   fitsBudget,
+  getFullTotal,
   getTripCost,
   type TripCost,
 } from "@/lib/pricing/budget";
@@ -1076,7 +1077,7 @@ const OFFLINE_TEMPLATES: OfflineTemplate[] = [
     stayType: "design-hotel",
     stayNeighborhood: "Psyrri / Koukaki",
     honestTradeOff:
-      "Midday summer heat radiates off limestone hills — schedule Acropolis walks for opening hour or golden dusk and linger over shaded lunches.",
+      "In summer, midday heat radiates off limestone hills — schedule Acropolis walks for opening hour or golden dusk and linger over shaded lunches.",
     contrastNote:
       "Ancient marble vistas paired with vibrant street-art neighborhoods and nearby island swims",
     activities: [
@@ -2410,7 +2411,11 @@ function priceTemplate(
     ? template.activities.map((activity) => ({
         id: activity.idSuffix,
         title: activity.title,
-        day: Math.min(activity.day, durationDays),
+        // The last prepared day moves to the end of a longer trip.
+        day:
+          activity.day >= template.dayPlans.length
+            ? durationDays
+            : Math.min(activity.day, durationDays),
         timeOfDay: activity.timeOfDay,
         durationText: activity.durationText,
         description: activity.description,
@@ -2433,7 +2438,7 @@ function priceTemplate(
     stay,
     stayOptions,
     activities,
-    cost: getTripCost({ flight, stay, stayOptions, activities }),
+    cost: getTripCost({ flight, stay, stayOptions }),
     isLongHaul: routeDistanceKm(route) > LONG_HAUL_KM,
   };
 }
@@ -2561,40 +2566,41 @@ function selectWildcardCandidate(
   return { candidate: chosen, wildcardReason };
 }
 
+/**
+ * The prepared days, with the last one kept for the way home. Days nobody planned
+ * become one block of free days instead of made-up filler.
+ */
 function buildDayByDay(
   template: OfflineTemplate,
   durationDays: number,
   includedActivityIds: Set<string>,
   cardPrefix: string
 ): DayPlan[] {
-  const days: DayPlan[] = [];
-  for (let d = 1; d <= durationDays; d++) {
-    const basePlan = template.dayPlans[d - 1];
-    if (basePlan) {
-      const activityIds = basePlan.activitySuffixes
-        .map((suffix) => `${cardPrefix}-${suffix}`)
-        .filter((id) => includedActivityIds.has(id));
-      days.push({
-        day: d,
-        title: basePlan.title,
-        summary: basePlan.summary,
-        neighborhoods: basePlan.neighborhoods,
-        activityIds,
-      });
-    } else {
-      const fallbackNeighborhood =
-        template.dayPlans[(d - 1) % template.dayPlans.length]?.neighborhoods ??
-        [template.stayNeighborhood];
-      days.push({
-        day: d,
-        title: `Slow ${template.city} Exploration — Day ${d}`,
-        summary: `Flexible extra day to linger around ${fallbackNeighborhood[0]}, revisit favorite cafés, or take an unhurried regional excursion.`,
-        neighborhoods: fallbackNeighborhood,
-        activityIds: [],
-      });
-    }
-  }
-  return days;
+  const plans = template.dayPlans;
+  const freeDays = durationDays - plans.length;
+  const days = plans.slice(0, durationDays).map((plan, index) => ({
+    day: freeDays > 0 && index === plans.length - 1 ? durationDays : index + 1,
+    title: plan.title,
+    summary: plan.summary,
+    neighborhoods: plan.neighborhoods,
+    activityIds: plan.activitySuffixes
+      .map((suffix) => `${cardPrefix}-${suffix}`)
+      .filter((id) => includedActivityIds.has(id)),
+  }));
+  if (freeDays <= 0) return days;
+  const firstFree = plans.length;
+  return [
+    ...days.slice(0, -1),
+    {
+      day: firstFree,
+      ...(freeDays > 1 ? { lastDay: firstFree + freeDays - 1 } : {}),
+      title: freeDays === 1 ? "A free day" : `${freeDays} free days`,
+      summary: "Nothing planned. Go back to what you liked, or do nothing.",
+      neighborhoods: [],
+      activityIds: [],
+    },
+    days[days.length - 1],
+  ];
 }
 
 interface BuildOfflineCardParams {
@@ -2630,6 +2636,7 @@ function buildOfflineCard({
     id: `${cardId}-${activity.id}`,
   }));
 
+  const fullTotal = getFullTotal(trip);
   const baseCard: ItineraryCard = {
     id: cardId,
     destinationCity: template.city,
@@ -2642,23 +2649,28 @@ function buildOfflineCard({
     resolvedStartDate: startDate,
     resolvedEndDate: endDate,
     currency: brief.currency,
-    estimatedTotal: cost.total,
+    estimatedTotal: fullTotal,
     ...(brief.totalBudget !== undefined
-      ? { budgetDelta: Math.round(brief.totalBudget - cost.total) }
+      ? { budgetDelta: Math.round(brief.totalBudget - fullTotal) }
       : {}),
     vibeTags: template.vibeTags,
     styles: template.styles,
     kinds: template.kinds,
     climate: template.climate,
     pace: template.pace,
-    honestTradeOff: template.honestTradeOff,
+    honestTradeOff:
+      template.kinds.includes("beach") &&
+      isBeachSeason(template.iata, startDate) === false
+        ? `It is usually too cold to swim at this time of year, so skip the swimming in the plan. ${template.honestTradeOff}`
+        : template.honestTradeOff,
     whyThisFits: getTripReason({
       kinds: template.kinds,
       styles: template.styles,
       cost,
       route: { ...flight, destinationRegion: template.region },
       startDate,
-      brief,
+      // The card and the price say what the budget means for this trip.
+      brief: { ...brief, totalBudget: undefined },
       taste: tasteProfile,
     }),
     isWildcard,
@@ -2795,7 +2807,6 @@ export function generateOfflineBatch(
     .sort(
       (a, b) =>
         isWishedRegion(b) - isWishedRegion(a) ||
-        kindMatch(b) - kindMatch(a) ||
         a.cost.cheapestTotal - b.cost.cheapestTotal
     );
 

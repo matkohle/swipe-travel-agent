@@ -423,7 +423,7 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
         )}
         {" · "}
         {isDemo
-          ? "No API searches used"
+          ? "Estimates only, nothing was looked up"
           : `${result.searchesUsed} of ${result.searchLimit} API searches used`}
         . Prices are for {request.travelers}{" "}
         {request.travelers === 1 ? "traveler" : "travelers"} and can change

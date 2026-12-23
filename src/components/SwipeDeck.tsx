@@ -233,14 +233,24 @@ export function SwipeDeck({
     return () => window.removeEventListener("keydown", handleKeyDown);
   }, [isInteractive, onOpenDetails, onUndo, swipe, topCard]);
 
+  // The start flow and used-up buttons take the focus with them when they go.
+  const sectionRef = useRef<HTMLElement>(null);
+  const topCardId = topCard?.id;
+  useEffect(() => {
+    if (topCardId && isInteractive && document.activeElement === document.body) {
+      sectionRef.current?.focus({ preventScroll: true });
+    }
+  }, [topCardId, isInteractive]);
+
   const undoButton = (
     <button
       type="button"
       onClick={onUndo}
-      disabled={!canUndo}
+      // Not `disabled`: that would drop the keyboard focus after each undo.
+      aria-disabled={!canUndo}
       aria-label="Undo the last swipe"
       title="Undo (down arrow)"
-      className="apple-btn apple-btn--tinted shrink-0 disabled:opacity-35"
+      className="apple-btn apple-btn--tinted shrink-0 aria-disabled:opacity-35 aria-disabled:cursor-default"
       style={{ padding: "0 16px", minHeight: 52 }}
     >
       <Undo2 className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
@@ -329,8 +339,10 @@ export function SwipeDeck({
 
   return (
     <section
+      ref={sectionRef}
+      tabIndex={-1}
       aria-label="Trips to swipe"
-      className="flex min-h-0 flex-1 flex-col"
+      className="outline-none flex min-h-0 flex-1 flex-col"
     >
       {notice && (
         <div className="flex shrink-0 items-start gap-1 pl-4 pr-1 pb-1">

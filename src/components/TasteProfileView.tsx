@@ -94,7 +94,7 @@ export function TasteProfileView({
   const timeframeLabel =
     brief.timeframeMode === "exact" && brief.startDate && brief.endDate
       ? `${brief.startDate} → ${brief.endDate}`
-      : `${brief.flexibleDays} days · ${brief.flexibleWindow}`;
+      : `${brief.flexibleDays} nights · ${brief.flexibleWindow}`;
 
   const { flightPercent, stayPercent, activitiesPercent } =
     tasteInsights.budgetSplit;
@@ -419,9 +419,9 @@ export function TasteProfileView({
             },
             { label: "Timeframe", value: timeframeLabel },
             {
-              label: "Travelers",
+              label: "People",
               value:
-                brief.travelers === 1 ? "1 guest" : `${brief.travelers} guests`,
+                brief.travelers === 1 ? "1 person" : `${brief.travelers} people`,
             },
             {
               label: "Region",

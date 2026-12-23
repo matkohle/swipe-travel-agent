@@ -7,7 +7,7 @@ export const CURRENCY_SYMBOLS: Record<Currency, string> = {
   EUR: "€",
   USD: "$",
   GBP: "£",
-  CNY: "¥",
+  CNY: "CN¥",
 };
 
 export const CURRENCY_RATES_FROM_EUR: Record<Currency, number> = {
@@ -439,6 +439,8 @@ export type ActivityItem = z.infer<typeof ActivityItemSchema>;
 
 export const DayPlanSchema = z.object({
   day: z.number().int().min(1).max(30),
+  /** Set when the entry covers several days, e.g. free ones. */
+  lastDay: z.number().int().min(2).max(30).optional(),
   title: z.string().min(1),
   summary: z.string().min(1),
   neighborhoods: z.array(z.string()).default([]),

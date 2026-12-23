@@ -116,7 +116,7 @@ describe("without a budget", () => {
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
     assert.equal(
       reasonOf(itineraries[0], { totalBudget: 100 }),
-      `About €${costs[0]} with the cheapest stay and activities: €${costs[0] - 100} over budget.`
+      `About €${costs[0]} with the cheapest stay: €${costs[0] - 100} over budget.`
     );
   });
 });
@@ -298,4 +298,67 @@ describe("beach season", () => {
       assert.doesNotMatch(card.whyThisFits, /beach/);
     }
   });
+});
+
+describe("the budget covers flight and stay, like the price on the card", () => {
+  const student: Partial<TripBrief> = {
+    originCity: "Frankfurt",
+    originIata: "FRA",
+    startDate: "2027-01-15",
+    endDate: "2027-01-17",
+    travelers: 1,
+    totalBudget: 350,
+    tripKinds: ["party"],
+  };
+  const costOf = (card: ItineraryCard) => getTripCost(card).cheapestTotal;
+
+  test("things to do never decide whether a trip fits", () => {
+    const withTours = search(student, 4);
+    const without = search({ ...student, includeActivities: false }, 4);
+    assert.ok(costOf(withTours.itineraries[0]) <= 350);
+    assert.doesNotMatch(withTours.notice ?? "", /No trip we found/);
+    assert.deepEqual(
+      withTours.itineraries.map((card) => card.destinationIata),
+      without.itineraries.map((card) => card.destinationIata)
+    );
+  });
+
+  test("trips over budget come last, cheapest first, whatever their kind", () => {
+    const costs = search(student).itineraries.map(costOf);
+    const firstOver = costs.findIndex((cost) => cost > 350);
+    assert.ok(costs.slice(firstOver).every((cost) => cost > 350));
+    assert.deepEqual(
+      costs.slice(firstOver),
+      costs.slice(firstOver).sort((a, b) => a - b)
+    );
+  });
+});
+
+describe("the day plan", () => {
+  const planFor = (endDate: string) =>
+    search({ startDate: "2027-05-13", endDate }).itineraries;
+
+  test("days nobody planned are one honest block, and the way home is last", () => {
+    for (const card of planFor("2027-05-23")) {
+      const free = card.dayByDay.filter((day) => /free days/.test(day.title));
+      assert.equal(free.length, 1, card.destinationCity);
+      assert.equal(free[0].day, 4);
+      assert.equal(free[0].lastDay, 9);
+      assert.equal(card.dayByDay.at(-1)?.day, 10);
+      assert.ok(ItineraryCardSchema.safeParse(card).success);
+    }
+  });
+
+  test("short trips have no free days", () => {
+    for (const card of planFor("2027-05-15")) {
+      assert.deepEqual(card.dayByDay.map(({ day }) => day), [1, 2]);
+    }
+  });
+});
+
+test("a flexible trip of two nights starts on a Friday", () => {
+  for (const flexibleWindow of getTravelWindows()) {
+    const [card] = search({ timeframeMode: "flexible", flexibleDays: 2, flexibleWindow }).itineraries;
+    assert.equal(new Date(card.resolvedStartDate).getUTCDay(), 5, flexibleWindow);
+  }
 });
