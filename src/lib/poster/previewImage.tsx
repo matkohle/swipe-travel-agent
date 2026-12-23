@@ -36,7 +36,7 @@ export function previewImage(headline: string[], line: string, ground: "sand" | 
             style={{
               display: "flex",
               flexDirection: "column",
-              fontSize: 144,
+              fontSize: Math.max(...headline.map((text) => text.length)) > 12 ? 116 : 144,
               lineHeight: 1,
               letterSpacing: -5,
               ...bold(5),

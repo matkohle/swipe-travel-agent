@@ -1,10 +1,9 @@
 "use client";
 
 import React, { useEffect, useLayoutEffect, useState } from "react";
-import { X } from "lucide-react";
 import { DepartureQuestion } from "@/components/together/DepartureQuestion";
 import { SendLink } from "@/components/together/SendLink";
-import { StepHeading, TogetherScreen } from "@/components/together/TogetherScreen";
+import { CloseButton, StepHeading, TogetherScreen } from "@/components/together/TogetherScreen";
 import { TogetherRound } from "@/components/together/TogetherRound";
 import { MIN_PLACES, type SharedRound } from "@/lib/together/link";
 import {
@@ -78,16 +77,7 @@ export function FirstRound({
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose, round]);
 
-  const close = (
-    <button
-      type="button"
-      onClick={onClose}
-      aria-label="Close Swipe together"
-      className="-mr-2 flex h-[48px] w-[48px] shrink-0 items-center justify-center cursor-pointer"
-    >
-      <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
-    </button>
-  );
+  const close = <CloseButton onClose={onClose} />;
   const isTooFew = deck !== null && deck.places.length < MIN_PLACES;
 
   return (
@@ -125,7 +115,7 @@ export function FirstRound({
       ) : deck && !isTooFew ? (
         <TogetherRound
           places={deck.places}
-          onLogo={onClose}
+          onClose={onClose}
           onDone={(answers) =>
             setRound(
               newRound(

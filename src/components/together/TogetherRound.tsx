@@ -4,7 +4,7 @@ import React, { useCallback, useEffect, useRef, useState } from "react";
 import { useMotionValue } from "framer-motion";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { SwipeStage, useSwipe } from "@/components/SwipeStage";
-import { TogetherScreen } from "@/components/together/TogetherScreen";
+import { CloseButton, TogetherScreen } from "@/components/together/TogetherScreen";
 import { placeColor } from "@/lib/constants/images";
 import type { SharedPlace } from "@/lib/together/places";
 
@@ -14,11 +14,12 @@ const LABELS = { left: "No", right: "Yes" };
 export function TogetherRound({
   places,
   onDone,
-  onLogo,
+  onClose,
 }: {
   places: SharedPlace[];
   onDone: (answers: boolean[]) => void;
-  onLogo?: () => void;
+  /** Only where there is something to go back to. */
+  onClose?: () => void;
 }) {
   const [answers, setAnswers] = useState<boolean[]>([]);
   const [isDetailOpen, setIsDetailOpen] = useState(false);
@@ -57,11 +58,14 @@ export function TogetherRound({
     <>
       <TogetherScreen
         room={{ place, next: next ? placeColor(next.card) : place, drift }}
-        onLogo={onLogo}
+        onLogo={onClose}
         aside={
-          <p className="t-subhead font-semibold tabular-nums">
-            {answers.length + 1} of {places.length}
-          </p>
+          <div className="flex items-center gap-2">
+            <p className="t-subhead font-semibold tabular-nums">
+              {answers.length + 1} of {places.length}
+            </p>
+            {onClose && <CloseButton onClose={onClose} />}
+          </div>
         }
       >
         <section

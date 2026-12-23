@@ -3,6 +3,7 @@
 import Link from "next/link";
 import React, { useEffect, useRef } from "react";
 import { motion, useTransform, type MotionValue } from "framer-motion";
+import { X } from "lucide-react";
 import { DriftLogo } from "@/components/DriftLogo";
 
 /** The page around one step: the wordmark, one thing beside it, and the step. */
@@ -80,6 +81,19 @@ function Header({ aside, onLogo }: { aside?: React.ReactNode; onLogo?: () => voi
       )}
       {aside}
     </header>
+  );
+}
+
+export function CloseButton({ onClose }: { onClose: () => void }) {
+  return (
+    <button
+      type="button"
+      onClick={onClose}
+      aria-label="Close Swipe together"
+      className="-mr-2 flex h-[48px] w-[48px] shrink-0 items-center justify-center cursor-pointer"
+    >
+      <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+    </button>
   );
 }
 
