@@ -174,7 +174,9 @@ function priceTemplate(
     currency,
   });
   const stay = defaultStay(stayOptions);
-  const isDayLongJourney = routeDistanceKm(route) > DAY_LONG_JOURNEY_KM;
+  // Without a departure nothing may depend on how far away a place is.
+  const isDayLongJourney =
+    originIata !== "" && routeDistanceKm(route) > DAY_LONG_JOURNEY_KM;
   const { days: planDays } = schedulePlans(
     template.days.length,
     durationDays,
@@ -520,6 +522,31 @@ function findTemplates(
     destinationIata: template.iata,
   }));
   return leaveOutCountries(byTrip, excludeCountries).map(({ template }) => template);
+}
+
+/**
+ * The trips to chosen places, in this order, e.g. for a shared deck. An empty
+ * `originIata`, or one that is the place itself, gives a trip whose flight must
+ * not be shown.
+ */
+export function buildPlaceCards(iatas: string[], brief: TripBrief): ItineraryCard[] {
+  const resolved = resolveTripDates(brief);
+  const dates: TripDates = {
+    ...resolved,
+    durationDays: Math.min(30, resolved.durationDays),
+  };
+  return iatas.flatMap((iata) => {
+    const template = DESTINATIONS.find((place) => place.iata === iata);
+    if (!template) return [];
+    const own = template.iata === brief.originIata ? { ...brief, originIata: "" } : brief;
+    return buildOfflineCard({
+      trip: priceTemplate(template, own, dates),
+      brief: own,
+      dates,
+      batchIndex: 0,
+      isWildcard: false,
+    });
+  });
 }
 
 /** Says why nothing from the wished-for region shows up, if that is the switch. */
