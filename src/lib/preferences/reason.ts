@@ -1,3 +1,4 @@
+import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { fitsBudget, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, type FlightRoute } from "@/lib/pricing/flight";
 import {
@@ -29,6 +30,8 @@ const GOOD_FOR: Record<TripKind, string> = {
   beach: "the beach",
   relaxing: "slowing down",
 };
+
+const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
 const joinTwo = (words: string[]) => words.slice(0, 2).join(" and ");
 
@@ -76,16 +79,34 @@ export function getTripReason(params: {
   styles: TravelStyle[];
   cost: TripCost;
   route: FlightRoute;
+  /** YYYY-MM-DD, to tell whether a beach is in season. */
+  startDate: string;
   brief: TripBrief;
   taste?: LearnedTasteProfile;
 }): string {
-  const { kinds, styles, cost, route, brief, taste } = params;
+  const { styles, cost, route, startDate, brief, taste } = params;
   const costProblem = describeCostProblem(cost, brief);
   if (costProblem) return costProblem;
 
+  const isTooCold =
+    params.kinds.includes("beach") &&
+    isBeachSeason(route.destinationIata, startDate) === false;
+  // Out of season a beach is no reason to go, unless it is what was asked for.
+  const askedForBeach = brief.tripKinds.includes("beach");
+  const kinds =
+    isTooCold && !askedForBeach
+      ? params.kinds.filter((kind) => kind !== "beach")
+      : params.kinds;
+  if (isTooCold && askedForBeach) {
+    return `Has a beach, but it is usually too cold to swim in ${MONTH.format(Date.parse(startDate))}.`;
+  }
+  const likedStyles = isTooCold
+    ? styles.filter((style) => style !== "beach-sun")
+    : styles;
+
   const flightTime = estimateFlightTimeText(route);
   return [
-    describeMatch(kinds, styles, brief, taste),
+    describeMatch(kinds, likedStyles, brief, taste),
     `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`,
   ]
     .filter(Boolean)

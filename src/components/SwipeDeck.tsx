@@ -322,6 +322,7 @@ export function SwipeDeck({
         destinationIata: card.destinationIata,
         ...(card.region !== "anywhere" ? { destinationRegion: card.region } : {}),
       },
+      startDate: card.resolvedStartDate,
       brief,
       taste: tasteProfile,
     });

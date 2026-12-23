@@ -19,6 +19,7 @@ import {
   routeDistanceKm,
 } from "@/lib/pricing/flight";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
+import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
   CURRENCY_RATES_FROM_EUR,
@@ -2656,6 +2657,7 @@ function buildOfflineCard({
       styles: template.styles,
       cost,
       route: { ...flight, destinationRegion: template.region },
+      startDate,
       brief,
       taste: tasteProfile,
     }),
@@ -2751,11 +2753,16 @@ export function generateOfflineBatch(
     },
   });
 
-  const isWishedKind = ({ template }: PricedTrip) =>
-    Number(
-      brief.tripKinds.length === 0 ||
-        brief.tripKinds.some((kind) => template.kinds.includes(kind))
-    );
+  /** 2 for a match, 1 for a beach in the cold season, 0 for no match. */
+  const kindMatch = ({ template }: PricedTrip) => {
+    if (brief.tripKinds.length === 0) return 2;
+    const matches = brief.tripKinds.filter((kind) => template.kinds.includes(kind));
+    if (matches.length === 0) return 0;
+    const isOnlyColdBeach =
+      matches.every((kind) => kind === "beach") &&
+      isBeachSeason(template.iata, dates.startDate) === false;
+    return isOnlyColdBeach ? 1 : 2;
+  };
   const ranked: RankedTrip[] = findTemplates(
     brief.originIata,
     excludeDestinations
@@ -2768,7 +2775,7 @@ export function generateOfflineBatch(
       };
     })
     .sort((a, b) => {
-      const byKind = isWishedKind(b) - isWishedKind(a);
+      const byKind = kindMatch(b) - kindMatch(a);
       if (byKind !== 0) return byKind;
       if (Math.abs(b.score - a.score) > 0.01) {
         return b.score - a.score;
@@ -2788,7 +2795,7 @@ export function generateOfflineBatch(
     .sort(
       (a, b) =>
         isWishedRegion(b) - isWishedRegion(a) ||
-        isWishedKind(b) - isWishedKind(a) ||
+        kindMatch(b) - kindMatch(a) ||
         a.cost.cheapestTotal - b.cost.cheapestTotal
     );
 

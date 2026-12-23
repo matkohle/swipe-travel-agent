@@ -6,6 +6,7 @@ import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import { recordSwipe } from "@/lib/preferences/engine";
 import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
+import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
   DEFAULT_TRIP_BRIEF,
@@ -49,6 +50,7 @@ const reasonOf = (
     styles: card.styles,
     cost: getTripCost(card),
     route: { originIata: "MUC", destinationIata: card.destinationIata },
+    startDate: card.resolvedStartDate,
     brief: { ...brief, ...changes },
     taste,
   });
@@ -259,4 +261,41 @@ test("photos are asked for at a size a phone can use", () => {
     assert.match(photoAtWidth(card.heroImageUrl, 1280), /\/thumb\/.*\/1280px-[^/]+$/);
   }
   assert.equal(photoAtWidth("https://a0.muscache.com/x.jpg", 500), "https://a0.muscache.com/x.jpg");
+});
+
+describe("beach season", () => {
+  const inMonth = (month: string) => ({
+    startDate: `2027-${month}-10`,
+    endDate: `2027-${month}-17`,
+    tripKinds: ["beach" as const],
+  });
+
+  test("follows latitude, month and hemisphere", () => {
+    assert.equal(isBeachSeason("BCN", "2027-01-10"), false);
+    assert.equal(isBeachSeason("BCN", "2027-07-10"), true);
+    assert.equal(isBeachSeason("SYD", "2027-01-10"), true);
+    assert.equal(isBeachSeason("SYD", "2027-07-10"), false);
+    assert.equal(isBeachSeason("XXX", "2027-07-10"), undefined);
+  });
+
+  test("in winter, warm beaches come first and cold ones say so", () => {
+    const cards = search(inMonth("01")).itineraries;
+    assert.equal(cards[0].destinationIata, "SYD");
+    const barcelona = cards.find((card) => card.destinationIata === "BCN")!;
+    assert.match(barcelona.whyThisFits, /too cold to swim in January/);
+  });
+
+  test("in summer nothing is called too cold in Europe", () => {
+    const barcelona = search(inMonth("07")).itineraries.find(
+      (card) => card.destinationIata === "BCN"
+    )!;
+    assert.match(barcelona.whyThisFits, /The beach you asked for/);
+  });
+
+  test("a cold beach is not given as a reason when it was not asked for", () => {
+    for (const card of search({ ...inMonth("01"), tripKinds: [] }).itineraries) {
+      if (card.destinationIata === "SYD") continue;
+      assert.doesNotMatch(card.whyThisFits, /beach/);
+    }
+  });
 });
