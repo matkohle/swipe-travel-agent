@@ -63,8 +63,8 @@ export function DiscoverFeedView({
 
   const subtitle =
     tasteProfile.totalSwipes >= 2
-      ? `Adapted to your ${tasteProfile.totalSwipes} swipes. Set your budget and dates in Search.`
-      : "Trip ideas with estimated prices. Save the ones you like, or set your budget and dates in Search.";
+      ? `Adapted to your ${tasteProfile.totalSwipes} swipes.`
+      : "Trip ideas with estimated prices.";
 
   return (
     <section aria-label="Discover trips" className="space-y-4">

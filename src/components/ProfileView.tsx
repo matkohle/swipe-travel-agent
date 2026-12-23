@@ -130,7 +130,9 @@ export function ProfileView({
               {user ? user.email : "No account needed."}
             </p>
             <p className="t-caption-1 t-secondary mt-0.5 tabular-nums">
-              {tasteProfile.totalSwipes} swipes · {savedCount} saved trips
+              {tasteProfile.totalSwipes}{" "}
+              {tasteProfile.totalSwipes === 1 ? "swipe" : "swipes"} ·{" "}
+              {savedCount} saved {savedCount === 1 ? "trip" : "trips"}
             </p>
           </div>
         </div>

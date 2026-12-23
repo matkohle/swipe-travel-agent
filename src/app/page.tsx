@@ -177,6 +177,9 @@ export default function HomePage() {
     );
   }
 
+  /** The notice is about the swipe deck, so it only belongs next to it. */
+  const isDeckTab = activeTab === "search" && searchMode === "discover";
+
   return (
     <>
       <AppShell
@@ -184,8 +187,8 @@ export default function HomePage() {
         onSelectTab={setActiveTab}
         brief={brief}
         savedCount={savedTrips.length}
-        apiNotice={notice}
-        diagnostics={diagnostics}
+        apiNotice={isDeckTab ? notice : null}
+        diagnostics={isDeckTab ? diagnostics : null}
         user={user}
         onOpenBriefEditor={openBriefEditor}
         onOpenAdvanced={openAdvanced}
