@@ -1,12 +1,11 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useState } from "react";
 import { SlidersHorizontal } from "lucide-react";
 import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
 import { DriftLogo } from "@/components/DriftLogo";
-import { KeySetupFlow } from "@/components/KeySetupFlow";
-import { LandingPage } from "@/components/LandingPage";
+import { AdvancedHint } from "@/components/AdvancedHint";
 import { AppShell } from "@/components/AppShell";
 import { TripBriefForm } from "@/components/TripBriefForm";
 import { DiscoverFeedView } from "@/components/DiscoverFeedView";
@@ -17,6 +16,7 @@ import { needsFlightKey } from "@/lib/stopover/flightKey";
 import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
+import { VisitorDataOffer } from "@/components/VisitorDataOffer";
 
 export default function HomePage() {
   const {
@@ -35,8 +35,8 @@ export default function HomePage() {
     resetDiscoverDismissed,
     saveFeedTrip,
     dismissFeedTrip,
-    authLoading,
     user,
+    hasSession,
     googleOAuthServerReady,
     serverGoogleClientId,
     callbackUrl,
@@ -46,6 +46,9 @@ export default function HomePage() {
     clearAuthError,
     signInWithGoogleCredential,
     signOut,
+    visitorData,
+    addVisitorData,
+    hasHiddenAccountTrips,
     brief,
     hasCompletedOnboarding,
     tasteProfile,
@@ -58,9 +61,7 @@ export default function HomePage() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
-    isKeySetupPending,
-    finishKeySetup,
-    deleteAccount,
+    deleteMyData,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,
@@ -99,25 +100,7 @@ export default function HomePage() {
     source: "discover" | "search" | "saved";
   } | null>(null);
 
-  const providerLabel = useMemo(() => {
-    if (offlineDemo) return "Offline Demo";
-    if (selectedProvider === "gemini") return "Gemini";
-    if (selectedProvider === "deepseek") return "DeepSeek";
-    if (apiKeys.geminiApiKey?.trim()) return "Gemini";
-    if (apiKeys.deepseekApiKey?.trim()) return "DeepSeek";
-    if (providerStatus?.configured.length) {
-      return providerStatus.configured.includes("gemini")
-        ? "Gemini"
-        : "DeepSeek";
-    }
-    return "Demo Mode";
-  }, [
-    offlineDemo,
-    selectedProvider,
-    apiKeys.geminiApiKey,
-    apiKeys.deepseekApiKey,
-    providerStatus,
-  ]);
+  const [isOfferHidden, setIsOfferHidden] = useState(false);
 
   /** Nothing from one person's session may stay on screen for the next one. */
   const resetView = () => {
@@ -126,15 +109,16 @@ export default function HomePage() {
     setIsEditingSearch(false);
     setIsBriefModalOpen(false);
     setDetailTarget(null);
+    setIsOfferHidden(false);
   };
 
   const handleSignOut = async () => {
-    await signOut();
-    resetView();
+    if (await signOut()) resetView();
+    else setActiveTab("profile"); // where the reason is shown
   };
 
-  const handleDeleteAccount = async () => {
-    const isDeleted = await deleteAccount();
+  const handleDeleteData = async () => {
+    const isDeleted = await deleteMyData();
     if (isDeleted) resetView();
     return isDeleted;
   };
@@ -144,10 +128,10 @@ export default function HomePage() {
     setIsBriefModalOpen(true);
   };
 
-  const openKeys = () => {
+  const openAdvanced = () => {
     setIsBriefModalOpen(false);
     setDetailTarget(null);
-    openProfileSection("keys");
+    openProfileSection("advanced");
   };
 
   const openSettings = () => {
@@ -176,8 +160,8 @@ export default function HomePage() {
     await loadDemoBrief();
   };
 
-  // Loading Splash while checking auth session & hydrating local preferences
-  if (!isHydrated || authLoading) {
+  // Shown until it is clear whose data to open
+  if (!isHydrated) {
     return (
       <div
         className="hero-mesh flex min-h-dvh w-full items-center justify-center px-4"
@@ -193,39 +177,6 @@ export default function HomePage() {
     );
   }
 
-  // Mandatory Google Mail Sign-In Gate
-  if (!user) {
-    return (
-      <LandingPage
-        googleOAuthServerReady={googleOAuthServerReady}
-        serverGoogleClientId={serverGoogleClientId}
-        callbackUrl={callbackUrl}
-        customGoogleClientId={customGoogleClientId}
-        onSetCustomGoogleClientId={setCustomGoogleClientId}
-        authError={authError}
-        onClearAuthError={clearAuthError}
-        onSignInWithGoogleCredential={signInWithGoogleCredential}
-      />
-    );
-  }
-
-  // First start: get the keys the server does not already provide
-  const setupNeedsFlightKey =
-    !providerStatus || needsFlightKey({}, providerStatus);
-  const setupNeedsAiKey = !providerStatus?.configured.length;
-  if (isKeySetupPending && (setupNeedsFlightKey || setupNeedsAiKey)) {
-    return (
-      <KeySetupFlow
-        needsFlightKey={setupNeedsFlightKey}
-        needsAiKey={setupNeedsAiKey}
-        apiKeys={apiKeys}
-        onTestApiKey={testApiKey}
-        onSaveApiKeys={saveApiKeys}
-        onFinish={finishKeySetup}
-      />
-    );
-  }
-
   return (
     <>
       <AppShell
@@ -233,15 +184,11 @@ export default function HomePage() {
         onSelectTab={setActiveTab}
         brief={brief}
         savedCount={savedTrips.length}
-        isOfflineDemo={offlineDemo}
         apiNotice={notice}
         diagnostics={diagnostics}
-        hasLiveTravelEngine={hasLiveTravelEngine}
-        hasAnyAiKey={hasAnyAiKey}
-        providerLabel={providerLabel}
         user={user}
         onOpenBriefEditor={openBriefEditor}
-        onOpenKeys={openKeys}
+        onOpenAdvanced={openAdvanced}
         onOpenSettings={openSettings}
         onSignOut={handleSignOut}
         onClearNotice={clearNotice}
@@ -296,10 +243,12 @@ export default function HomePage() {
                 brief={brief}
                 apiKeys={apiKeys}
                 isOfflineDemo={offlineDemo}
-                needsKey={needsFlightKey(apiKeys, providerStatus)}
+                needsSetup={
+                  !hasSession || needsFlightKey(apiKeys, providerStatus)
+                }
                 stopover={stopover}
                 onRememberRequest={rememberStopoverRequest}
-                onOpenKeys={openKeys}
+                onOpenAdvanced={openAdvanced}
               />
             ) : !hasCompletedOnboarding || isEditingSearch ? (
             <TripBriefForm
@@ -320,10 +269,10 @@ export default function HomePage() {
             <div className="space-y-4">
               <header className="px-1 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h1 className="t-large-title tracking-tight">AI Search</h1>
+                  <h1 className="t-large-title tracking-tight">Search</h1>
                   <p className="t-subhead t-secondary mt-0.5">
-                    Budget-strict AI matching with live flights &amp; 3 pickable
-                    stays.
+                    Trips ranked by your budget and taste. Prices are estimates
+                    unless they are marked live.
                   </p>
                 </div>
                 <button
@@ -359,7 +308,7 @@ export default function HomePage() {
                 onRetry={retryFetch}
                 onClearError={clearError}
                 onOpenBriefEditor={() => setIsEditingSearch(true)}
-                onOpenKeys={openKeys}
+                onOpenAdvanced={openAdvanced}
                 onEnableOfflineDemo={() => setOfflineDemo(true)}
               />
             </div>
@@ -369,6 +318,20 @@ export default function HomePage() {
 
         {activeTab === "saved" && (
           <SavedTripsView
+            notice={
+              visitorData && !isOfferHidden ? (
+                <VisitorDataOffer
+                  tripCount={visitorData.tripCount}
+                  onAdd={addVisitorData}
+                  onLater={() => setIsOfferHidden(true)}
+                />
+              ) : hasHiddenAccountTrips ? (
+                <AdvancedHint onOpenAdvanced={openAdvanced}>
+                  Trips saved with an account are in this browser; sign in under
+                  Profile → Advanced to see them.
+                </AdvancedHint>
+              ) : null
+            }
             savedTrips={savedTrips}
             onOpenDetails={(card) => openDetail(card, "saved")}
             onRemoveTrip={removeSavedTrip}
@@ -383,27 +346,45 @@ export default function HomePage() {
             activeSection={profileSection}
             onSelectSection={setProfileSection}
             onSignOut={handleSignOut}
-            onDeleteAccount={handleDeleteAccount}
+            onDeleteData={handleDeleteData}
             brief={brief}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
             savedCount={savedTrips.length}
             onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
-            apiKeys={apiKeys}
-            providerStatus={providerStatus}
-            selectedProvider={selectedProvider}
-            diagnostics={diagnostics}
-            hasAnyAiKey={hasAnyAiKey}
-            hasLiveTravelEngine={hasLiveTravelEngine}
-            onSelectProvider={setSelectedProvider}
-            onSaveApiKeys={saveApiKeys}
-            onClearApiKeys={clearApiKeys}
-            onTestApiKey={testApiKey}
-            onRefreshTrips={refreshDeckWithCurrentKeys}
-            onGoToSearch={() => setActiveTab("search")}
-            isOfflineDemo={offlineDemo}
-            onToggleOfflineDemo={setOfflineDemo}
+            advanced={{
+              hasSession,
+              hasHiddenAccountTrips,
+              visitorData,
+              onAddVisitorData: addVisitorData,
+              isOfflineDemo: offlineDemo,
+              onToggleOfflineDemo: setOfflineDemo,
+              signIn: {
+                googleOAuthServerReady,
+                serverGoogleClientId,
+                callbackUrl,
+                customGoogleClientId,
+                onSetCustomGoogleClientId: setCustomGoogleClientId,
+                authError,
+                onClearAuthError: clearAuthError,
+                onSignInWithGoogleCredential: signInWithGoogleCredential,
+              },
+              keyVault: {
+                apiKeys,
+                providerStatus,
+                selectedProvider,
+                diagnostics,
+                hasAnyAiKey,
+                hasLiveTravelEngine,
+                onSelectProvider: setSelectedProvider,
+                onSaveApiKeys: saveApiKeys,
+                onClearApiKeys: clearApiKeys,
+                onTestApiKey: testApiKey,
+                onRefreshTrips: refreshDeckWithCurrentKeys,
+                onGoToDiscover: () => setActiveTab("search"),
+              },
+            }}
           />
         )}
       </AppShell>
@@ -422,6 +403,7 @@ export default function HomePage() {
 
       <ItineraryDetailSheet
         apiKeys={apiKeys}
+        canLookUpFares={hasSession}
         card={detailTarget?.card ?? null}
         source={detailTarget?.source ?? "discover"}
         onClose={() => setDetailTarget(null)}

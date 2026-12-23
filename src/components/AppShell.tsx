@@ -13,7 +13,6 @@ import {
   Settings,
   Sparkles,
   User,
-  WifiOff,
   X,
 } from "lucide-react";
 import {
@@ -32,15 +31,12 @@ interface AppShellProps {
   onSelectTab: (tab: AppTab) => void;
   brief: TripBrief;
   savedCount: number;
-  isOfflineDemo: boolean;
   apiNotice: string | null;
   diagnostics: ItineraryDiagnostics | null;
-  hasLiveTravelEngine: boolean;
-  hasAnyAiKey: boolean;
-  providerLabel: string;
-  user: GoogleUserSession;
+  /** Null for a visitor without an account. */
+  user: GoogleUserSession | null;
   onOpenBriefEditor: () => void;
-  onOpenKeys: () => void;
+  onOpenAdvanced: () => void;
   onOpenSettings: () => void;
   onSignOut: () => void;
   onClearNotice?: () => void;
@@ -69,46 +65,6 @@ function getUserInitials(user: GoogleUserSession): string {
     return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
   }
   return (user.name[0] || user.email[0] || "D").toUpperCase();
-}
-
-function formatLiveStatusPill(params: {
-  isOfflineDemo: boolean;
-  diagnostics: ItineraryDiagnostics | null;
-  hasLiveTravelEngine: boolean;
-  hasAnyAiKey: boolean;
-  providerLabel: string;
-}): { label: string; isLive: boolean; isWarning: boolean } {
-  const {
-    isOfflineDemo,
-    diagnostics,
-    hasLiveTravelEngine,
-    hasAnyAiKey,
-    providerLabel,
-  } = params;
-
-  if (isOfflineDemo) {
-    return { label: "Offline Demo", isLive: false, isWarning: true };
-  }
-
-  const engine = diagnostics?.travelDataEngine?.trim();
-  if (engine && engine.toLowerCase() !== "none" && engine.toLowerCase() !== "demo") {
-    return { label: `Live · ${engine}`, isLive: true, isWarning: false };
-  }
-
-  const ai = diagnostics?.aiProvider?.trim();
-  if (ai && !ai.toLowerCase().includes("demo")) {
-    return { label: `Live · ${ai}`, isLive: true, isWarning: false };
-  }
-
-  if (hasLiveTravelEngine || hasAnyAiKey) {
-    return {
-      label: providerLabel === "Demo Mode" ? "Live Ready" : `Live · ${providerLabel}`,
-      isLive: true,
-      isWarning: false,
-    };
-  }
-
-  return { label: "Add Keys", isLive: false, isWarning: false };
 }
 
 function UserAvatar({
@@ -152,15 +108,11 @@ export function AppShell({
   onSelectTab,
   brief,
   savedCount,
-  isOfflineDemo,
   apiNotice,
   diagnostics,
-  hasLiveTravelEngine,
-  hasAnyAiKey,
-  providerLabel,
   user,
   onOpenBriefEditor,
-  onOpenKeys,
+  onOpenAdvanced,
   onOpenSettings,
   onSignOut,
   onClearNotice,
@@ -171,13 +123,6 @@ export function AppShell({
   const accountMenuRef = useRef<HTMLDivElement | null>(null);
 
   const briefPill = formatCompactBriefPill(brief);
-  const liveStatus = formatLiveStatusPill({
-    isOfflineDemo,
-    diagnostics,
-    hasLiveTravelEngine,
-    hasAnyAiKey,
-    providerLabel,
-  });
 
   useEffect(() => {
     if (!isAccountMenuOpen) return;
@@ -222,62 +167,13 @@ export function AppShell({
     { id: "profile", label: "Profile", icon: User },
   ];
 
-  // Build readable non-truncated status banner text
-  let bannerText: string | null = null;
-  let bannerActionTab: "keys" | "settings" | null = null;
-  let bannerActionLabel = "Open Keys";
-
-  if (isOfflineDemo) {
-    bannerText =
-      "Offline Demo Mode active — instant curated itineraries with partner booking links.";
-    bannerActionTab = "settings";
-    bannerActionLabel = "Settings";
-  } else if (diagnostics?.warningDetail) {
+  let bannerText = apiNotice;
+  if (diagnostics?.warningDetail) {
     bannerText = diagnostics.warningDetail;
-    bannerActionTab = "keys";
-    bannerActionLabel = "Open Keys";
-  } else if (diagnostics) {
-    const parts: string[] = [];
-    // Demo trips must never appear in a line that starts with "Live".
-    if (
-      diagnostics.aiProvider &&
-      !diagnostics.aiProvider.toLowerCase().includes("demo")
-    ) {
-      parts.push(diagnostics.aiProvider);
-    }
-    if (
-      diagnostics.travelDataEngine &&
-      diagnostics.travelDataEngine.toLowerCase() !== "none"
-    ) {
-      parts.push(diagnostics.travelDataEngine);
-    }
-    const counts: string[] = [];
-    if (diagnostics.livePriceCount > 0) {
-      counts.push(
-        `${diagnostics.livePriceCount} live ${
-          diagnostics.livePriceCount === 1 ? "fare" : "fares"
-        }`
-      );
-    }
-    if (diagnostics.directListingCount > 0) {
-      counts.push(
-        `${diagnostics.directListingCount} direct ${
-          diagnostics.directListingCount === 1 ? "listing" : "listings"
-        }`
-      );
-    }
-    bannerText =
-      parts.length > 0
-        ? `Live ${parts.join(" + ")}${
-            counts.length > 0 ? ` · ${counts.join(" · ")}` : ""
-          }`
-        : apiNotice;
-    bannerActionTab = "keys";
-    bannerActionLabel = "Keys";
-  } else if (apiNotice) {
-    bannerText = apiNotice;
-    bannerActionTab = "keys";
-    bannerActionLabel = "Open Keys";
+  } else if (diagnostics && diagnostics.livePriceCount > 0) {
+    bannerText = `${diagnostics.livePriceCount} ${
+      diagnostics.livePriceCount === 1 ? "trip has" : "trips have"
+    } live prices from ${diagnostics.travelDataEngine}.`;
   }
 
   return (
@@ -363,7 +259,7 @@ export function AppShell({
             </nav>
           </LayoutGroup>
 
-          {/* Right: Brief Pill + Live Status Pill + Google Account Menu */}
+          {/* Right: Brief Pill, and the account menu when signed in */}
           <div className="flex items-center gap-1.5 shrink-0">
             <button
               type="button"
@@ -384,30 +280,7 @@ export function AppShell({
               <span>{briefPill}</span>
             </button>
 
-            <button
-              type="button"
-              onClick={onOpenKeys}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 t-caption-1 font-semibold transition-transform active:scale-[0.98] cursor-pointer"
-              style={{
-                background: "var(--fill-2)",
-                color: "var(--label)",
-              }}
-              aria-label={`API status: ${liveStatus.label}. Open Keys Vault`}
-            >
-              <span
-                className="h-2 w-2 rounded-full shrink-0"
-                style={{
-                  background: liveStatus.isWarning
-                    ? "var(--orange)"
-                    : liveStatus.isLive
-                    ? "var(--green)"
-                    : "var(--accent)",
-                }}
-                aria-hidden="true"
-              />
-              <span>{liveStatus.label}</span>
-            </button>
-
+            {user && (
             <div className="relative" ref={accountMenuRef}>
               <button
                 type="button"
@@ -450,7 +323,7 @@ export function AppShell({
                     role="menuitem"
                     onClick={() => {
                       setIsAccountMenuOpen(false);
-                      onOpenKeys();
+                      onOpenAdvanced();
                     }}
                     className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] px-3 t-subhead font-medium transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
                     style={{ color: "var(--label)" }}
@@ -461,7 +334,7 @@ export function AppShell({
                         strokeWidth={2}
                         aria-hidden="true"
                       />
-                      <span>BYOK Keys Vault</span>
+                      <span>Advanced</span>
                     </span>
                     <ChevronRight
                       className="h-4 w-4 t-secondary"
@@ -516,6 +389,7 @@ export function AppShell({
                 </div>
               )}
             </div>
+            )}
           </div>
         </header>
 
@@ -543,30 +417,6 @@ export function AppShell({
               aria-hidden="true"
             />
           </button>
-
-          <button
-            type="button"
-            onClick={onOpenKeys}
-            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3 t-caption-1 font-semibold transition-transform active:scale-95 cursor-pointer"
-            style={{
-              background: "var(--fill-2)",
-              color: "var(--label)",
-            }}
-            aria-label={`Status: ${liveStatus.label}. Open Keys`}
-          >
-            <span
-              className="h-2 w-2 rounded-full shrink-0"
-              style={{
-                background: liveStatus.isWarning
-                  ? "var(--orange)"
-                  : liveStatus.isLive
-                  ? "var(--green)"
-                  : "var(--accent)",
-              }}
-              aria-hidden="true"
-            />
-            <span>{liveStatus.isLive ? "Live" : isOfflineDemo ? "Demo" : "Keys"}</span>
-          </button>
         </header>
       </div>
 
@@ -587,51 +437,36 @@ export function AppShell({
             }}
           >
             <div className="flex min-w-0 flex-1 items-start gap-2.5">
-              {isOfflineDemo ? (
-                <WifiOff
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{ color: "var(--orange-text)" }}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              ) : (
-                <Info
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{
-                    color: diagnostics?.warningDetail
-                      ? "var(--orange-text)"
-                      : "var(--accent-text)",
-                  }}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              )}
+              <Info
+                className="h-4 w-4 shrink-0 mt-0.5"
+                style={{
+                  color: diagnostics?.warningDetail
+                    ? "var(--orange-text)"
+                    : "var(--accent-text)",
+                }}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
               <p className="t-footnote leading-snug t-secondary">
                 {bannerText}
               </p>
             </div>
 
             <div className="flex items-center gap-1 shrink-0 ml-auto">
-              {bannerActionTab && (
+              {diagnostics?.warningDetail && user && (
                 <button
                   type="button"
-                  onClick={() => {
-                    if (bannerActionTab === "settings") {
-                      onOpenSettings();
-                    } else {
-                      onOpenKeys();
-                    }
-                  }}
+                  onClick={onOpenAdvanced}
                   className="min-h-[44px] rounded-[10px] px-3 t-footnote font-semibold transition-colors cursor-pointer"
                   style={{
                     background: "var(--fill-2)",
                     color: "var(--accent-text)",
                   }}
                 >
-                  {bannerActionLabel}
+                  Open Advanced
                 </button>
               )}
-              {apiNotice && onClearNotice && !diagnostics && !isOfflineDemo && (
+              {apiNotice && onClearNotice && !diagnostics && (
                 <button
                   type="button"
                   onClick={onClearNotice}

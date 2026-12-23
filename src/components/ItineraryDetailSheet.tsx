@@ -51,6 +51,8 @@ interface ItineraryDetailSheetProps {
   card: ItineraryCard | null;
   source: "discover" | "search" | "saved";
   apiKeys: UserApiKeys;
+  /** Finding the seller of a live fare needs a session. */
+  canLookUpFares: boolean;
   onClose: () => void;
   onPass?: (card: ItineraryCard) => void;
   onSave?: (card: ItineraryCard) => void;
@@ -61,6 +63,7 @@ export function ItineraryDetailSheet({
   card,
   source,
   apiKeys,
+  canLookUpFares,
   onClose,
   onPass,
   onSave,
@@ -488,7 +491,7 @@ export function ItineraryDetailSheet({
               key={card.id}
               apiKeys={apiKeys}
               currency={card.flight.price.currency}
-              lookup={card.flight.bookingLookup}
+              lookup={canLookUpFares ? card.flight.bookingLookup : undefined}
               searchLink={singleFlightLink}
             />
           </section>
@@ -965,8 +968,8 @@ export function ItineraryDetailSheet({
               <p className="t-caption-1 t-secondary leading-relaxed">
                 {hasEstimates(card) &&
                   "Estimated prices are rough ranges, not offers. "}
-                No reservations or fares are held. Verify final totals on
-                partner booking pages before checkout.
+                Nothing is reserved. Check the final price on the booking site
+                before you pay.
               </p>
             </div>
           </section>

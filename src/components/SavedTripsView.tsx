@@ -27,6 +27,8 @@ import {
 } from "@/components/cardHelpers";
 
 interface SavedTripsViewProps {
+  /** Shown above the trips, or above the hint that there are none. */
+  notice?: React.ReactNode;
   savedTrips: ItineraryCard[];
   onOpenDetails: (card: ItineraryCard) => void;
   onRemoveTrip: (cardId: string) => void;
@@ -35,6 +37,7 @@ interface SavedTripsViewProps {
 }
 
 export function SavedTripsView({
+  notice,
   savedTrips,
   onOpenDetails,
   onRemoveTrip,
@@ -81,10 +84,12 @@ export function SavedTripsView({
         <div>
           <h1 className="t-large-title tracking-tight">Saved</h1>
           <p className="t-subhead t-secondary mt-0.5">
-            Compare shortlisted itineraries and open partner booking links.
+            Compare your saved trips and open their booking links.
           </p>
         </div>
       </header>
+
+      {notice}
 
       {savedTrips.length === 0 ? (
         <div className="apple-card p-8 text-center space-y-4">
@@ -120,7 +125,7 @@ export function SavedTripsView({
                 className="apple-btn apple-btn--tinted"
               >
                 <Search className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-                <span>AI Search</span>
+                <span>Search</span>
               </button>
             )}
           </div>

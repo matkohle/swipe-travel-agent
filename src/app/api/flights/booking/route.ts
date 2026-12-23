@@ -41,7 +41,7 @@ export async function POST(request: Request) {
   );
   if (!apiKey) {
     return errorResponse(
-      "The key that found this fare is no longer set. Add it in Profile → Keys.",
+      "The key that found this fare is no longer set. Add it in Profile → Advanced.",
       409
     );
   }

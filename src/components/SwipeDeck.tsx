@@ -13,7 +13,6 @@ import {
   Compass,
   Eye,
   Heart,
-  KeyRound,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -26,6 +25,7 @@ import {
   ItineraryCard,
   ItineraryDiagnostics,
 } from "@/types/travel";
+import { AdvancedHint } from "@/components/AdvancedHint";
 import { ItineraryCardView } from "@/components/ItineraryCardView";
 
 interface SwipeDeckProps {
@@ -46,7 +46,7 @@ interface SwipeDeckProps {
   onRetry: () => void;
   onClearError: () => void;
   onOpenBriefEditor: () => void;
-  onOpenKeys?: () => void;
+  onOpenAdvanced: () => void;
   onEnableOfflineDemo: () => void;
 }
 
@@ -231,7 +231,7 @@ export function SwipeDeck({
   onRetry,
   onClearError,
   onOpenBriefEditor,
-  onOpenKeys,
+  onOpenAdvanced,
   onEnableOfflineDemo,
 }: SwipeDeckProps) {
   const prefersReducedMotion = Boolean(useReducedMotion());
@@ -418,7 +418,7 @@ export function SwipeDeck({
               className="apple-btn apple-btn--tinted"
             >
               <WifiOff className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Use Offline Demo</span>
+              <span>Show Built-In Trips</span>
             </button>
           </div>
         </div>
@@ -590,33 +590,12 @@ export function SwipeDeck({
         </span>
       </div>
 
-      {/* Helpful Inline CTA if No Live Travel Keys are Configured Yet */}
-      {onOpenKeys &&
-        (hasLiveTravelEngine === false || Boolean(diagnostics?.warningDetail)) && (
-          <div className="apple-card px-4 py-3 flex items-center justify-between gap-3">
-            <div className="flex min-w-0 items-center gap-2.5">
-              <KeyRound
-                className="h-4 w-4 shrink-0"
-                style={{ color: "var(--accent-text)" }}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              <span className="t-caption-1 t-secondary leading-snug">
-                {diagnostics?.warningDetail
-                  ? diagnostics.warningDetail
-                  : "Showing preview trips — add free SerpApi or SearchApi keys for live airline fares & exact Airbnb rooms."}
-              </span>
-            </div>
-            <button
-              type="button"
-              onClick={onOpenKeys}
-              className="apple-btn apple-btn--tinted shrink-0"
-              style={{ padding: "0 14px", fontSize: "0.875rem" }}
-            >
-              Keys Vault
-            </button>
-          </div>
-        )}
+      {(!hasLiveTravelEngine || diagnostics?.warningDetail) && (
+        <AdvancedHint onOpenAdvanced={onOpenAdvanced}>
+          {diagnostics?.warningDetail ??
+            "Prices here are estimates; you can switch on live prices and AI trip ideas in Profile → Advanced."}
+        </AdvancedHint>
+      )}
 
       {/* Subtle Prefetch Indicator */}
       {isPrefetching && (

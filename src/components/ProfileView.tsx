@@ -1,8 +1,7 @@
 "use client";
 
-import React, { useId, useMemo, useState } from "react";
+import React, { useId, useState } from "react";
 import {
-  Cpu,
   KeyRound,
   LogOut,
   Monitor,
@@ -10,68 +9,38 @@ import {
   Share,
   SlidersHorizontal,
   Smartphone,
-  WifiOff,
+  User,
 } from "lucide-react";
-import {
-  AIProviderChoice,
+import type {
   GoogleUserSession,
-  ItineraryDiagnostics,
-  KeyTestProvider,
-  KeyTestResponse,
   LearnedTasteProfile,
-  ProviderStatus,
   TripBrief,
-  UserApiKeys,
 } from "@/types/travel";
 import type { TasteInsights } from "@/lib/preferences/engine";
 import type { ProfileSection } from "@/lib/preferences/useTravelApp";
 import { TasteProfileView } from "@/components/TasteProfileView";
 import { DeleteAccountSection } from "@/components/DeleteAccountSection";
-import { KeyVaultView } from "@/components/KeyVaultView";
+import {
+  AdvancedSection,
+  type AdvancedSectionProps,
+} from "@/components/AdvancedSection";
 
 type ThemePreference = "system" | "light" | "dark";
 
-const PROVIDER_LABELS: Record<"gemini" | "deepseek", string> = {
-  gemini: "Gemini",
-  deepseek: "DeepSeek",
-};
-
 interface ProfileViewProps {
-  user: GoogleUserSession;
+  /** Null for a visitor without an account. */
+  user: GoogleUserSession | null;
   activeSection: ProfileSection;
   onSelectSection: (section: ProfileSection) => void;
   onSignOut: () => void;
-  onDeleteAccount: () => Promise<boolean>;
+  onDeleteData: () => Promise<boolean>;
   brief: TripBrief;
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
   savedCount: number;
   onEditBrief: () => void;
   onResetTaste: () => void;
-  apiKeys: UserApiKeys;
-  providerStatus: ProviderStatus | null;
-  selectedProvider: AIProviderChoice;
-  diagnostics: ItineraryDiagnostics | null;
-  hasAnyAiKey: boolean;
-  hasLiveTravelEngine: boolean;
-  onSelectProvider: (
-    choice: AIProviderChoice,
-    options?: { refresh?: boolean; overrideKeys?: UserApiKeys }
-  ) => void;
-  onSaveApiKeys: (next: UserApiKeys) => void;
-  onClearApiKeys: () => void;
-  onTestApiKey: (
-    provider: KeyTestProvider,
-    apiKey: string,
-    model?: string
-  ) => Promise<KeyTestResponse>;
-  onRefreshTrips: (
-    overrideKeys?: UserApiKeys,
-    overrideProvider?: AIProviderChoice
-  ) => Promise<void>;
-  onGoToSearch: () => void;
-  isOfflineDemo: boolean;
-  onToggleOfflineDemo: (enabled: boolean) => void;
+  advanced: Omit<AdvancedSectionProps, "user">;
 }
 
 function getInitials(user: GoogleUserSession): string {
@@ -87,27 +56,14 @@ export function ProfileView({
   activeSection,
   onSelectSection,
   onSignOut,
-  onDeleteAccount,
+  onDeleteData,
   brief,
   tasteProfile,
   tasteInsights,
   savedCount,
   onEditBrief,
   onResetTaste,
-  apiKeys,
-  providerStatus,
-  selectedProvider,
-  diagnostics,
-  hasAnyAiKey,
-  hasLiveTravelEngine,
-  onSelectProvider,
-  onSaveApiKeys,
-  onClearApiKeys,
-  onTestApiKey,
-  onRefreshTrips,
-  onGoToSearch,
-  isOfflineDemo,
-  onToggleOfflineDemo,
+  advanced,
 }: ProfileViewProps) {
   const sectionId = useId();
   const [avatarFailed, setAvatarFailed] = useState(false);
@@ -127,45 +83,19 @@ export function ProfileView({
     }
   };
 
-  const availableProviders = useMemo(() => {
-    const set = new Set<"gemini" | "deepseek">(
-      providerStatus?.configured ?? []
-    );
-    if (apiKeys.geminiApiKey?.trim()) set.add("gemini");
-    if (apiKeys.deepseekApiKey?.trim()) set.add("deepseek");
-    return Array.from(set);
-  }, [providerStatus?.configured, apiKeys.geminiApiKey, apiKeys.deepseekApiKey]);
-
-  const activeProviderChoice: AIProviderChoice =
-    selectedProvider === "auto" ||
-    availableProviders.includes(selectedProvider)
-      ? selectedProvider
-      : "auto";
-
-  const providerOptions: Array<{ value: AIProviderChoice; label: string }> =
-    availableProviders.length > 0
-      ? [
-          { value: "auto", label: "Auto" },
-          ...availableProviders.map((prov) => ({
-            value: prov as AIProviderChoice,
-            label: PROVIDER_LABELS[prov],
-          })),
-        ]
-      : [];
-
   return (
     <section aria-label="Profile" className="space-y-5">
       <header className="px-1">
         <h1 className="t-large-title tracking-tight">Profile</h1>
         <p className="t-subhead t-secondary mt-0.5">
-          Your taste signals, BYOK API keys, and Google account settings.
+          Your travel taste, settings and data.
         </p>
       </header>
 
-      {/* Google Account Header Card */}
+      {/* Who is here: an account, or just this browser */}
       <div className="apple-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
-          {user.picture && !avatarFailed ? (
+          {user?.picture && !avatarFailed ? (
             /* eslint-disable-next-line @next/next/no-img-element -- external Google avatar with initials fallback */
             <img
               src={user.picture}
@@ -183,30 +113,51 @@ export function ProfileView({
               }}
               aria-hidden="true"
             >
-              {getInitials(user)}
+              {user ? (
+                getInitials(user)
+              ) : (
+                <User className="h-6 w-6" strokeWidth={2} />
+              )}
             </span>
           )}
           <div className="min-w-0">
-            <h2 className="t-headline truncate">{user.name}</h2>
-            <p className="t-footnote t-secondary truncate">{user.email}</p>
+            <h2 className="t-headline truncate">
+              {user ? user.name : "Saved in this browser"}
+            </h2>
+            <p
+              className={`t-footnote t-secondary ${user ? "truncate" : ""}`}
+            >
+              {user ? user.email : "No account needed."}
+            </p>
             <p className="t-caption-1 t-secondary mt-0.5 tabular-nums">
               {tasteProfile.totalSwipes} swipes · {savedCount} saved trips
             </p>
           </div>
         </div>
 
-        <button
-          type="button"
-          onClick={onSignOut}
-          className="apple-btn apple-btn--tinted text-[0.9375rem] shrink-0"
-          style={{ padding: "0 14px", color: "var(--red-text)" }}
-        >
-          <LogOut className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-          <span>Sign out</span>
-        </button>
+        {user && (
+          <button
+            type="button"
+            onClick={onSignOut}
+            className="apple-btn apple-btn--tinted text-[0.9375rem] shrink-0"
+            style={{ padding: "0 14px", color: "var(--red-text)" }}
+          >
+            <LogOut className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            <span>Sign out</span>
+          </button>
+        )}
+        {user && advanced.hasSession && advanced.signIn.authError && (
+          <p
+            role="alert"
+            className="w-full t-footnote font-medium"
+            style={{ color: "var(--red-text)" }}
+          >
+            {advanced.signIn.authError}
+          </p>
+        )}
       </div>
 
-      {/* Section Switcher: Taste | API Keys | Settings */}
+      {/* Section Switcher: Taste | Settings | Advanced */}
       <div
         className="apple-segmented w-full"
         role="tablist"
@@ -220,14 +171,14 @@ export function ProfileView({
               icon: SlidersHorizontal,
             },
             {
-              id: "keys",
-              label: "API Keys",
-              icon: KeyRound,
-            },
-            {
               id: "settings",
               label: "Settings",
               icon: Monitor,
+            },
+            {
+              id: "advanced",
+              label: "Advanced",
+              icon: KeyRound,
             },
           ] as const
         ).map((item) => {
@@ -261,120 +212,12 @@ export function ProfileView({
         />
       )}
 
-      {activeSection === "keys" && (
-        <KeyVaultView
-          embedded
-          apiKeys={apiKeys}
-          providerStatus={providerStatus}
-          selectedProvider={selectedProvider}
-          diagnostics={diagnostics}
-          hasAnyAiKey={hasAnyAiKey}
-          hasLiveTravelEngine={hasLiveTravelEngine}
-          onSelectProvider={onSelectProvider}
-          onSaveApiKeys={onSaveApiKeys}
-          onClearApiKeys={onClearApiKeys}
-          onTestApiKey={onTestApiKey}
-          onRefreshTrips={onRefreshTrips}
-          onGoToDiscover={onGoToSearch}
-        />
+      {activeSection === "advanced" && (
+        <AdvancedSection user={user} {...advanced} />
       )}
 
       {activeSection === "settings" && (
         <div className="space-y-4">
-          {providerOptions.length > 0 && (
-            <section aria-labelledby={`${sectionId}-ai-provider`}>
-              <h3
-                id={`${sectionId}-ai-provider`}
-                className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
-              >
-                AI Provider
-              </h3>
-              <div className="apple-card p-4 space-y-2.5">
-                <div className="flex items-center gap-2">
-                  <Cpu
-                    className="h-4.5 w-4.5"
-                    style={{ color: "var(--accent-text)" }}
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <span className="t-subhead font-semibold">
-                    Active Search &amp; Match Brain
-                  </span>
-                </div>
-                <div
-                  className="apple-segmented w-full"
-                  role="radiogroup"
-                  aria-label="AI Provider"
-                >
-                  {providerOptions.map((opt) => (
-                    <button
-                      key={opt.value}
-                      type="button"
-                      role="radio"
-                      aria-checked={activeProviderChoice === opt.value}
-                      onClick={() =>
-                        onSelectProvider(opt.value, { refresh: true })
-                      }
-                      className="apple-segmented-btn flex-1"
-                    >
-                      {opt.label}
-                    </button>
-                  ))}
-                </div>
-              </div>
-            </section>
-          )}
-
-          <section aria-labelledby={`${sectionId}-demo`}>
-            <h3
-              id={`${sectionId}-demo`}
-              className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
-            >
-              Demo &amp; Offline Safety
-            </h3>
-            <div className="apple-card p-4 flex items-center justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <WifiOff
-                  className="h-4.5 w-4.5 shrink-0"
-                  style={{ color: "var(--accent-text)" }}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <div>
-                  <div className="t-subhead font-semibold">
-                    Offline Demo Mode
-                  </div>
-                  <p className="t-caption-1 t-secondary">
-                    Use curated local itineraries in AI Search without calling
-                    external APIs.
-                  </p>
-                </div>
-              </div>
-              <button
-                type="button"
-                role="switch"
-                aria-checked={isOfflineDemo}
-                aria-label="Toggle Offline Demo Mode"
-                onClick={() => onToggleOfflineDemo(!isOfflineDemo)}
-                className="relative inline-flex h-[32px] w-[52px] shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer"
-                style={{
-                  background: isOfflineDemo
-                    ? "var(--green)"
-                    : "var(--fill-2)",
-                }}
-              >
-                <span
-                  className="inline-block h-[28px] w-[28px] rounded-full bg-white shadow transition-transform"
-                  style={{
-                    transform: isOfflineDemo
-                      ? "translateX(20px)"
-                      : "translateX(0px)",
-                  }}
-                />
-              </button>
-            </div>
-          </section>
-
           <section aria-labelledby={`${sectionId}-appearance`}>
             <h3
               id={`${sectionId}-appearance`}
@@ -507,8 +350,8 @@ export function ProfileView({
           </section>
 
           <DeleteAccountSection
-            email={user.email}
-            onDeleteAccount={onDeleteAccount}
+            email={user?.email ?? null}
+            onDelete={onDeleteData}
           />
         </div>
       )}

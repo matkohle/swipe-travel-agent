@@ -36,7 +36,7 @@ export async function POST(request: Request) {
   const travelKeys = resolveEffectiveTravelKeys(byokKeys);
   if (!travelKeys.serpApiKey && !travelKeys.searchApiKey) {
     return errorResponse(
-      "Live stopover prices need a SerpApi or SearchApi key. Add one in Profile → Keys, or turn on offline demo mode.",
+      "Live stopover prices need a SerpApi or SearchApi key. Add one in Profile → Advanced.",
       409
     );
   }
