@@ -86,6 +86,9 @@ export const AIRPORT_COORDINATES: Record<string, AirportCoordinates> = {
   BOG: { lat: 4.7016, lon: -74.1469 },
   LIM: { lat: -12.0219, lon: -77.1143 },
   GRU: { lat: -23.4313, lon: -46.47 },
+  // Added by hand, approximate.
+  KRK: { lat: 50.078, lon: 19.785 },
+  VLC: { lat: 39.489, lon: -0.482 },
 };
 
 export interface StopoverHub {

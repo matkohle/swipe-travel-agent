@@ -116,6 +116,16 @@ export const ACCOMMODATION_LABELS: Record<AccommodationType, string> = {
   "resort-villa": "Resort & Villa",
 };
 
+/** Used instead of a hotel name whenever no real listing was looked up. */
+export const ComfortLevelSchema = z.enum(["simple", "comfortable", "special"]);
+export type ComfortLevel = z.infer<typeof ComfortLevelSchema>;
+
+export const COMFORT_LABELS: Record<ComfortLevel, string> = {
+  simple: "Simple",
+  comfortable: "Comfortable",
+  special: "Special",
+};
+
 /* ---------- Google Auth & BYOK Vault Schemas ---------- */
 
 export const GoogleUserSessionSchema = z.object({
@@ -245,15 +255,30 @@ export const BookingLinkSchema = z.object({
 });
 export type BookingLink = z.infer<typeof BookingLinkSchema>;
 
-export const PriceEstimateSchema = z.object({
-  amount: z.number().nonnegative(),
-  currency: CurrencySchema,
-  isEstimate: z.boolean().default(true),
-  sourceLabel: z.string().min(1),
-  checkedAt: z.string().min(1),
-  sourceUrl: z.string().url().optional(),
-});
-export type PriceEstimate = z.infer<typeof PriceEstimateSchema>;
+/** Where a price comes from. Only the first two were ever looked up. */
+export const PriceBasisSchema = z.enum(["live", "recent-fare", "estimate"]);
+export type PriceBasis = z.infer<typeof PriceBasisSchema>;
+
+export const PriceSchema = z
+  .object({
+    low: z.number().nonnegative(),
+    high: z.number().nonnegative(),
+    /** One figure between low and high, for adding up, sorting and comparing. */
+    amount: z.number().nonnegative(),
+    currency: CurrencySchema,
+    basis: PriceBasisSchema,
+    sourceLabel: z.string().min(1),
+    /** When the price was looked up. Estimates have none. */
+    checkedAt: z.string().min(1).optional(),
+    sourceUrl: z.string().url().optional(),
+  })
+  .refine((p) => p.low <= p.amount && p.amount <= p.high, {
+    message: "A price must lie between its low and its high.",
+  })
+  .refine((p) => (p.basis === "estimate") === (p.checkedAt === undefined), {
+    message: "Looked-up prices need a date, estimates must not have one.",
+  });
+export type Price = z.infer<typeof PriceSchema>;
 
 export const FlightBookingRequestSchema = z.object({
   url: z.string().url(),
@@ -300,7 +325,8 @@ export type FlightBookingResponse = z.infer<typeof FlightBookingResponseSchema>;
 export const FlightSummarySchema = z.object({
   airline: z.string().min(1),
   routeSummary: z.string().min(1),
-  stops: z.number().int().min(0).max(3),
+  /** Missing when no specific flight is known. */
+  stops: z.number().int().min(0).max(3).optional(),
   durationText: z.string().min(1),
   originIata: z.string().min(3).max(4),
   destinationIata: z.string().min(3).max(4),
@@ -313,16 +339,20 @@ export const FlightSummarySchema = z.object({
   bookingRequest: FlightBookingRequestSchema.optional(),
   bookingLookup: FlightBookingLookupSchema.optional(),
   isLivePrice: z.boolean().optional(),
-  price: PriceEstimateSchema,
+  price: PriceSchema,
   bookingLinks: z.array(BookingLinkSchema).min(1),
 });
 export type FlightSummary = z.infer<typeof FlightSummarySchema>;
 
 export const StaySummarySchema = z.object({
+  /** A real listing, or e.g. "Comfortable stay in Cedofeita" when `comfortLevel` is set. */
   name: z.string().min(1),
+  comfortLevel: ComfortLevelSchema.optional(),
   type: AccommodationTypeSchema,
   neighborhood: z.string().min(1),
   nights: z.number().int().min(1).max(30),
+  rooms: z.number().int().min(1).max(10).optional(),
+  /** For the whole group, so all rooms together. */
   nightlyRate: z.number().nonnegative(),
   checkIn: z.string(),
   checkOut: z.string(),
@@ -334,7 +364,7 @@ export const StaySummarySchema = z.object({
   directListingUrl: z.string().url().optional(),
   isDirectListing: z.boolean().optional(),
   isLivePrice: z.boolean().optional(),
-  price: PriceEstimateSchema,
+  price: PriceSchema,
   bookingLinks: z.array(BookingLinkSchema).min(1),
 });
 export type StaySummary = z.infer<typeof StaySummarySchema>;
@@ -346,7 +376,7 @@ export const ActivityItemSchema = z.object({
   timeOfDay: z.enum(["Morning", "Afternoon", "Evening"]),
   durationText: z.string().min(1),
   description: z.string().min(1),
-  price: PriceEstimateSchema,
+  price: PriceSchema,
   bookingLinks: z.array(BookingLinkSchema).min(1),
 });
 export type ActivityItem = z.infer<typeof ActivityItemSchema>;
@@ -410,7 +440,8 @@ export const ItineraryCardSchema = z.object({
       })
     )
     .default([]),
-  checkedAt: z.string(),
+  /** Set only when at least one price was looked up. */
+  checkedAt: z.string().optional(),
   providerUsed: z.enum(["gemini", "deepseek", "demo"]),
   groundingMode: GroundingModeSchema,
 });
@@ -577,7 +608,8 @@ export const StopoverResponseSchema = z.object({
   priceSource: StopoverPriceSourceSchema,
   searchesUsed: z.number().int().nonnegative(),
   searchLimit: z.number().int().nonnegative(),
-  checkedAt: z.string(),
+  /** Missing for demo prices, which are estimates. */
+  checkedAt: z.string().optional(),
   issues: z.array(z.string()),
 });
 export type StopoverResponse = z.infer<typeof StopoverResponseSchema>;

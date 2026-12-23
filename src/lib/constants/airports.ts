@@ -1,10 +1,12 @@
 import type { Currency, RegionPreference } from "@/types/travel";
 
+export type ConcreteRegion = Exclude<RegionPreference, "anywhere">;
+
 export interface AirportOption {
   city: string;
   country: string;
   iata: string;
-  region: Exclude<RegionPreference, "anywhere">;
+  region: ConcreteRegion;
   defaultCurrency: Currency;
 }
 
@@ -111,4 +113,47 @@ export function searchAirports(query: string, limit = 8): AirportOption[] {
     .sort((a, b) => b.score - a.score);
 
   return scored.slice(0, limit).map((item) => item.airport);
+}
+
+/** Regions of airports that are not in the list above. */
+const EXTRA_AIRPORT_REGIONS: Record<string, ConcreteRegion> = {
+  BUD: "europe",
+  KRK: "europe",
+  VLC: "europe",
+  BIO: "europe",
+  STR: "europe",
+  DUS: "europe",
+  CGN: "europe",
+  LGW: "europe",
+  STN: "europe",
+  ORY: "europe",
+  MXP: "europe",
+  NAP: "europe",
+  VCE: "europe",
+  EWR: "north-america",
+  IAD: "north-america",
+  ATL: "north-america",
+  DEN: "north-america",
+  DFW: "north-america",
+  NRT: "asia",
+  KHH: "asia",
+  HAN: "asia",
+  SGN: "asia",
+  CUN: "latin-america",
+  GRU: "latin-america",
+  SCL: "latin-america",
+  BOG: "latin-america",
+  TLV: "middle-east-africa",
+  CAI: "middle-east-africa",
+  DOH: "middle-east-africa",
+  BNE: "oceania",
+  PER: "oceania",
+};
+
+export function regionOfAirport(iata: string): ConcreteRegion | undefined {
+  const upper = iata.trim().toUpperCase();
+  return (
+    AIRPORTS.find((airport) => airport.iata === upper)?.region ??
+    EXTRA_AIRPORT_REGIONS[upper]
+  );
 }
