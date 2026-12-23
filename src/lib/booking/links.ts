@@ -705,7 +705,7 @@ export function attachVerifiedBookingLinks(
       ? []
       : card.activities.map((activity) => ({
           ...activity,
-          day: Math.min(durationDays, Math.max(1, activity.day)),
+          day: Math.min(30, durationDays + 1, Math.max(1, activity.day)),
           price: sanitizeSourceUrlOnPrice(activity),
           bookingLinks: buildActivityBookingLinks({
             city: card.destinationCity,

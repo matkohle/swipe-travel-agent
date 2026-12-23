@@ -10,7 +10,7 @@ const COUNTRIES: Record<CostLevel, string[]> = {
     "cambodia", "colombia", "ecuador", "egypt", "ethiopia", "georgia",
     "guatemala", "india", "indonesia", "laos", "malaysia", "nepal",
     "nicaragua", "north macedonia", "peru", "philippines", "romania",
-    "serbia", "sri lanka", "thailand", "tunisia", "turkey", "turkiye",
+    "serbia", "sri lanka", "tanzania", "thailand", "tunisia", "turkey", "turkiye",
     "vietnam",
   ],
   moderate: [
@@ -19,7 +19,7 @@ const COUNTRIES: Record<CostLevel, string[]> = {
     "dominican republic", "estonia", "germany", "greece", "hungary", "italy",
     "jordan", "kenya", "latvia", "lithuania", "malta", "mexico",
     "montenegro", "morocco", "panama", "poland", "portugal", "slovakia",
-    "slovenia", "south africa", "south korea", "spain", "taiwan", "uruguay",
+    "slovenia", "south africa", "mauritius", "cape verde", "fiji", "south korea", "spain", "taiwan", "uruguay",
   ],
   high: [
     "australia", "belgium", "canada", "denmark", "finland", "france",

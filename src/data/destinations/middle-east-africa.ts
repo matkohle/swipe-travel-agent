@@ -1,0 +1,173 @@
+import { act, day, type Entry } from "./helpers";
+
+const WK = "https://en.wikivoyage.org/wiki/";
+const WP = "https://en.wikipedia.org/wiki/";
+
+export const MIDDLE_EAST_AFRICA: Entry[] = [
+  {
+    slug: "marrakesh", city: "Marrakesh", country: "Morocco", aliases: ["Marrakech"], iata: "RAK",
+    kinds: ["culture", "shopping", "food", "city"], bestMonths: [3, 4, 5, 10, 11],
+    climate: "warm", pace: "active", stayType: "boutique-hotel", stayArea: "the Medina", roomFactor: 0.9,
+    tagline: "Souks, riad courtyards and the Atlas beyond",
+    tags: ["Souks", "Riads", "Atlas"], contrast: "a walled city full of craft",
+    downside: "Sellers and unofficial guides can be pushy in the Medina.",
+    activities: [
+      act("majorelle", "Morning", "2h", 16, "Majorelle Garden", "The blue garden restored by Yves Saint Laurent."),
+      act("tagine", "Morning", "4h", 40, "Cooking class", "Market visit and tagine."),
+      act("atlas", "Morning", "8h", 30, "Atlas foothills", "Valley villages and walks."),
+    ],
+    days: [
+      day("Medina", "Souks and Jemaa el-Fnaa at night.", ["Medina"]),
+      day("Palaces", "Bahia Palace, Saadian Tombs and the garden.", ["Kasbah", "Guéliz"], ["majorelle"]),
+      day("Atlas", "Out to the Ourika valley.", ["Ourika"], ["atlas"]),
+      day("Kitchen", "Cook, then shop before you leave.", ["Mouassine"], ["tagine"]),
+    ],
+    sources: [WK + "Marrakech", WP + "Marrakesh"],
+  },
+  {
+    slug: "dubai", city: "Dubai", country: "UAE", iata: "DXB",
+    kinds: ["city", "beach", "shopping"], bestMonths: [1, 2, 3, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "balanced", stayType: "design-hotel", stayArea: "Dubai Marina", roomFactor: 0.96,
+    tagline: "Winter beach, huge malls and desert at the edge",
+    tags: ["Malls", "Desert", "Burj Khalifa"], contrast: "skyscrapers, dunes and warm sea",
+    downside: "From May to September the heat makes being outside hard.",
+    activities: [
+      act("burj", "Evening", "2h", 45, "Burj Khalifa", "Timed entry to the viewing deck."),
+      act("desert", "Afternoon", "6h", 55, "Desert drive", "Dunes, sunset and dinner in camp."),
+      act("creek", "Morning", "3h", 2, "Creek and souks", "Cross by abra to the gold and spice souks."),
+    ],
+    days: [
+      day("Old Dubai", "Al Fahidi, the abra and the souks.", ["Deira", "Bur Dubai"], ["creek"]),
+      day("Downtown", "Dubai Mall, the fountains and the tower.", ["Downtown"], ["burj"]),
+      day("Beach and dunes", "Swim at Kite Beach, then the desert.", ["Jumeirah"], ["desert"]),
+      day("Marina", "Marina walk before you leave.", ["Dubai Marina"]),
+    ],
+    sources: [WK + "Dubai", "https://www.visitdubai.com/en"],
+  },
+  {
+    slug: "cape-town", city: "Cape Town", country: "South Africa", iata: "CPT",
+    kinds: ["nature", "beach", "food", "city"], bestMonths: [1, 2, 3, 11, 12], swimMonths: [1, 2, 3, 12],
+    climate: "mild", pace: "active", stayType: "boutique-hotel", stayArea: "Sea Point", roomFactor: 1.1,
+    tagline: "Table Mountain, penguins and vineyards",
+    tags: ["Table Mountain", "Penguins", "Winelands"], contrast: "a mountain between two seas",
+    downside: "Violent crime is high in parts of the city, and the Atlantic side is cold even in summer.",
+    activities: [
+      act("table", "Morning", "3h", 25, "Table Mountain", "Cableway up, if the wind allows."),
+      act("cape", "Morning", "8h", 45, "Cape Peninsula", "Penguins at Boulders and the Cape of Good Hope."),
+      act("wine", "Afternoon", "6h", 40, "Stellenbosch wine", "Cellar visits among the mountains."),
+    ],
+    days: [
+      day("Mountain", "Cableway, then Bo-Kaap and the Waterfront.", ["Bo-Kaap", "V&A Waterfront"], ["table"]),
+      day("Peninsula", "Drive to the cape and swim on the warmer False Bay side.", ["Simon's Town", "Muizenberg"], ["cape"], {
+        months: [1, 2, 3, 12],
+        otherwise: { title: "Peninsula", text: "Drive to the cape and see the penguins.", areas: ["Simon's Town"] },
+      }),
+      day("Vines", "A day in the winelands.", ["Stellenbosch"], ["wine"]),
+      day("Kirstenbosch", "The botanical garden before you leave.", ["Kirstenbosch"]),
+    ],
+    sources: [WK + "Cape_Town", WP + "Cape_Town"],
+  },
+  {
+    slug: "sal", city: "Sal", country: "Cape Verde", aliases: ["Santa Maria", "Cape Verde"], iata: "SID",
+    kinds: ["beach", "relaxing", "party"], bestMonths: [1, 2, 3, 4, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Santa Maria", roomFactor: 1.08,
+    tagline: "A long sand beach and music after dark",
+    tags: ["Santa Maria", "Kitesurf", "Morna"], contrast: "trade winds, sand and live music",
+    downside: "The island is flat, dry and windy, with little to see inland.",
+    activities: [
+      act("salt", "Morning", "4h", 30, "Pedra de Lume salt pans", "Float in the salt lake inside an old crater."),
+      act("turtles", "Evening", "3h", 30, "Turtle watching", "Guided night walk to see loggerheads nest.", {
+        months: [7, 8, 9],
+        otherwise: { time: "Afternoon", duration: "3h", eur: 60, title: "Kitesurf taster", about: "A first lesson in the steady wind." },
+      }),
+      act("night", "Evening", "3h", 20, "Santa Maria nights", "Bars with live Cape Verdean music.", { night: true }),
+    ],
+    days: [
+      day("Santa Maria", "Swim off the pier and stay for the music.", ["Santa Maria"], ["night"]),
+      day("Salt and wildlife", "A round of the island.", ["Pedra de Lume"], ["salt", "turtles"]),
+      day("Wind", "Watch the kites at Kite Beach and the afternoon catch.", ["Kite Beach"]),
+      day("Palmeira", "The fishing harbour before you leave.", ["Palmeira"]),
+    ],
+    sources: [WK + "Sal", WP + "Sal,_Cape_Verde"],
+  },
+  {
+    slug: "hurghada", city: "Hurghada", country: "Egypt", iata: "HRG",
+    kinds: ["beach", "relaxing", "nature"], bestMonths: [3, 4, 5, 10, 11], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Sahl Hasheesh or Sekalla", roomFactor: 0.95,
+    tagline: "Red Sea reefs and desert behind the hotels",
+    tags: ["Coral reefs", "Winter sun", "Desert"], contrast: "coral reefs a short boat ride out",
+    downside: "It is largely a resort strip, and winter evenings and winds are cool.",
+    activities: [
+      act("giftun", "Morning", "7h", 30, "Giftun Island boat", "Reef stops and a sandy island."),
+      act("quad", "Afternoon", "4h", 30, "Desert drive", "Out to a camp for sunset."),
+      act("luxor", "Morning", "15h", 90, "Luxor day trip", "Karnak and the Valley of the Kings, a very long day."),
+    ],
+    days: [
+      day("Sea", "Settle in and swim.", ["Sekalla"]),
+      day("Reefs", "A boat day to Giftun.", ["Giftun"], ["giftun"]),
+      day("Luxor", "Temples and tombs.", ["Luxor"], ["luxor"]),
+      day("Old town", "El Dahar market and a last swim.", ["El Dahar"], ["quad"]),
+    ],
+    sources: [WK + "Hurghada", WP + "Hurghada"],
+  },
+  {
+    slug: "zanzibar", city: "Zanzibar", country: "Tanzania", aliases: ["Stone Town"], iata: "ZNZ",
+    kinds: ["beach", "culture", "relaxing"], bestMonths: [1, 2, 6, 7, 8, 9], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "relaxed", stayType: "boutique-hotel", stayArea: "Nungwi", roomFactor: 1.1,
+    tagline: "Spice island beaches and the lanes of Stone Town",
+    tags: ["Stone Town", "Spices", "Indian Ocean"], contrast: "carved doors, spices and warm tide flats",
+    downside: "On many beaches the tide goes far out for hours, and April and May are very rainy.",
+    activities: [
+      act("stone", "Morning", "3h", 15, "Stone Town walk", "Old lanes, carved doors and the former slave market site."),
+      act("spice", "Morning", "4h", 20, "Spice farm", "Taste cloves and nutmeg where they grow."),
+      act("mnemba", "Morning", "5h", 40, "Mnemba reef trip", "Boat to snorkel off Mnemba."),
+    ],
+    days: [
+      day("Stone Town", "Lanes and the evening food stalls at Forodhani.", ["Stone Town"], ["stone"]),
+      day("Spices north", "A farm on the way to the coast.", ["Nungwi"], ["spice"]),
+      day("Reef", "A boat day.", ["Mnemba"], ["mnemba"]),
+      day("Forest", "Jozani's red colobus monkeys before you leave.", ["Jozani"]),
+    ],
+    sources: [WK + "Zanzibar", WK + "Stone_Town"],
+  },
+  {
+    slug: "amman", city: "Amman & Petra", country: "Jordan", aliases: ["Amman", "Petra"], iata: "AMM",
+    kinds: ["culture", "nature", "food"], bestMonths: [3, 4, 5, 10, 11],
+    climate: "warm", pace: "active", stayType: "boutique-hotel", stayArea: "Jabal Amman", roomFactor: 1.05,
+    tagline: "Petra, desert valleys and the Dead Sea",
+    tags: ["Petra", "Dead Sea", "Wadi Rum"], contrast: "rock-cut tombs and red desert",
+    downside: "Site fees are high and regional tensions can change travel advice.",
+    activities: [
+      act("petra", "Morning", "8h", 65, "Petra", "Walk the Siq to the Treasury."),
+      act("dead", "Afternoon", "4h", 30, "Dead Sea", "Float at a beach resort day pass."),
+      act("rum", "Afternoon", "4h", 40, "Wadi Rum jeep", "Red sand and rock arches."),
+    ],
+    days: [
+      day("Amman", "Citadel, Roman theatre and Rainbow Street.", ["Downtown", "Jabal Amman"]),
+      day("Dead Sea", "Down to the lowest shore on Earth.", ["Dead Sea"], ["dead"]),
+      day("Petra", "The full site.", ["Wadi Musa"], ["petra"]),
+      day("Desert", "Wadi Rum before the way back.", ["Wadi Rum"], ["rum"]),
+    ],
+    sources: [WK + "Amman", WK + "Petra"],
+  },
+  {
+    slug: "mauritius", city: "Mauritius", country: "Mauritius", iata: "MRU",
+    kinds: ["beach", "nature", "relaxing"], bestMonths: [5, 6, 9, 10, 11], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Flic-en-Flac", roomFactor: 1.25,
+    tagline: "Lagoons, waterfalls and a mix of kitchens",
+    tags: ["Lagoon", "Le Morne", "Creole food"], contrast: "reef lagoons under green peaks",
+    downside: "January to March is cyclone season.",
+    activities: [
+      act("gorges", "Morning", "4h", 15, "Black River Gorges", "Forest trails and lookouts."),
+      act("chamarel", "Afternoon", "3h", 15, "Chamarel", "Coloured earth and a waterfall."),
+      act("boat", "Morning", "6h", 50, "Île aux Cerfs", "Boat across the east lagoon."),
+    ],
+    days: [
+      day("Lagoon", "Swim at Flic-en-Flac.", ["Flic-en-Flac"]),
+      day("South-west", "Gorges, Chamarel and Le Morne.", ["Chamarel", "Le Morne"], ["gorges", "chamarel"]),
+      day("East", "Out to Île aux Cerfs.", ["Trou d'Eau Douce"], ["boat"]),
+      day("Port Louis", "The central market before you leave.", ["Port Louis"]),
+    ],
+    sources: [WK + "Mauritius", WP + "Mauritius"],
+  },
+];

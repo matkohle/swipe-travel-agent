@@ -23,7 +23,7 @@ import {
 import { fakeFetch } from "./helpers/fakeProviders";
 
 const BUDGETS = [undefined, 100, 300, 700, 1500, 4000, 8000, 20_000];
-const EVERY_TRIP = 30;
+const EVERY_TRIP = 100;
 
 const brief: TripBrief = {
   ...DEFAULT_TRIP_BRIEF,
@@ -229,13 +229,16 @@ describe("when little fits the budget", () => {
   });
 
   test("trips that only fit with a simple stay say so", () => {
+    // Just below the cheapest trip as shown, so only the simplest stay can fit.
+    const shown = generateOfflineBatch(requestFor()).itineraries.map((card) => getTripCost(card).total);
+    const totalBudget = Math.min(...shown) - 1;
     const { itineraries, notice } = generateOfflineBatch(
-      requestFor({ totalBudget: 700 }, 4)
+      requestFor({ totalBudget }, 4)
     );
-    assert.doesNotMatch(notice ?? "", /€700/); // each card says it instead
+    assert.doesNotMatch(notice ?? "", new RegExp(`€${totalBudget}`)); // each card says it instead
     for (const card of itineraries) {
       const cost = getTripCost(card);
-      assert.ok(cost.cheapestTotal <= 700 && cost.total > 700);
+      assert.ok(cost.cheapestTotal <= totalBudget && cost.total > totalBudget);
     }
   });
 
@@ -244,7 +247,7 @@ describe("when little fits the budget", () => {
       requestFor({ totalBudget: 900, preferredRegion: "oceania" }, 3)
     );
     assert.equal(itineraries.length, 3);
-    assert.match(notice ?? "", /Nothing in Oceania fits €900: the cheapest there is Sydney, about €[\d,]+ over/);
+    assert.match(notice ?? "", /Nothing in Oceania fits €900: the cheapest there is [^,]+, about €[\d,]+ over/);
   });
 
   test("the budget reorders AI and live cards but never edits them", () => {
