@@ -48,7 +48,7 @@ test("ink stays readable on the colour of every place, light and dark", () => {
     ...generateOfflineBatch({
       brief: DEFAULT_TRIP_BRIEF,
       excludeDestinations: [],
-      count: 30,
+      count: 100,
       batchIndex: 0,
     }).itineraries.map(placeColor),
     "#ffff00", "#0000ff", "#808080",

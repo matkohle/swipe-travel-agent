@@ -1,3 +1,4 @@
+import { destinationByIata } from "@/data/destinations";
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { describeFit, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, type FlightRoute } from "@/lib/pricing/flight";
@@ -12,7 +13,8 @@ import {
 
 /*
  * The one reason on the front of a card. It only repeats what is known: the
- * person's own choices and swipes, the trip's estimated cost and the distance.
+ * person's own choices and swipes, the trip's estimated cost, the distance and
+ * the good months listed in our catalogue.
  */
 const ASKED_FOR: Record<TripKind, string> = {
   city: "city trip",
@@ -113,9 +115,13 @@ export function getTripReason(params: {
   const match = describeMatch(kinds, likedStyles, brief, taste);
   if (!isMatch) return match; // long enough for the two lines on a card
   const flightTime = estimateFlightTimeText(route);
+  const isGoodMonth = destinationByIata(route.destinationIata)?.bestMonths.includes(
+    Number(startDate.slice(5, 7))
+  );
   return [
     match,
     `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`,
+    isGoodMonth && `${MONTH.format(Date.parse(startDate))} is one of its good months.`,
   ]
     .filter(Boolean)
     .join(" ");

@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useState } from "react";
-import { photoAtWidth, type PhotoWidth } from "@/lib/constants/images";
+import { cardPhoto, photoAtWidth, type PhotoWidth } from "@/lib/constants/images";
 import type { ItineraryCard } from "@/types/travel";
 
 /** A trip's photo at a sensible size. Without a photo or a network it says so. */
@@ -15,9 +15,8 @@ export function PlacePhoto({
   className?: string;
 }) {
   const [failures, setFailures] = useState(0);
-  const sources = card.heroImageUrl.startsWith("data:")
-    ? []
-    : [photoAtWidth(card.heroImageUrl, width), card.heroImageUrl];
+  const { url, alt } = cardPhoto(card);
+  const sources = url.startsWith("data:") ? [] : [photoAtWidth(url, width), url];
   const source = [...new Set(sources)][failures];
 
   if (!source) {
@@ -36,10 +35,28 @@ export function PlacePhoto({
     // eslint-disable-next-line @next/next/no-img-element -- needs onError to fall back
     <img
       src={source}
-      alt={card.heroImageAlt}
+      alt={alt}
       onError={() => setFailures((count) => count + 1)}
       draggable={false}
       className={`object-cover ${className}`}
     />
+  );
+}
+
+/** Author and licence of a catalogue photo, as its licence asks. */
+export function PhotoCredit({ card }: { card: ItineraryCard }) {
+  const { credit } = cardPhoto(card);
+  if (!credit) return null;
+  return (
+    <p className="t-caption-1 t-secondary break-words px-4 pt-2">
+      Photo:{" "}
+      <a className="underline" href={credit.page} target="_blank" rel="noopener noreferrer">
+        {credit.author}, Wikimedia Commons
+      </a>
+      ,{" "}
+      <a className="underline" href={credit.licenseUrl} target="_blank" rel="noopener noreferrer">
+        {credit.license}
+      </a>
+    </p>
   );
 }

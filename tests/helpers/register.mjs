@@ -9,8 +9,9 @@ const sourceRoot = `${process.cwd()}/src/`;
 registerHooks({
   resolve(specifier, context, nextResolve) {
     if (specifier.startsWith("@/")) {
-      const file = `${sourceRoot}${specifier.slice(2)}.ts`;
-      if (existsSync(file)) return nextResolve(pathToFileURL(file).href, context);
+      const path = `${sourceRoot}${specifier.slice(2)}`;
+      const file = [`${path}.ts`, `${path}/index.ts`].find((name) => existsSync(name));
+      if (file) return nextResolve(pathToFileURL(file).href, context);
     }
     if (specifier.startsWith("./") && context.parentURL?.endsWith(".ts")) {
       const file = new URL(`${specifier}.ts`, context.parentURL);

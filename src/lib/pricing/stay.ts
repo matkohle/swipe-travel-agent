@@ -1,3 +1,4 @@
+import { destinationByName } from "@/data/destinations";
 import { buildStayBookingLinks } from "@/lib/booking/links";
 import { rangeForPlace, type CostLevel, type EurRange } from "@/lib/pricing/cityCosts";
 import { aiPrice, estimateFromEur, multiplyPrice } from "@/lib/pricing/price";
@@ -15,7 +16,8 @@ import {
  * How a stay is estimated
  *
  * The cost level of the city and the comfort level give a typical low and high
- * price in euros for one double room and one night. Two travellers share a room.
+ * price in euros for one double room and one night. Places in our catalogue
+ * move that range up or down by their own factor. Two travellers share a room.
  *
  * All figures are our own rough assumptions, not taken from any source, hotel
  * or search. They ignore season and events, which is one reason why the ranges
@@ -63,12 +65,15 @@ export function estimateStay(params: {
   comfortLevel: ComfortLevel;
   currency: Currency;
 }): Price {
+  const { lowEur, highEur } = rangeForPlace(
+    ROOM_NIGHT_EUR[params.comfortLevel],
+    params.city,
+    params.country
+  );
+  const factor = destinationByName(params.city)?.roomFactor ?? 1;
   return estimateFromEur({
-    ...rangeForPlace(
-      ROOM_NIGHT_EUR[params.comfortLevel],
-      params.city,
-      params.country
-    ),
+    lowEur: lowEur * factor,
+    highEur: highEur * factor,
     currency: params.currency,
     sourceLabel: STAY_ESTIMATE_LABEL,
   });

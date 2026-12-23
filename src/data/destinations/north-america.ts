@@ -1,0 +1,147 @@
+import { act, day, type Entry } from "./helpers";
+
+const WK = "https://en.wikivoyage.org/wiki/";
+const WP = "https://en.wikipedia.org/wiki/";
+
+export const NORTH_AMERICA: Entry[] = [
+  {
+    slug: "new-york", city: "New York", country: "United States", aliases: ["New York City"], iata: "JFK",
+    kinds: ["city", "culture", "shopping", "food", "party"], bestMonths: [4, 5, 6, 9, 10],
+    climate: "cool", pace: "active", stayType: "design-hotel", stayArea: "Williamsburg", roomFactor: 1.08,
+    tagline: "Avenues, museums and jazz basements",
+    tags: ["Museums", "High Line", "Jazz"], contrast: "a city at full speed",
+    downside: "Rooms and eating out cost a lot.",
+    activities: [
+      act("met", "Morning", "3h", 28, "The Met", "One of the great art museums, on Fifth Avenue."),
+      act("highline", "Afternoon", "2h", 0, "High Line and Chelsea Market", "An old rail line turned garden walk."),
+      act("jazz", "Evening", "3h", 45, "Village jazz night", "A set in Greenwich Village, bars after.", { night: true }),
+    ],
+    days: [
+      day("Park and Met", "Central Park and the museum.", ["Upper East Side"], ["met"]),
+      day("Downtown", "High Line by day, the Village at night.", ["Chelsea", "Greenwich Village"], ["highline", "jazz"]),
+      day("Brooklyn", "Walk the Brooklyn Bridge to DUMBO and Williamsburg.", ["DUMBO", "Williamsburg"]),
+      day("SoHo", "Shops in SoHo before you leave.", ["SoHo"]),
+    ],
+    sources: [WK + "New_York_City", "https://www.nyctourism.com/"],
+  },
+  {
+    slug: "san-francisco", city: "San Francisco", country: "United States", iata: "SFO",
+    kinds: ["city", "nature", "food", "culture"], bestMonths: [9, 10, 5],
+    climate: "cool", pace: "balanced", stayType: "boutique-hotel", stayArea: "Nob Hill", roomFactor: 0.97,
+    tagline: "Steep streets, fog and the Golden Gate",
+    tags: ["Golden Gate", "Hills", "Bay ferries"], contrast: "coastal trails inside a city",
+    downside: "Summers are foggy and cool, and car break-ins are common.",
+    activities: [
+      act("landsend", "Morning", "3h", 0, "Lands End trail", "Coast path with views of the bridge."),
+      act("alcatraz", "Afternoon", "3h", 45, "Alcatraz", "Ferry and audio tour; book early."),
+      act("sausalito", "Afternoon", "3h", 30, "Sausalito ferry", "Across the bay and back."),
+    ],
+    days: [
+      day("Hills", "Chinatown, North Beach and Coit Tower.", ["Chinatown", "North Beach"]),
+      day("Bridge", "Lands End, then the Golden Gate Bridge.", ["Richmond", "Presidio"], ["landsend"]),
+      day("Bay", "Alcatraz, then the Mission for burritos.", ["Embarcadero", "Mission"], ["alcatraz"]),
+      day("Across", "Ferry to Sausalito before you leave.", ["Sausalito"], ["sausalito"]),
+    ],
+    sources: [WK + "San_Francisco", "https://www.sftravel.com/"],
+  },
+  {
+    slug: "miami", city: "Miami", country: "United States", aliases: ["Miami Beach"], iata: "MIA",
+    kinds: ["beach", "party", "shopping", "food"], bestMonths: [1, 2, 3, 4, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "South Beach", roomFactor: 1.07,
+    tagline: "Art Deco, warm sand and Cuban coffee",
+    tags: ["South Beach", "Art Deco", "Little Havana"], contrast: "warm sea and loud nights",
+    downside: "Prices are high, and June to November is hurricane season.",
+    activities: [
+      act("deco", "Morning", "2h", 25, "Art Deco walk", "The pastel buildings of Ocean Drive."),
+      act("everglades", "Morning", "5h", 50, "Everglades", "Boardwalks and an airboat for alligators."),
+      act("night", "Evening", "4h", 50, "South Beach nights", "Clubs and rooftop bars.", { night: true }),
+    ],
+    days: [
+      day("South Beach", "Swim, then walk the Art Deco district.", ["South Beach"], ["deco", "night"]),
+      day("Little Havana", "Calle Ocho coffee and the Wynwood walls.", ["Little Havana", "Wynwood"]),
+      day("Everglades", "Out to the wetlands.", ["Everglades"], ["everglades"]),
+      day("Design District", "Shops and a last beach morning.", ["Design District"]),
+    ],
+    sources: [WK + "Miami", "https://www.miamiandbeaches.com/"],
+  },
+  {
+    slug: "new-orleans", city: "New Orleans", country: "United States", iata: "MSY",
+    kinds: ["party", "food", "culture", "city"], bestMonths: [2, 3, 4, 10, 11],
+    climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Marigny", roomFactor: 0.9,
+    tagline: "Brass bands, Creole cooking and iron balconies",
+    tags: ["Jazz", "French Quarter", "Creole food"], contrast: "live music on every other block",
+    downside: "Summer is steamy and hurricane season runs into autumn.",
+    activities: [
+      act("streetcar", "Morning", "3h", 3, "Garden District by streetcar", "Old mansions along St Charles Avenue."),
+      act("swamp", "Morning", "4h", 35, "Swamp boat", "Cypress swamps outside the city."),
+      act("night", "Evening", "4h", 30, "Frenchmen Street", "Clubs with live jazz and brass.", { night: true }),
+    ],
+    days: [
+      day("Quarter", "Jackson Square, beignets and a night of music.", ["French Quarter", "Marigny"], ["night"]),
+      day("Garden District", "Streetcar uptown.", ["Garden District"], ["streetcar"]),
+      day("Swamp", "Out to the bayou.", ["Bayou"], ["swamp"]),
+      day("Tremé", "Museums and lunch before you leave.", ["Tremé"]),
+    ],
+    sources: [WK + "New_Orleans", "https://www.neworleans.com/"],
+  },
+  {
+    slug: "vancouver", city: "Vancouver", country: "Canada", iata: "YVR",
+    kinds: ["nature", "city", "food"], bestMonths: [6, 7, 8, 9],
+    climate: "cool", pace: "active", stayType: "design-hotel", stayArea: "West End", roomFactor: 1.06,
+    tagline: "A glass city between sea and mountains",
+    tags: ["Stanley Park", "Mountains", "Seawall"], contrast: "forest and mountains at the edge of town",
+    downside: "It rains a great deal outside summer.",
+    activities: [
+      act("seawall", "Morning", "3h", 15, "Stanley Park seawall", "Cycle the loop by the water."),
+      act("grouse", "Afternoon", "4h", 55, "Grouse Mountain", "Gondola to the view."),
+      act("granville", "Morning", "2h", 20, "Granville Island", "Food market under the bridge."),
+    ],
+    days: [
+      day("Park", "Seawall and Stanley Park.", ["West End"], ["seawall"]),
+      day("North Shore", "Capilano bridge and Grouse Mountain.", ["North Vancouver"], ["grouse"]),
+      day("Market", "Granville Island and Kitsilano.", ["Granville Island", "Kitsilano"], ["granville"]),
+      day("Gastown", "Old brick streets before you leave.", ["Gastown"]),
+    ],
+    sources: [WK + "Vancouver", "https://www.destinationvancouver.com/"],
+  },
+  {
+    slug: "honolulu", city: "Honolulu", country: "United States", aliases: ["Oahu", "Waikiki"], iata: "HNL",
+    kinds: ["beach", "nature", "relaxing", "shopping"], bestMonths: [4, 5, 9, 10], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Waikiki", roomFactor: 1.02,
+    tagline: "Waikiki surf with volcano walks behind it",
+    tags: ["Waikiki", "Diamond Head", "Surf"], contrast: "warm surf and green ridges",
+    downside: "It is very far from Europe and very expensive.",
+    activities: [
+      act("diamond", "Morning", "3h", 8, "Diamond Head", "Short climb up the crater rim; reserve ahead."),
+      act("pearl", "Morning", "4h", 5, "Pearl Harbor", "The memorial and museum."),
+      act("surf", "Morning", "2h", 70, "Surf lesson at Waikiki", "Long boards on gentle waves."),
+    ],
+    days: [
+      day("Waikiki", "Swim and watch the sunset.", ["Waikiki"], ["surf"]),
+      day("Crater", "Diamond Head, then Kailua beach.", ["Diamond Head", "Kailua"], ["diamond"]),
+      day("History", "Pearl Harbor and Chinatown.", ["Pearl Harbor", "Chinatown"], ["pearl"]),
+      day("Ala Moana", "Shops and the beach park before you leave.", ["Ala Moana"]),
+    ],
+    sources: [WK + "Honolulu", WP + "Honolulu"],
+  },
+  {
+    slug: "las-vegas", city: "Las Vegas", country: "United States", iata: "LAS",
+    kinds: ["party", "shopping", "nature"], bestMonths: [3, 4, 5, 10, 11],
+    climate: "warm", pace: "active", stayType: "design-hotel", stayArea: "The Strip", roomFactor: 0.82,
+    tagline: "Casino lights with red desert outside town",
+    tags: ["The Strip", "Shows", "Red Rock"], contrast: "neon at night and desert by day",
+    downside: "Resort fees and drinks add up fast, and everything revolves around gambling.",
+    activities: [
+      act("redrock", "Morning", "4h", 20, "Red Rock Canyon", "Scenic drive and short trails."),
+      act("fremont", "Evening", "2h", 0, "Fremont Street", "The old downtown under its light canopy."),
+      act("night", "Evening", "4h", 70, "Show and club", "A production show, then a Strip club.", { night: true }),
+    ],
+    days: [
+      day("The Strip", "Walk the Strip and see the Bellagio fountains.", ["The Strip"], ["night"]),
+      day("Desert", "Red Rock in the morning, Fremont at night.", ["Red Rock", "Downtown"], ["redrock", "fremont"]),
+      day("Dam", "Drive out to Hoover Dam.", ["Hoover Dam"]),
+      day("Outlets", "Outlet shopping before you leave.", ["Downtown"]),
+    ],
+    sources: [WK + "Las_Vegas", WP + "Las_Vegas"],
+  },
+];

@@ -24,7 +24,7 @@ import {
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
 import { PlaceName } from "@/components/PlaceName";
-import { PlacePhoto } from "@/components/PlacePhoto";
+import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
 import { placeColor } from "@/lib/constants/images";
 import { formatPrice } from "@/lib/pricing/price";
 import {
@@ -221,6 +221,7 @@ export function ItineraryDetailSheet({
               </button>
             </div>
             <PlacePhoto card={card} width={1280} className="aspect-[16/9] w-full" />
+            <PhotoCredit card={card} />
             <div className="px-4 pb-4 pt-3">
               <PlaceName id={titleId} name={card.destinationCity} maxSize={nameSize} />
               <p className="mt-1 t-body font-medium">{card.tagline}</p>
