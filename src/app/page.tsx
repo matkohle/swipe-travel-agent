@@ -64,6 +64,9 @@ export default function HomePage() {
     tasteInsights,
     savedTrips,
     deck,
+    beenThere,
+    toggleCountry,
+    setOnlyNew,
     selectedProvider,
     setSelectedProvider,
     providerStatus,
@@ -153,10 +156,10 @@ export default function HomePage() {
     setDetailTarget({ card, source });
   };
 
-  const handleBriefSubmit = async (nextBrief: TripBrief) => {
+  const handleBriefSubmit = async (nextBrief: TripBrief, onlyNew?: boolean) => {
     setIsBriefModalOpen(false);
     setStartBrief(null);
-    await submitBrief(nextBrief);
+    await submitBrief(nextBrief, onlyNew);
   };
 
   // Shown until it is clear whose data to open
@@ -268,6 +271,8 @@ export default function HomePage() {
             }}
             onRestart={restartDeck}
             onEditBrief={openBriefEditor}
+            hasHiddenPlaces={beenThere.onlyNew && beenThere.countries.length > 0}
+            onShowAllPlaces={() => setOnlyNew(false)}
             onOpenSaved={() => setActiveTab("saved")}
             onDismissNotice={clearNotice}
           />
@@ -301,6 +306,7 @@ export default function HomePage() {
               visitorData && !isOfferHidden ? (
                 <VisitorDataOffer
                   tripCount={visitorData.tripCount}
+                  hasCountries={visitorData.hasCountries}
                   onAdd={addVisitorData}
                   onLater={() => setIsOfferHidden(true)}
                 />
@@ -329,6 +335,9 @@ export default function HomePage() {
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
             savedCount={savedTrips.length}
+            beenThere={beenThere}
+            onToggleCountry={toggleCountry}
+            onSetOnlyNew={setOnlyNew}
             onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
             advanced={{
@@ -370,6 +379,8 @@ export default function HomePage() {
       {isBriefModalOpen && (
         <TripBriefForm
           initialBrief={startBrief ?? brief}
+          initialOnlyNew={beenThere.onlyNew}
+          hasMarkedCountries={beenThere.countries.length > 0}
           onSubmit={handleBriefSubmit}
           onClose={() => setIsBriefModalOpen(false)}
           onOpenStopover={() => {

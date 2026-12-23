@@ -37,6 +37,9 @@ interface SwipeDeckProps {
   /** The trips come from the built-in list, so asking again finds nothing new. */
   isBuiltIn: boolean;
   canUndo: boolean;
+  /** "Only new places" is leaving countries out of this search. */
+  hasHiddenPlaces: boolean;
+  onShowAllPlaces: () => void;
   isInteractive: boolean;
   /** How far the top card has been dragged, from 0 to 1. Colours the room. */
   drift: MotionValue<number>;
@@ -187,6 +190,8 @@ export function SwipeDeck({
   notice,
   isBuiltIn,
   canUndo,
+  hasHiddenPlaces,
+  onShowAllPlaces,
   isInteractive,
   drift,
   onSwipeRight,
@@ -286,13 +291,20 @@ export function SwipeDeck({
   if (!topCard) {
     return (
       <DeckMessage
-        title="You have seen them all."
+        title={hasHiddenPlaces ? "No new places left." : "You have seen them all."}
         text={
-          isBuiltIn
+          hasHiddenPlaces
+            ? "Only new places is on, so trips to countries you have been to are left out. Turn it off to see them, or change the search."
+            : isBuiltIn
             ? "Drift has no more built-in trips for this search. Look at what you saved, or go through the ones you passed on again."
             : "Ask for new ideas, or change what you are looking for."
         }
       >
+        {hasHiddenPlaces && (
+          <button type="button" onClick={onShowAllPlaces} className="apple-btn apple-btn--prominent">
+            Turn off Only new places
+          </button>
+        )}
         {!isBuiltIn && (
           <button type="button" onClick={onRetry} className="apple-btn apple-btn--prominent">
             Find more trips

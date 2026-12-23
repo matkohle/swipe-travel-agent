@@ -9,6 +9,7 @@ import {
 import { DESTINATIONS } from "@/data/destinations";
 import { buildItineraryPrompt, filterValidUniqueItineraries } from "@/lib/ai/prompts";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import { fitNames } from "@/lib/poster/travelPoster";
 import { countryCodeOfTrip, leaveOutCountries } from "@/lib/preferences/beenThere";
 import {
   DEFAULT_TRIP_BRIEF,
@@ -251,5 +252,25 @@ describe("storing the list", () => {
     saveBeenThere({ countries: ["IT"], onlyNew: true });
     moveVisitorDataToAccount(ANNA);
     assert.deepEqual(loadBeenThere(ANNA), { countries: ["IT"], onlyNew: true });
+  });
+});
+
+describe("the image", () => {
+  // Every letter half as wide as the type is high.
+  const measure = (text: string, size: number) => (text.length * size) / 2;
+  const names = COUNTRY_CODES.map(countryName);
+
+  test("lists few names large and many smaller", () => {
+    const few = fitNames(["Italy", "Japan"], measure);
+    assert.deepEqual(few.lines, ["Italy, Japan"]);
+    assert.ok(fitNames(names.slice(0, 40), measure).size < few.size);
+  });
+
+  test("ends a list that is too long in how many are left", () => {
+    const { size, lines } = fitNames(names, measure);
+    const last = lines.join(" ").match(/, and (\d+) more$/);
+    assert.ok(last);
+    assert.equal(lines.join(" ").split(", ").length - 1 + Number(last[1]), names.length);
+    assert.ok(lines.length * size * 1.36 <= 560);
   });
 });

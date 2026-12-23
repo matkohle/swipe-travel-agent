@@ -16,7 +16,7 @@ export interface AdvancedSectionProps {
   signIn: GoogleSignInProps;
   /** Trips of an account are in this browser, but nobody is signed in. */
   hasHiddenAccountTrips: boolean;
-  visitorData: { tripCount: number } | null;
+  visitorData: { tripCount: number; hasCountries?: boolean } | null;
   onAddVisitorData: () => boolean;
   keyVault: KeyVaultViewProps;
   isOfflineDemo: boolean;
@@ -64,6 +64,7 @@ export function AdvancedSection({
       {visitorData && (
         <VisitorDataOffer
           tripCount={visitorData.tripCount}
+          hasCountries={visitorData.hasCountries}
           onAdd={onAddVisitorData}
         />
       )}

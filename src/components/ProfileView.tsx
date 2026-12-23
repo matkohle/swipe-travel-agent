@@ -2,6 +2,7 @@
 
 import React, { useId, useState } from "react";
 import {
+  Globe,
   KeyRound,
   LogOut,
   Monitor,
@@ -19,6 +20,8 @@ import type {
 import type { TasteInsights } from "@/lib/preferences/engine";
 import type { ProfileSection } from "@/lib/preferences/useTravelApp";
 import { TasteProfileView } from "@/components/TasteProfileView";
+import { BeenThereView } from "@/components/BeenThereView";
+import type { BeenThere } from "@/lib/preferences/storage";
 import { DeleteAccountSection } from "@/components/DeleteAccountSection";
 import {
   AdvancedSection,
@@ -38,6 +41,9 @@ interface ProfileViewProps {
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
   savedCount: number;
+  beenThere: BeenThere;
+  onToggleCountry: (code: string) => void;
+  onSetOnlyNew: (onlyNew: boolean) => void;
   onEditBrief: () => void;
   onResetTaste: () => void;
   advanced: Omit<AdvancedSectionProps, "user">;
@@ -61,6 +67,9 @@ export function ProfileView({
   tasteProfile,
   tasteInsights,
   savedCount,
+  beenThere,
+  onToggleCountry,
+  onSetOnlyNew,
   onEditBrief,
   onResetTaste,
   advanced,
@@ -156,7 +165,7 @@ export function ProfileView({
         )}
       </div>
 
-      {/* Section Switcher: Taste | Settings | Advanced */}
+      {/* Section Switcher */}
       <div
         className="apple-segmented w-full"
         role="tablist"
@@ -168,6 +177,11 @@ export function ProfileView({
               id: "taste",
               label: "Taste",
               icon: SlidersHorizontal,
+            },
+            {
+              id: "been-there",
+              label: "Been there",
+              icon: Globe,
             },
             {
               id: "settings",
@@ -190,9 +204,9 @@ export function ProfileView({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectSection(item.id)}
-              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5"
+              className="apple-segmented-btn flex-auto inline-flex items-center justify-center gap-1.5 whitespace-nowrap"
             >
-              <Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <Icon className="hidden h-4 w-4 shrink-0 min-[480px]:block" strokeWidth={2} aria-hidden="true" />
               <span>{item.label}</span>
             </button>
           );
@@ -207,6 +221,14 @@ export function ProfileView({
           tasteInsights={tasteInsights}
           onEditBrief={onEditBrief}
           onResetTaste={onResetTaste}
+        />
+      )}
+
+      {activeSection === "been-there" && (
+        <BeenThereView
+          beenThere={beenThere}
+          onToggle={onToggleCountry}
+          onSetOnlyNew={onSetOnlyNew}
         />
       )}
 
