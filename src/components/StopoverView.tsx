@@ -1,0 +1,121 @@
+"use client";
+
+import React from "react";
+import { Loader2, SlidersHorizontal } from "lucide-react";
+import { FlightKeySetup } from "@/components/FlightKeySetup";
+import { StopoverForm } from "@/components/StopoverForm";
+import { StopoverResults } from "@/components/StopoverResults";
+import type { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
+import type { StopoverRequest, TripBrief, UserApiKeys } from "@/types/travel";
+
+interface StopoverViewProps {
+  brief: TripBrief;
+  apiKeys: UserApiKeys;
+  isOfflineDemo: boolean;
+  needsKey: boolean;
+  stopover: ReturnType<typeof useStopoverSearch>;
+  onRememberRequest: (request: StopoverRequest) => void;
+  onOpenKeys: () => void;
+}
+
+export function StopoverView({
+  brief,
+  apiKeys,
+  isOfflineDemo,
+  needsKey,
+  stopover: { state, search, reset },
+  onRememberRequest,
+  onOpenKeys,
+}: StopoverViewProps) {
+  if (state.status === "idle") {
+    const useDemoPrices = isOfflineDemo || needsKey;
+    return (
+      <div className="mx-auto w-full max-w-[640px] space-y-5">
+        {needsKey && <FlightKeySetup onOpenKeys={onOpenKeys} />}
+        <StopoverForm
+          brief={brief}
+          isDemo={useDemoPrices}
+          onSubmit={(request) => {
+            onRememberRequest(request);
+            void search(request, useDemoPrices);
+          }}
+        />
+      </div>
+    );
+  }
+
+  return (
+    <div className="mx-auto w-full max-w-[640px] space-y-4">
+      <header className="px-1 flex flex-wrap items-center justify-between gap-3">
+        <h1 className="t-title-2 font-bold">
+          {state.status === "ready"
+            ? `${state.result.request.origin.city} to ${state.result.request.destination.city}`
+            : "Stopovers"}
+        </h1>
+        <button
+          type="button"
+          onClick={reset}
+          className="apple-btn apple-btn--tinted text-[0.9375rem]"
+          style={{ padding: "0 14px" }}
+        >
+          <SlidersHorizontal className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          <span>{state.status === "loading" ? "Cancel" : "Edit Inputs"}</span>
+        </button>
+      </header>
+
+      {state.status === "loading" && (
+        <div
+          role="status"
+          className="rounded-[22px] px-4 py-10 flex flex-col items-center gap-3 text-center"
+          style={{
+            background: "var(--bg-cell)",
+            border: "0.5px solid var(--separator)",
+          }}
+        >
+          <Loader2
+            className="h-6 w-6 animate-spin motion-reduce:animate-none t-accent"
+            aria-hidden="true"
+          />
+          <p className="t-subhead">Comparing fares and stays…</p>
+          <p className="t-footnote t-secondary">This can take over a minute.</p>
+        </div>
+      )}
+
+      {state.status === "failed" && (
+        <div
+          className="rounded-[22px] p-4 space-y-3"
+          style={{
+            background: "var(--bg-cell)",
+            border: "0.5px solid var(--separator)",
+          }}
+        >
+          <p role="alert" className="t-subhead">
+            {state.message}
+          </p>
+          <div className="flex flex-wrap gap-2">
+            <button
+              type="button"
+              onClick={onOpenKeys}
+              className="apple-btn apple-btn--prominent text-[0.9375rem]"
+              style={{ padding: "0 16px" }}
+            >
+              Open Keys
+            </button>
+            <button
+              type="button"
+              onClick={() => void search(state.request, true)}
+              className="apple-btn apple-btn--tinted text-[0.9375rem]"
+              style={{ padding: "0 16px" }}
+            >
+              Show Demo Prices
+            </button>
+          </div>
+        </div>
+      )}
+
+      {state.status === "ready" && (
+        <StopoverResults result={state.result} apiKeys={apiKeys} />
+      )}
+    </div>
+  );
+}

@@ -11,6 +11,9 @@ import { TripBriefForm } from "@/components/TripBriefForm";
 import { DiscoverFeedView } from "@/components/DiscoverFeedView";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
+import { StopoverView } from "@/components/StopoverView";
+import { needsFlightKey } from "@/lib/stopover/flightKey";
+import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
 
@@ -68,6 +71,7 @@ export default function HomePage() {
     notice,
     lastPassPrompt,
     submitBrief,
+    rememberStopoverRequest,
     loadDemoBrief,
     swipeRight,
     swipeLeft,
@@ -82,6 +86,10 @@ export default function HomePage() {
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
   const [isEditingSearch, setIsEditingSearch] = useState(false);
+  const [searchMode, setSearchMode] = useState<"discover" | "stopover">(
+    "discover"
+  );
+  const stopover = useStopoverSearch(apiKeys);
   const [detailTarget, setDetailTarget] = useState<{
     card: ItineraryCard;
     source: "discover" | "search" | "saved";
@@ -215,8 +223,44 @@ export default function HomePage() {
           />
         )}
 
-        {activeTab === "search" &&
-          (!hasCompletedOnboarding || isEditingSearch ? (
+        {activeTab === "search" && (
+          <div className="space-y-5">
+            <div className="flex justify-center">
+              <div
+                className="apple-segmented"
+                role="group"
+                aria-label="Search type"
+              >
+                <button
+                  type="button"
+                  aria-pressed={searchMode === "discover"}
+                  onClick={() => setSearchMode("discover")}
+                  className="apple-segmented-btn"
+                >
+                  Discover
+                </button>
+                <button
+                  type="button"
+                  aria-pressed={searchMode === "stopover"}
+                  onClick={() => setSearchMode("stopover")}
+                  className="apple-segmented-btn"
+                >
+                  A to B with stopover
+                </button>
+              </div>
+            </div>
+
+            {searchMode === "stopover" ? (
+              <StopoverView
+                brief={brief}
+                apiKeys={apiKeys}
+                isOfflineDemo={offlineDemo}
+                needsKey={needsFlightKey(apiKeys, providerStatus)}
+                stopover={stopover}
+                onRememberRequest={rememberStopoverRequest}
+                onOpenKeys={openKeys}
+              />
+            ) : !hasCompletedOnboarding || isEditingSearch ? (
             <TripBriefForm
               mode="onboarding"
               embedded
@@ -278,7 +322,9 @@ export default function HomePage() {
                 onEnableOfflineDemo={() => setOfflineDemo(true)}
               />
             </div>
-          ))}
+          )}
+          </div>
+        )}
 
         {activeTab === "saved" && (
           <SavedTripsView
@@ -333,6 +379,7 @@ export default function HomePage() {
       )}
 
       <ItineraryDetailSheet
+        apiKeys={apiKeys}
         card={detailTarget?.card ?? null}
         source={detailTarget?.source ?? "discover"}
         onClose={() => setDetailTarget(null)}

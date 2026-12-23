@@ -1,0 +1,100 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "SYNTHETIC_SERP_MC1",
+      "status": "Success",
+      "json_endpoint": "https://serpapi.com/searches/synthetic/SERP_MC1.json",
+      "created_at": "2026-12-23 10:00:00 UTC",
+      "processed_at": "2026-12-23 10:00:01 UTC",
+      "google_flights_url": "https://www.google.com/travel/flights?hl=en&curr=EUR",
+      "total_time_taken": 1.4
+    },
+    "search_parameters": {
+      "engine": "google_flights",
+      "currency": "EUR",
+      "hl": "en",
+      "adults": 1,
+      "multi_city_json": "[{\"departure_id\":\"ZRH\",\"arrival_id\":\"IST\",\"date\":\"2027-03-01\"},{\"departure_id\":\"IST\",\"arrival_id\":\"SIN\",\"date\":\"2027-03-04\"},{\"departure_id\":\"SIN\",\"arrival_id\":\"ZRH\",\"date\":\"2027-03-15\"}]",
+      "type": "3"
+    },
+    "best_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 09:00"
+            },
+            "arrival_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-01 13:45"
+            },
+            "duration": 165,
+            "airplane": "Airbus A350",
+            "airline": "Turkish Airlines",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+            "travel_class": "Economy",
+            "flight_number": "TK 9201",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "total_duration": 165,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 812,
+        "type": "Multi-city",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/TK.png",
+        "departure_token": "SYNTHETIC_SERP_DEP_MC_TK"
+      }
+    ],
+    "other_flights": [
+      {
+        "flights": [
+          {
+            "departure_airport": {
+              "name": "Zurich Airport",
+              "id": "ZRH",
+              "time": "2027-03-01 12:30"
+            },
+            "arrival_airport": {
+              "name": "Istanbul Airport",
+              "id": "IST",
+              "time": "2027-03-01 17:20"
+            },
+            "duration": 170,
+            "airplane": "Airbus A350",
+            "airline": "Swiss",
+            "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/LX.png",
+            "travel_class": "Economy",
+            "flight_number": "LX 9520",
+            "legroom": "31 in",
+            "extensions": [
+              "In-seat USB outlet"
+            ]
+          }
+        ],
+        "total_duration": 170,
+        "carbon_emissions": {
+          "this_flight": 600000,
+          "typical_for_this_route": 610000,
+          "difference_percent": -2
+        },
+        "price": 874,
+        "type": "Multi-city",
+        "airline_logo": "https://www.gstatic.com/flights/airline_logos/70px/LX.png",
+        "departure_token": "SYNTHETIC_SERP_DEP_MC_LX"
+      }
+    ]
+  }
+}

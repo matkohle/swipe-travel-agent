@@ -1,0 +1,14 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 503,
+  "body": {
+    "search_metadata": {
+      "id": "SYNTHETIC_SERP_503",
+      "json_endpoint": "https://serpapi.com/searches/synthetic/SERP_503.json",
+      "created_at": "2026-12-23 10:00:00 UTC",
+      "status": "Error"
+    },
+    "error": "We couldn't get valid results for this search. Please try again later."
+  }
+}

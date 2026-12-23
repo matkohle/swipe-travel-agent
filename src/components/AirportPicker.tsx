@@ -1,0 +1,213 @@
+"use client";
+
+import React, { useId, useMemo, useRef, useState } from "react";
+import { Check, MapPin, Search, X } from "lucide-react";
+import { AIRPORTS, searchAirports, type AirportOption } from "@/lib/constants/airports";
+
+interface AirportPickerProps {
+  /** Selected airport. Undefined shows an empty field. */
+  value?: { city: string; iata: string };
+  onChange: (airport: AirportOption) => void;
+  /** Describes the field for screen readers, e.g. "Departure city or airport code". */
+  label: string;
+  /** Airport codes offered as one-tap chips. */
+  quickPicks?: string[];
+}
+
+const formatAirport = (airport?: { city: string; iata: string }) =>
+  airport ? `${airport.city} (${airport.iata})` : "";
+
+export function AirportPicker({
+  value,
+  onChange,
+  label,
+  quickPicks = [],
+}: AirportPickerProps) {
+  const listboxId = useId();
+  const inputRef = useRef<HTMLInputElement>(null);
+  const [isOpen, setIsOpen] = useState(false);
+  const [query, setQuery] = useState("");
+
+  const suggestions = useMemo(() => searchAirports(query.trim(), 7), [query]);
+  const quickOptions = quickPicks.flatMap(
+    (iata) => AIRPORTS.find((airport) => airport.iata === iata) ?? []
+  );
+  const text = isOpen ? query : formatAirport(value);
+
+  const open = () => {
+    setQuery("");
+    setIsOpen(true);
+  };
+  const select = (airport: AirportOption) => {
+    onChange(airport);
+    setIsOpen(false);
+  };
+
+  return (
+    <div>
+      <div
+        onBlur={(e) => {
+          if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
+            setIsOpen(false);
+          }
+        }}
+        onKeyDown={(e) => {
+          if (e.key === "Escape" && isOpen) {
+            // Close only the list, not a sheet around it.
+            e.preventDefault();
+            e.stopPropagation();
+            setIsOpen(false);
+          }
+        }}
+      >
+        <div className="relative">
+          <Search
+            className="pointer-events-none absolute left-3.5 top-1/2 h-4.5 w-4.5 -translate-y-1/2 t-secondary"
+            strokeWidth={1.85}
+            aria-hidden="true"
+          />
+          <input
+            ref={inputRef}
+            type="text"
+            role="combobox"
+            aria-expanded={isOpen}
+            aria-controls={listboxId}
+            aria-autocomplete="list"
+            aria-label={label}
+            autoComplete="off"
+            value={text}
+            onFocus={open}
+            onChange={(e) => {
+              setQuery(e.target.value);
+              setIsOpen(true);
+            }}
+            placeholder="Search city or IATA (e.g. Munich, MUC)"
+            className="w-full min-h-[44px] rounded-[14px] pl-10 pr-10 t-body outline-none"
+            style={{ background: "var(--fill-2)", color: "var(--label)" }}
+          />
+          {text && (
+            <button
+              type="button"
+              onClick={() => {
+                open();
+                inputRef.current?.focus();
+              }}
+              aria-label={`Clear: ${label}`}
+              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
+              style={{ color: "var(--label-2)" }}
+            >
+              <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            </button>
+          )}
+        </div>
+
+        {isOpen && (
+          <div
+            id={listboxId}
+            role="listbox"
+            aria-label={`Matching airports: ${label}`}
+            className="mt-2.5 max-h-[240px] overflow-y-auto rounded-[16px]"
+            style={{
+              background: "var(--bg-grouped)",
+              border: "0.5px solid var(--separator)",
+            }}
+          >
+            {suggestions.length === 0 ? (
+              <div className="px-4 py-3 t-subhead t-secondary">
+                No matching airports found. Try a major city or 3-letter IATA code.
+              </div>
+            ) : (
+              suggestions.map((airport, index) => {
+                const selected = airport.iata === value?.iata;
+                return (
+                  <button
+                    key={airport.iata}
+                    type="button"
+                    role="option"
+                    aria-selected={selected}
+                    onClick={() => select(airport)}
+                    className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors cursor-pointer"
+                    style={{
+                      borderTop:
+                        index > 0 ? "0.5px solid var(--separator)" : "none",
+                      background: selected ? "var(--fill-2)" : "transparent",
+                      color: "var(--label)",
+                    }}
+                  >
+                    <span className="flex min-w-0 items-center gap-2.5">
+                      <MapPin
+                        className="h-4 w-4 shrink-0 t-secondary"
+                        strokeWidth={1.85}
+                        aria-hidden="true"
+                      />
+                      <span className="min-w-0">
+                        <span className="t-subhead font-medium block truncate">
+                          {airport.city}
+                        </span>
+                        <span className="t-caption-1 t-secondary block truncate">
+                          {airport.country}
+                        </span>
+                      </span>
+                    </span>
+                    <span className="flex items-center gap-2 shrink-0">
+                      <span
+                        className="t-caption-1 tabular-nums font-semibold rounded-[8px] px-2 py-1"
+                        style={{
+                          background: "var(--bg-cell)",
+                          color: "var(--accent-text)",
+                          border: "0.5px solid var(--separator)",
+                        }}
+                      >
+                        {airport.iata}
+                      </span>
+                      {selected && (
+                        <Check
+                          className="h-4 w-4"
+                          style={{ color: "var(--accent-text)" }}
+                          strokeWidth={2.4}
+                          aria-hidden="true"
+                        />
+                      )}
+                    </span>
+                  </button>
+                );
+              })
+            )}
+          </div>
+        )}
+      </div>
+
+      {!isOpen && quickOptions.length > 0 && (
+        <div className="mt-2.5 flex flex-wrap gap-1.5">
+          {quickOptions.map((quick) => {
+            const isSelected = value?.iata === quick.iata;
+            return (
+              <button
+                key={quick.iata}
+                type="button"
+                aria-pressed={isSelected}
+                onClick={() => select(quick)}
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 t-caption-1 font-medium transition-colors cursor-pointer"
+                style={{
+                  background: isSelected ? "var(--accent-fill)" : "var(--fill-2)",
+                  color: isSelected ? "#ffffff" : "var(--label)",
+                }}
+              >
+                {isSelected && (
+                  <Check
+                    className="h-3.5 w-3.5 shrink-0"
+                    strokeWidth={2.5}
+                    aria-hidden="true"
+                  />
+                )}
+                <span>
+                  {quick.city} · {quick.iata}
+                </span>
+              </button>
+            );
+          })}
+        </div>
+      )}
+    </div>
+  );
+}

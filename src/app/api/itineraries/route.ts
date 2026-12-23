@@ -1,31 +1,10 @@
 import { readSessionFromRequest } from "@/lib/auth/session";
 import { generateItineraries } from "@/lib/ai/providerRouter";
-import {
-  GenerateItinerariesRequestSchema,
-  UserApiKeysSchema,
-  type UserApiKeys,
-} from "@/types/travel";
+import { readByokKeys } from "@/lib/api/byokHeaders";
+import { GenerateItinerariesRequestSchema } from "@/types/travel";
 
-export const maxDuration = 60;
-
-function readHeaderValue(headers: Headers, name: string): string | undefined {
-  const val = headers.get(name)?.trim();
-  return val && val.length > 0 ? val : undefined;
-}
-
-function extractByokKeysFromHeaders(headers: Headers): UserApiKeys {
-  const candidate = {
-    geminiApiKey: readHeaderValue(headers, "x-gemini-key"),
-    geminiModel: readHeaderValue(headers, "x-gemini-model"),
-    deepseekApiKey: readHeaderValue(headers, "x-deepseek-key"),
-    serpApiKey: readHeaderValue(headers, "x-serpapi-key"),
-    searchApiKey: readHeaderValue(headers, "x-searchapi-key"),
-    apifyApiToken: readHeaderValue(headers, "x-apify-key"),
-  };
-
-  const parsed = UserApiKeysSchema.safeParse(candidate);
-  return parsed.success ? parsed.data : {};
-}
+// AI generation (up to 40s) plus live pricing (up to 45s).
+export const maxDuration = 120;
 
 /**
  * Generates grounded travel itineraries from a validated TripBrief and taste profile.
@@ -70,7 +49,7 @@ export async function POST(request: Request) {
     );
   }
 
-  const byokKeys = extractByokKeysFromHeaders(request.headers);
+  const byokKeys = readByokKeys(request.headers);
 
   try {
     const result = await generateItineraries(parsed.data, byokKeys);

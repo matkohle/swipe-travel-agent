@@ -102,7 +102,7 @@ const TRAVEL_KEY_FIELDS: KeyFieldConfig[] = [
     field: "searchApiKey",
     title: "SearchApi Key",
     subtitle:
-      "100 free searches/mo — Google Flights + direct airbnb.com/rooms/... listings",
+      "100 free searches — Google Flights + direct airbnb.com/rooms/... listings. Test uses one search",
     placeholder: "SearchApi key…",
     docsUrl: "https://www.searchapi.io/",
     docsLabel: "Get SearchApi key",
@@ -324,6 +324,31 @@ export function KeyVaultView({
     }
   };
 
+  /** Saves as soon as a field is left, so a typed or emptied key is never silently lost. */
+  const persistDraft = (next: UserApiKeys) => {
+    const cleaned = sanitizeKeysDraft(next);
+    const hasChanged = [...AI_KEY_FIELDS, ...TRAVEL_KEY_FIELDS].some(
+      ({ field }) => (cleaned[field] ?? "") !== (apiKeys[field] ?? "")
+    );
+    if (!hasChanged) return;
+    onSaveApiKeys(cleaned);
+    const lostSelectedBrain =
+      (selectedProvider === "gemini" &&
+        !cleaned.geminiApiKey &&
+        !hasServerGemini) ||
+      (selectedProvider === "deepseek" &&
+        !cleaned.deepseekApiKey &&
+        !hasServerDeepSeek);
+    if (lostSelectedBrain) onSelectProvider("auto", { refresh: false });
+  };
+
+  const handleRemove = (cfg: KeyFieldConfig) => {
+    const next = { ...draft, [cfg.field]: undefined };
+    setDraft(next);
+    setTestResults((prev) => ({ ...prev, [cfg.provider]: undefined }));
+    persistDraft(next);
+  };
+
   const handleSelectAiBrain = (choice: AIProviderChoice) => {
     const cleaned = sanitizeKeysDraft(draft);
     onSaveApiKeys(cleaned);
@@ -353,6 +378,8 @@ export function KeyVaultView({
     const isRevealed = revealed[cfg.provider];
     const isTesting = testingProvider === cfg.provider;
     const testResult = testResults[cfg.provider];
+    const isSaved = Boolean(apiKeys[cfg.field]?.trim());
+    const statusId = `${sectionId}-${cfg.provider}-status`;
 
     return (
       <div
@@ -417,6 +444,8 @@ export function KeyVaultView({
                   });
                 }
               }}
+              onBlur={() => persistDraft(draft)}
+              aria-describedby={statusId}
               placeholder={cfg.placeholder}
               autoComplete="off"
               spellCheck={false}
@@ -457,6 +486,29 @@ export function KeyVaultView({
           >
             {isTesting ? "Testing…" : "Test"}
           </button>
+        </div>
+
+        {/* Always the same height, so saving on blur never moves what is being tapped */}
+        <div className="flex min-h-[44px] items-center justify-between gap-2">
+          <p id={statusId} role="status" className="t-caption-1 t-secondary">
+            {isSaved
+              ? "Saved in this browser only"
+              : isServerKeyActive(cfg.provider)
+                ? "Using the key set up on Drift's server"
+                : "No key saved in this browser"}
+          </p>
+          {isSaved && (
+            <button
+              type="button"
+              onClick={() => handleRemove(cfg)}
+              aria-label={`Remove ${cfg.title}`}
+              className="apple-btn apple-btn--plain shrink-0 text-[0.9375rem]"
+              style={{ color: "var(--red-text)", padding: "0 8px" }}
+            >
+              <Trash2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              <span>Remove</span>
+            </button>
+          )}
         </div>
 
         {/* Gemini Model Selector */}
@@ -719,8 +771,9 @@ export function KeyVaultView({
           />
           <p className="t-caption-1 t-secondary leading-relaxed">
             Keys are stored locally in your browser via <code>localStorage</code>{" "}
-            and forwarded only on live itinerary generation and key-test
-            requests. They are never saved to a server database.
+            and sent through Drift only for trip searches, booking links and key
+            tests. They are never saved to a server database, so add them once on
+            each device you use.
           </p>
         </div>
 
@@ -798,6 +851,7 @@ export function KeyVaultView({
                   type="button"
                   onClick={() => {
                     onClearApiKeys();
+                    onSelectProvider("auto", { refresh: false });
                     setDraft({
                       geminiModel:
                         providerStatus?.defaultGeminiModel ||

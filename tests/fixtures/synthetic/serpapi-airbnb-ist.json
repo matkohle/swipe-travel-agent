@@ -1,0 +1,158 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "SYNTHETIC_SERP_AIRBNB",
+      "status": "Success",
+      "json_endpoint": "https://serpapi.com/searches/synthetic/SERP_AIRBNB.json",
+      "created_at": "2026-12-23 10:00:00 UTC",
+      "processed_at": "2026-12-23 10:00:01 UTC",
+      "google_flights_url": "https://www.google.com/travel/flights?hl=en&curr=EUR",
+      "total_time_taken": 1.4
+    },
+    "search_parameters": {
+      "engine": "airbnb",
+      "q": "Istanbul",
+      "currency": "EUR",
+      "check_in_date": "2027-03-01",
+      "check_out_date": "2027-03-04",
+      "adults": 1
+    },
+    "search_information": {
+      "total_results": 4,
+      "query_displayed": "Istanbul"
+    },
+    "organic_results": [
+      {
+        "position": 1,
+        "listing_id": "9100000000000000001",
+        "title": "Flat in Beyoglu",
+        "name": "Bright studio near Galata",
+        "description": "Bright studio near Galata",
+        "link": "https://www.airbnb.com/rooms/9100000000000000001?check_in=2027-03-01&check_out=2027-03-04&adults=1",
+        "rating": 4.87,
+        "reviews": 132,
+        "price": "€165",
+        "extracted_price": 165,
+        "price_qualifier": "for 3 nights",
+        "price_breakdown": [
+          {
+            "description": "3 nights x €55.00",
+            "price": "€165.00",
+            "extracted_price": 165.0
+          }
+        ],
+        "check_in_date": "2027-03-01",
+        "check_out_date": "2027-03-04",
+        "bedrooms": 1,
+        "beds": 1,
+        "gps_coordinates": {
+          "latitude": 41.031,
+          "longitude": 28.974
+        },
+        "thumbnail": "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg",
+        "images": [
+          "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg"
+        ]
+      },
+      {
+        "position": 2,
+        "listing_id": "9100000000000000002",
+        "title": "Room in Fatih",
+        "name": "Quiet room by the old walls",
+        "description": "Quiet room by the old walls",
+        "link": "https://www.airbnb.com/rooms/9100000000000000002?check_in=2027-03-01&check_out=2027-03-04&adults=1",
+        "rating": 4.71,
+        "reviews": 58,
+        "price": "€84",
+        "extracted_price": 84,
+        "price_qualifier": "for 3 nights",
+        "price_breakdown": [
+          {
+            "description": "3 nights x €28.00",
+            "price": "€84.00",
+            "extracted_price": 84.0
+          }
+        ],
+        "check_in_date": "2027-03-01",
+        "check_out_date": "2027-03-04",
+        "bedrooms": 1,
+        "beds": 1,
+        "gps_coordinates": {
+          "latitude": 41.018,
+          "longitude": 28.948
+        },
+        "thumbnail": "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg",
+        "images": [
+          "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg"
+        ]
+      },
+      {
+        "position": 3,
+        "listing_id": "9100000000000000003",
+        "title": "Flat in Kadikoy",
+        "name": "Balcony flat near the ferry",
+        "description": "Balcony flat near the ferry",
+        "link": "https://www.airbnb.com/rooms/9100000000000000003?check_in=2027-03-01&check_out=2027-03-04&adults=1",
+        "rating": 4.93,
+        "reviews": 204,
+        "price": "€216",
+        "extracted_price": 216,
+        "price_qualifier": "for 3 nights",
+        "price_breakdown": [
+          {
+            "description": "3 nights x €72.00",
+            "price": "€216.00",
+            "extracted_price": 216.0
+          }
+        ],
+        "check_in_date": "2027-03-01",
+        "check_out_date": "2027-03-04",
+        "bedrooms": 1,
+        "beds": 1,
+        "gps_coordinates": {
+          "latitude": 40.991,
+          "longitude": 29.026
+        },
+        "thumbnail": "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg",
+        "images": [
+          "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg"
+        ]
+      },
+      {
+        "position": 4,
+        "listing_id": "9100000000000000004",
+        "title": "Flat in Sisli",
+        "name": "Compact loft",
+        "description": "Compact loft",
+        "link": "https://www.airbnb.com/rooms/9100000000000000004?check_in=2027-03-01&check_out=2027-03-04&adults=1",
+        "rating": 4.58,
+        "reviews": 39,
+        "price": "€132",
+        "extracted_price": 132,
+        "price_qualifier": "for 3 nights",
+        "price_breakdown": [
+          {
+            "description": "3 nights x €44.00",
+            "price": "€132.00",
+            "extracted_price": 132.0
+          }
+        ],
+        "check_in_date": "2027-03-01",
+        "check_out_date": "2027-03-04",
+        "bedrooms": 1,
+        "beds": 1,
+        "gps_coordinates": {
+          "latitude": 41.06,
+          "longitude": 28.987
+        },
+        "thumbnail": "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg",
+        "images": [
+          "https://a0.muscache.com/im/pictures/SYNTHETIC.jpg"
+        ]
+      }
+    ]
+  }
+}

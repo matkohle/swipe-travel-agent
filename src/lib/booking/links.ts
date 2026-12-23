@@ -367,10 +367,15 @@ export function buildFlightBookingLinks(params: {
   }
 
   const tfsUrl = buildGoogleFlightsTfsUrl({
-    originIata,
-    destinationIata,
-    startDate,
-    endDate,
+    tripType: "round-trip",
+    legs: [
+      { originIata, destinationIata, date: startDate },
+      {
+        originIata: destinationIata,
+        destinationIata: originIata,
+        date: endDate,
+      },
+    ],
     travelers,
     currency,
   });

@@ -1,5 +1,6 @@
 "use client";
 
+import { buildByokHeaders } from "@/lib/api/byokHeaders";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import {
   AIProviderChoiceSchema,
@@ -10,6 +11,7 @@ import {
   KeyTestResponseSchema,
   ProviderStatusSchema,
   TripBriefSchema,
+  type StopoverRequest,
   type AIProviderChoice,
   type DislikeReason,
   type GenerateItinerariesRequest,
@@ -186,27 +188,6 @@ function mapAuthErrorMessage(rawCode: string): string {
   const trimmed = rawCode.trim();
   if (!trimmed) return "";
   return AUTH_ERROR_MESSAGES[trimmed] ?? trimmed;
-}
-
-function buildByokHeaders(keys: UserApiKeys): Record<string, string> {
-  const headers: Record<string, string> = {
-    "Content-Type": "application/json",
-  };
-  const geminiKey = keys.geminiApiKey?.trim();
-  const geminiModel = keys.geminiModel?.trim();
-  const deepseekKey = keys.deepseekApiKey?.trim();
-  const serpApiKey = keys.serpApiKey?.trim();
-  const searchApiKey = keys.searchApiKey?.trim();
-  const apifyToken = keys.apifyApiToken?.trim();
-
-  if (geminiKey) headers["x-gemini-key"] = geminiKey;
-  if (geminiModel) headers["x-gemini-model"] = geminiModel;
-  if (deepseekKey) headers["x-deepseek-key"] = deepseekKey;
-  if (serpApiKey) headers["x-serpapi-key"] = serpApiKey;
-  if (searchApiKey) headers["x-searchapi-key"] = searchApiKey;
-  if (apifyToken) headers["x-apify-key"] = apifyToken;
-
-  return headers;
 }
 
 /**
@@ -1101,6 +1082,19 @@ export function useTravelApp() {
     [dismissPassPrompt, executeFetch]
   );
 
+  /** Remembers the A to B inputs without starting a new swipe search. */
+  const rememberStopoverRequest = useCallback((request: StopoverRequest) => {
+    const nextBrief: TripBrief = {
+      ...briefRef.current,
+      destinationIata: request.destination.iata,
+      minStopoverNights: request.minStopoverNights,
+      maxStopoverNights: request.maxStopoverNights,
+    };
+    briefRef.current = nextBrief;
+    setBrief(nextBrief);
+    saveTripBrief(nextBrief, userRef.current?.email);
+  }, []);
+
   const loadDemoBrief = useCallback(async () => {
     await submitBrief(DEMO_TRIP_BRIEF);
   }, [submitBrief]);
@@ -1481,6 +1475,7 @@ export function useTravelApp() {
     lastGroundingMode,
     lastPassPrompt,
     submitBrief,
+    rememberStopoverRequest,
     loadDemoBrief,
     swipeRight,
     swipeLeft,

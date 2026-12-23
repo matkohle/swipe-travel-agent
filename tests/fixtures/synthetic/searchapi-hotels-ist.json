@@ -1,0 +1,190 @@
+{
+  "live": false,
+  "note": "Synthetic: shaped after provider docs, values invented",
+  "status": 200,
+  "body": {
+    "search_metadata": {
+      "id": "search_SYNTHETIC_SA_HOTELS",
+      "status": "Success",
+      "created_at": "2026-12-23T10:00:00Z",
+      "request_time_taken": 1.2,
+      "total_time_taken": 1.3,
+      "request_url": "https://www.google.com/travel/flights",
+      "html_url": "https://www.searchapi.io/api/v1/searches/search_SYNTHETIC_SA_HOTELS.html",
+      "json_url": "https://www.searchapi.io/api/v1/searches/search_SYNTHETIC_SA_HOTELS"
+    },
+    "search_parameters": {
+      "engine": "google_hotels",
+      "q": "Istanbul hotels",
+      "check_in_date": "2027-03-01",
+      "check_out_date": "2027-03-04",
+      "currency": "EUR",
+      "adults": "1"
+    },
+    "search_information": {
+      "total_results": 4
+    },
+    "properties": [
+      {
+        "type": "hotel",
+        "property_token": "SYNTHETIC_SA_HOTEL_1",
+        "name": "Galata Lantern House",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_1",
+        "description": "Invented property for tests.",
+        "gps_coordinates": {
+          "latitude": 41.0256,
+          "longitude": 28.9741
+        },
+        "city": "Istanbul",
+        "country": "TR",
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "price_per_night": {
+          "price": "€64",
+          "extracted_price": 64,
+          "price_before_taxes": "€56",
+          "extracted_price_before_taxes": 56
+        },
+        "total_price": {
+          "price": "€192",
+          "extracted_price": 192,
+          "price_before_taxes": "€168",
+          "extracted_price_before_taxes": 168
+        },
+        "hotel_class": "3-star hotel",
+        "extracted_hotel_class": 3,
+        "rating": 4.4,
+        "reviews": 812,
+        "amenities": [
+          "Free Wi-Fi"
+        ],
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ]
+      },
+      {
+        "type": "hotel",
+        "property_token": "SYNTHETIC_SA_HOTEL_2",
+        "name": "Bosphorus Quill Hotel",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_2",
+        "description": "Invented property for tests.",
+        "gps_coordinates": {
+          "latitude": 41.0422,
+          "longitude": 29.0083
+        },
+        "city": "Istanbul",
+        "country": "TR",
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "price_per_night": {
+          "price": "€118",
+          "extracted_price": 118,
+          "price_before_taxes": "€103",
+          "extracted_price_before_taxes": 103
+        },
+        "total_price": {
+          "price": "€354",
+          "extracted_price": 354,
+          "price_before_taxes": "€309",
+          "extracted_price_before_taxes": 309
+        },
+        "hotel_class": "4-star hotel",
+        "extracted_hotel_class": 4,
+        "rating": 4.6,
+        "reviews": 1503,
+        "amenities": [
+          "Free Wi-Fi"
+        ],
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ]
+      },
+      {
+        "type": "hotel",
+        "property_token": "SYNTHETIC_SA_HOTEL_3",
+        "name": "Sultanahmet Fig Court",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_3",
+        "description": "Invented property for tests.",
+        "gps_coordinates": {
+          "latitude": 41.0054,
+          "longitude": 28.9768
+        },
+        "city": "Istanbul",
+        "country": "TR",
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "price_per_night": {
+          "price": "€47",
+          "extracted_price": 47,
+          "price_before_taxes": "€41",
+          "extracted_price_before_taxes": 41
+        },
+        "total_price": {
+          "price": "€141",
+          "extracted_price": 141,
+          "price_before_taxes": "€123",
+          "extracted_price_before_taxes": 123
+        },
+        "hotel_class": "3-star hotel",
+        "extracted_hotel_class": 3,
+        "rating": 4.1,
+        "reviews": 366,
+        "amenities": [
+          "Free Wi-Fi"
+        ],
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ]
+      },
+      {
+        "type": "hotel",
+        "property_token": "SYNTHETIC_SA_HOTEL_4",
+        "name": "Pera Meridian Suites",
+        "link": "https://www.google.com/travel/hotels/entity/SYNTHETIC_4",
+        "description": "Invented property for tests.",
+        "gps_coordinates": {
+          "latitude": 41.0319,
+          "longitude": 28.9751
+        },
+        "city": "Istanbul",
+        "country": "TR",
+        "check_in_time": "2:00 PM",
+        "check_out_time": "12:00 PM",
+        "price_per_night": {
+          "price": "€96",
+          "extracted_price": 96,
+          "price_before_taxes": "€84",
+          "extracted_price_before_taxes": 84
+        },
+        "total_price": {
+          "price": "€288",
+          "extracted_price": 288,
+          "price_before_taxes": "€252",
+          "extracted_price_before_taxes": 252
+        },
+        "hotel_class": "4-star hotel",
+        "extracted_hotel_class": 4,
+        "rating": 4.3,
+        "reviews": 974,
+        "amenities": [
+          "Free Wi-Fi"
+        ],
+        "images": [
+          {
+            "thumbnail": "https://lh5.googleusercontent.com/p/SYNTHETIC",
+            "original": "https://lh5.googleusercontent.com/p/SYNTHETIC"
+          }
+        ]
+      }
+    ]
+  }
+}

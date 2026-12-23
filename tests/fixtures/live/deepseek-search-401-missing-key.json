@@ -1,0 +1,14 @@
+{
+  "capturedAt": "2026-12-23",
+  "live": true,
+  "request": "POST https://api.deepseek.com/v1/tools/search (no Authorization header)",
+  "status": 401,
+  "body": {
+    "error": {
+      "message": "Authentication Fails (missing key)",
+      "type": "authentication_error",
+      "param": null,
+      "code": "authentication_error"
+    }
+  }
+}
