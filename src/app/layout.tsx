@@ -1,5 +1,6 @@
 import type { Metadata, Viewport } from "next";
 import { Archivo } from "next/font/google";
+import { HOME_DESCRIPTION, HOME_TITLE, shareMetadata } from "@/lib/poster/shareMetadata";
 import "./globals.css";
 
 /** SIL Open Font License. The width axis is what stretches a place name to its poster. */
@@ -11,8 +12,8 @@ const archivo = Archivo({
 });
 
 export const metadata: Metadata = {
-  title: "Drift: swipe your next trip",
-  description: "Swipe your next trip. Honest prices. No sign-up.",
+  metadataBase: new URL("https://swipe-travel-agent.vercel.app"),
+  ...shareMetadata(HOME_TITLE, HOME_DESCRIPTION, "/"),
   applicationName: "Drift",
   appleWebApp: {
     capable: true,

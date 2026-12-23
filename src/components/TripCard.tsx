@@ -14,10 +14,13 @@ const nameSize = (width: number) => (width > 700 ? 148 : 84);
 export function TripCard({
   card,
   reason,
+  noPrice,
   onOpenDetails,
 }: {
   card: ItineraryCard;
   reason: string;
+  /** Shown with the number of nights in place of the price, when there is none. */
+  noPrice?: string;
   onOpenDetails: () => void;
 }) {
   return (
@@ -35,9 +38,11 @@ export function TripCard({
         <div className="mt-1 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="t-title-2 tabular-nums">
-              {getPriceRanges(card).exclRangeLabel}
+              {noPrice
+                ? `${card.stay.nights} ${card.stay.nights === 1 ? "night" : "nights"}`
+                : getPriceRanges(card).exclRangeLabel}
             </p>
-            <p className="t-footnote t-secondary">{describeCardPrice(card)}</p>
+            <p className="t-footnote t-secondary">{noPrice ?? describeCardPrice(card)}</p>
           </div>
           <button
             type="button"

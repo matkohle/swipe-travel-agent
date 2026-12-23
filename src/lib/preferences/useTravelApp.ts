@@ -71,6 +71,7 @@ import {
   hasAccountTrips,
   moveVisitorDataToAccount,
 } from "@/lib/preferences/visitorData";
+import { suggestBrief, takeStart } from "@/lib/together/device";
 
 export type AppTab = "deck" | "stopover" | "saved" | "profile";
 export type ProfileSection = "taste" | "been-there" | "settings" | "advanced";
@@ -304,6 +305,8 @@ export function useTravelApp() {
   );
 
   const [lastSwipe, setLastSwipe] = useState<LastSwipe | null>(null);
+  /** The search with the dates of a shared round, until the person decides on it. */
+  const [suggestedBrief, setSuggestedBrief] = useState<TripBrief | null>(null);
 
   // Refs prevent stale closures across rapid swipes, auth transitions, and background prefetches
   const userRef = useRef<GoogleUserSession | null>(null);
@@ -674,6 +677,12 @@ export function useTravelApp() {
       userRef.current = sessionUser;
       setUser(sessionUser);
       openWorkspace(sessionUser?.email ?? null);
+      const start = takeStart();
+      if (start) {
+        setSuggestedBrief(
+          suggestBrief(briefRef.current, start, hasCompletedOnboardingRef.current)
+        );
+      }
       setIsHydrated(true);
     }
 
@@ -1438,6 +1447,8 @@ export function useTravelApp() {
 
   return {
     isHydrated,
+    suggestedBrief,
+    clearSuggestedBrief: useCallback(() => setSuggestedBrief(null), []),
     activeTab,
     setActiveTab: showTab,
     profileSection,
