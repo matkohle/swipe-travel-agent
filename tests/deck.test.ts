@@ -114,7 +114,7 @@ describe("without a budget", () => {
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
     assert.equal(
       reasonOf(itineraries[0], { totalBudget: 100 }),
-      `About €${costs[0] - 100} over your €100 budget, even with the cheapest stay.`
+      `About €${costs[0]} with the cheapest stay and activities: €${costs[0] - 100} over budget.`
     );
   });
 });

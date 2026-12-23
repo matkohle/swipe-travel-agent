@@ -222,7 +222,7 @@ describe("when little fits the budget", () => {
     assert.match(notice ?? "", /Offline demo mode\./);
     for (const card of itineraries) {
       assert.equal(card.budgetDelta, 300 - card.estimatedTotal);
-      assert.match(card.whyThisFits, /over your €300 budget/);
+      assert.match(card.whyThisFits, /€[\d,]+ over budget\.$/);
     }
   });
 

@@ -101,6 +101,11 @@ export function TripBriefForm({
   const hasDateProblem =
     isExact && findDateProblem(draft.startDate, draft.endDate) !== null;
 
+  // A search from last month can hold a window that is no longer offered.
+  const windows = [
+    ...new Set([...getTravelWindows(), initialBrief.flexibleWindow]),
+  ];
+
   const toggleKind = (kind: TripKind) =>
     change({
       tripKinds: draft.tripKinds.includes(kind)
@@ -137,7 +142,7 @@ export function TripBriefForm({
             onClick={onClose}
             autoFocus
             aria-label="Close without changes"
-            className="flex h-[48px] w-[48px] items-center justify-center cursor-pointer"
+            className="flex h-[48px] w-[48px] items-center justify-center -outline-offset-4 cursor-pointer"
           >
             <X className="h-5 w-5" strokeWidth={2.2} aria-hidden="true" />
           </button>
@@ -156,7 +161,7 @@ export function TripBriefForm({
 
           <Section title="When">
             <div className="flex flex-wrap gap-2">
-              {getTravelWindows().map((option) => (
+              {windows.map((option) => (
                 <Chip
                   key={option}
                   isActive={!isExact && draft.flexibleWindow === option}
@@ -181,12 +186,15 @@ export function TripBriefForm({
                 Exact dates
               </Chip>
             </div>
+            <div className="-mx-3.5">
             {isExact ? (
+              <div className="px-3.5">
               <ExactDates
                 startDate={draft.startDate}
                 endDate={draft.endDate}
                 onChange={change}
               />
+              </div>
             ) : (
               <StepperRow
                 title="Nights"
@@ -207,6 +215,7 @@ export function TripBriefForm({
               hasDivider={false}
               onChange={(travelers) => change({ travelers })}
             />
+            </div>
           </Section>
 
           <Section title="Kind of trip">

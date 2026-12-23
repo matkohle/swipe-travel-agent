@@ -198,7 +198,7 @@ export function ItineraryDetailSheet({
                 onClick={onClose}
                 autoFocus
                 aria-label="Close trip details"
-                className="flex h-[48px] w-[48px] shrink-0 items-center justify-center cursor-pointer"
+                className="flex h-[48px] w-[48px] shrink-0 items-center justify-center -outline-offset-4 cursor-pointer"
               >
                 <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
               </button>

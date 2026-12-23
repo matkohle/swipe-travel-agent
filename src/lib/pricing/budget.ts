@@ -59,6 +59,6 @@ export function describeBudgetGap(
   );
   const fitting = shown.length - over.length;
   return fitting === 0
-    ? `No trip we found fits ${limit}. The cheapest for your search start about ${gap} over budget, even with the cheapest stay.`
+    ? `No trip we found fits ${limit}. The cheapest for your search start about ${gap} over budget.`
     : `Only ${fitting} of these trips ${fitting === 1 ? "fits" : "fit"} ${limit}. The others are the next cheapest, starting about ${gap} over budget with the cheapest stay.`;
 }

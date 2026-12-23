@@ -218,13 +218,10 @@ export function SwipeDeck({
   useEffect(() => {
     if (!isInteractive) return;
     const handleKeyDown = (e: KeyboardEvent) => {
-      const target = e.target as HTMLElement | null;
-      if (
-        e.metaKey || e.ctrlKey || e.altKey ||
-        target?.closest("input, textarea, select, [contenteditable]")
-      ) {
-        return;
-      }
+      const isTyping =
+        e.target instanceof Element &&
+        e.target.closest("input, textarea, select, [contenteditable]") !== null;
+      if (isTyping || e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === "ArrowLeft") swipe("left");
       else if (e.key === "ArrowRight") swipe("right");
       else if (e.key === "ArrowUp" && topCard) onOpenDetails(topCard);

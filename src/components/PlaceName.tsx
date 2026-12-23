@@ -68,7 +68,7 @@ export function PlaceName({
       <span
         ref={textRef}
         className="inline-block whitespace-nowrap font-extrabold"
-        style={{ lineHeight: 1.08, letterSpacing: "-0.02em" }}
+        style={{ marginLeft: "-0.04em", lineHeight: 1.08, letterSpacing: "-0.02em" }}
       >
         {name}
       </span>

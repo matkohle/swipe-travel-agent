@@ -18,11 +18,9 @@
 
   --label: #14181b;                 /* ink */
   --label-2: rgba(20, 24, 27, 0.72);
-  --label-4: rgba(20, 24, 27, 0.2);
   --placeholder: rgba(20, 24, 27, 0.72);
   --separator: rgba(20, 24, 27, 0.2);
 
-  --fill: rgba(20, 24, 27, 0.16);
   --fill-2: rgba(20, 24, 27, 0.07);
   --switch-off: #b4bcc1;
 
@@ -61,7 +59,6 @@
 
   /* Motion */
   --ease-sheet: cubic-bezier(0.32, 0.72, 0, 1);
-  --dur-base: 0.35s;
   --dur-fast: 0.15s;
 }
 
@@ -72,10 +69,8 @@
     --bg-cell: #1a1f22;
     --label: #f2f5f6;
     --label-2: rgba(242, 245, 246, 0.7);
-    --label-4: rgba(242, 245, 246, 0.24);
     --placeholder: rgba(242, 245, 246, 0.7);
     --separator: rgba(242, 245, 246, 0.2);
-    --fill: rgba(242, 245, 246, 0.22);
     --fill-2: rgba(242, 245, 246, 0.1);
     --switch-off: #4a545b;
     --action: #f2f5f6;
@@ -97,10 +92,8 @@
   --bg-cell: #1a1f22;
   --label: #f2f5f6;
   --label-2: rgba(242, 245, 246, 0.7);
-  --label-4: rgba(242, 245, 246, 0.24);
   --placeholder: rgba(242, 245, 246, 0.7);
   --separator: rgba(242, 245, 246, 0.2);
-  --fill: rgba(242, 245, 246, 0.22);
   --fill-2: rgba(242, 245, 246, 0.1);
   --switch-off: #4a545b;
   --action: #f2f5f6;
@@ -294,14 +287,6 @@
     transform: translateX(20px);
   }
 
-  .sheet-grabber {
-    width: 36px;
-    height: 5px;
-    margin: 0 auto 12px;
-    border-radius: var(--radius-pill);
-    background: var(--label-4);
-  }
-
   .pt-safe {
     padding-top: env(safe-area-inset-top);
   }
@@ -322,9 +307,11 @@
   }
 }
 
-:focus-visible {
-  outline: 3px solid var(--accent);
-  outline-offset: 2px;
+@layer base {
+  :focus-visible {
+    outline: 3px solid var(--accent);
+    outline-offset: 2px;
+  }
 }
 
 /* ---------- Accessibility Overrides ---------- */

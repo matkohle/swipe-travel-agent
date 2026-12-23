@@ -34,13 +34,15 @@ const joinTwo = (words: string[]) => words.slice(0, 2).join(" and ");
 
 function describeCostProblem(
   cost: TripCost,
-  { totalBudget, currency }: TripBrief
+  { totalBudget, currency, includeActivities }: TripBrief
 ): string | null {
   if (totalBudget === undefined || cost.total <= totalBudget) return null;
   const budget = formatMoney(totalBudget, currency);
   return fitsBudget(cost, totalBudget)
     ? `Fits your ${budget} budget with the cheapest stay.`
-    : `About ${formatMoney(cost.cheapestTotal - totalBudget, currency)} over your ${budget} budget, even with the cheapest stay.`;
+    : `About ${formatMoney(cost.cheapestTotal, currency)} with the cheapest stay${
+        includeActivities ? " and activities" : ""
+      }: ${formatMoney(cost.cheapestTotal - totalBudget, currency)} over budget.`;
 }
 
 function describeMatch(
