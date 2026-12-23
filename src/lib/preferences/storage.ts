@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { renewPastDates } from "@/lib/preferences/tripDates";
 import { readSavedTrip } from "@/lib/pricing/migrate";
 import {
   AccommodationTypeSchema,
@@ -181,7 +182,7 @@ export function hasStoredTripBrief(email?: string | null): boolean {
 export function loadTripBrief(email?: string | null): TripBrief {
   const raw = readStoredJson(getScopedStorageKey("brief", email));
   const parsed = TripBriefSchema.safeParse(raw);
-  return parsed.success ? parsed.data : DEFAULT_TRIP_BRIEF;
+  return parsed.success ? renewPastDates(parsed.data) : DEFAULT_TRIP_BRIEF;
 }
 
 export function saveTripBrief(

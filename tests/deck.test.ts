@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { getBudgetStatus, formatItinerarySummaryText } from "@/components/cardHelpers";
+import { getBudgetFit, formatItinerarySummaryText } from "@/components/cardHelpers";
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
@@ -15,8 +15,9 @@ import {
   loadSavedTrips,
   loadTripBrief,
 } from "@/lib/preferences/storage";
-import { findDateProblem, getTravelWindows } from "@/lib/preferences/tripDates";
-import { getTripCost } from "@/lib/pricing/budget";
+import { findDateProblem, getTravelWindows, renewPastDates } from "@/lib/preferences/tripDates";
+import { describeFit, getTripCost } from "@/lib/pricing/budget";
+import { searchAirports } from "@/lib/constants/airports";
 import {
   ItineraryCardSchema,
   TripBriefSchema,
@@ -92,7 +93,7 @@ describe("without a budget", () => {
     for (const card of itineraries) {
       assert.ok(ItineraryCardSchema.safeParse(card).success);
       assert.ok(!("budgetDelta" in card));
-      assert.equal(getBudgetStatus(card), null);
+      assert.equal(getBudgetFit(card), null);
       assert.doesNotMatch(
         `${reasonOf(card)} ${card.whyThisFits} ${formatItinerarySummaryText(card)}`,
         /(over|under|on|your|fits) [^.]*budget\b|undefined|NaN/i
@@ -111,12 +112,12 @@ describe("without a budget", () => {
 
   test("a budget of 100 is allowed and shows the cheapest with the gap", () => {
     const { itineraries, notice } = search({ totalBudget: 100 }, 4);
-    assert.match(notice ?? "", /None of these trips fits €100/);
+    assert.match(notice ?? "", /None of these trips is likely to fit €100/);
     const costs = itineraries.map((card) => getTripCost(card).cheapestTotal);
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
     assert.equal(
       reasonOf(itineraries[0], { totalBudget: 100 }),
-      `About €${costs[0]} with the cheapest stay: €${costs[0] - 100} over budget.`
+      `€${getTripCost(itineraries[0]).cheapestLow} – €${getTripCost(itineraries[0]).cheapestHigh} with the cheapest stay: over your €100.`
     );
   });
 });
@@ -205,7 +206,7 @@ describe("the one reason on a card", () => {
   test("puts the budget first when it is a problem", () => {
     const { total, cheapestTotal } = getTripCost(split);
     const tight = Math.round((total + cheapestTotal) / 2);
-    assert.match(reasonOf(split, { totalBudget: tight }), /^€[\d,]+ – €[\d,]+ with the cheapest stay, so your €[\d,]+ can be enough\.$/);
+    assert.match(reasonOf(split, { totalBudget: tight }), /^€[\d,]+ – €[\d,]+ with the cheapest stay: might fit your €[\d,]+\.$/);
     assert.match(reasonOf(split, { totalBudget: total }), /^Good for/);
   });
 });
@@ -249,10 +250,10 @@ describe("start flow", () => {
   });
 
   test("explains unusable dates", () => {
-    assert.match(findDateProblem("2027-05-01") ?? "", /Choose the day/);
-    assert.match(findDateProblem("2027-05-05", "2027-05-05") ?? "", /after/);
-    assert.match(findDateProblem("2027-05-01", "2027-06-01") ?? "", /21 days/);
-    assert.equal(findDateProblem("2027-05-01", "2027-05-22"), null);
+    assert.match(findDateProblem("2027-05-01", "", "2027-01-01") ?? "", /Choose the day/);
+    assert.match(findDateProblem("2027-05-05", "2027-05-05", "2027-01-01") ?? "", /after/);
+    assert.match(findDateProblem("2027-05-01", "2027-06-01", "2027-01-01") ?? "", /21 days/);
+    assert.equal(findDateProblem("2027-05-01", "2027-05-22", "2027-01-01"), null);
   });
 });
 
@@ -266,7 +267,7 @@ test("photos are asked for at a size a phone can use", () => {
 describe("beach season", () => {
   const inMonth = (month: string) => ({
     startDate: `2027-${month}-10`,
-    endDate: `2027-${month}-17`,
+    endDate: `2027-${month}-20`,
     tripKinds: ["beach" as const],
   });
 
@@ -323,37 +324,104 @@ describe("the budget covers flight and stay, like the price on the card", () => 
     );
   });
 
-  test("trips over budget come last, cheapest first, whatever their kind", () => {
-    const costs = search(student).itineraries.map(costOf);
-    const firstOver = costs.findIndex((cost) => cost > 350);
-    assert.ok(costs.slice(firstOver).every((cost) => cost > 350));
-    assert.deepEqual(
-      costs.slice(firstOver),
-      costs.slice(firstOver).sort((a, b) => a - b)
-    );
+  test("the wished kind comes first unless it is far over budget", () => {
+    const seen = new Set<number>();
+    for (const totalBudget of [250, 300, 350, 500]) {
+      const cards = search({ ...student, totalBudget }).itineraries;
+      const groups = cards.map((card) => {
+        const cost = costOf(card);
+        const fits = cost <= totalBudget;
+        if (!kindsOf(card).includes("party")) return fits ? 2 : 3;
+        return fits ? 0 : cost <= totalBudget * 1.5 ? 1 : 3;
+      });
+      assert.deepEqual(groups, [...groups].sort(), String(totalBudget));
+      const farOver = cards.filter((_, index) => groups[index] === 3).map(costOf);
+      assert.deepEqual(farOver, [...farOver].sort((a, b) => a - b));
+      groups.forEach((group) => seen.add(group));
+    }
+    assert.equal(seen.size, 4);
+  });
+
+  test("a card says so when it is not the wished kind, also next to the budget", () => {
+    for (const card of search(student).itineraries) {
+      const saysSo = /^Not what you asked for/.test(reasonOf(card, student));
+      assert.equal(saysSo, !kindsOf(card).includes("party"), card.destinationCity);
+    }
+  });
+
+  test("never says more than the range allows", () => {
+    const say = (low: number, high: number) => describeFit({ low, high }, 350, "EUR");
+    assert.equal(say(100, 350), "fits your €350");
+    assert.equal(say(180, 475), "might fit your €350");
+    assert.equal(say(300, 700), "probably over your €350");
+    assert.equal(say(360, 700), "over your €350");
   });
 });
 
 describe("the day plan", () => {
-  const planFor = (endDate: string) =>
-    search({ startDate: "2027-05-13", endDate }).itineraries;
+  const daysOf = (endDate: string, iata: string) =>
+    search({ startDate: "2027-05-13", endDate })
+      .itineraries.find((card) => card.destinationIata === iata)!
+      .dayByDay.map(({ day, lastDay, title }) => [day, lastDay, /free day/.test(title)]);
 
   test("days nobody planned are one honest block, and the way home is last", () => {
-    for (const card of planFor("2027-05-23")) {
-      const free = card.dayByDay.filter((day) => /free days/.test(day.title));
-      assert.equal(free.length, 1, card.destinationCity);
-      assert.equal(free[0].day, 4);
-      assert.equal(free[0].lastDay, 9);
-      assert.equal(card.dayByDay.at(-1)?.day, 10);
-      assert.ok(ItineraryCardSchema.safeParse(card).success);
-    }
+    assert.deepEqual(daysOf("2027-05-23", "BCN"), [
+      [1, undefined, false],
+      [2, undefined, false],
+      [3, undefined, false],
+      [4, 10, true],
+      [11, undefined, false],
+    ]);
   });
 
-  test("short trips have no free days", () => {
-    for (const card of planFor("2027-05-15")) {
-      assert.deepEqual(card.dayByDay.map(({ day }) => day), [1, 2]);
+  test("a day-long journey takes the first day", () => {
+    const [first, second] = search({ startDate: "2027-01-13", endDate: "2027-01-23" })
+      .itineraries.find((card) => card.destinationIata === "SYD")!.dayByDay;
+    assert.equal(first.title, "On the way");
+    assert.equal(second.day, 2);
+  });
+
+  test("short trips have no free days, and every plan is valid", () => {
+    assert.deepEqual(daysOf("2027-05-15", "BCN").map(([day]) => day), [1, 2, 3]);
+    for (const endDate of ["2027-05-14", "2027-05-17", "2027-06-03"]) {
+      for (const card of search({ startDate: "2027-05-13", endDate }).itineraries) {
+        assert.ok(ItineraryCardSchema.safeParse(card).success);
+        const planned = new Set(card.dayByDay.map(({ day }) => day));
+        assert.ok(card.activities.every(({ day }) => planned.has(day)), card.destinationCity);
+      }
     }
   });
+});
+
+describe("dates that have passed", () => {
+  const today = "2027-03-01";
+  test("cannot be searched", () => {
+    assert.match(findDateProblem("2027-02-28", "2027-03-05", today) ?? "", /has passed/);
+    assert.equal(findDateProblem("2027-03-01", "2027-03-05", today), null);
+  });
+
+  test("a stored search becomes flexible and keeps its length", () => {
+    const old = { ...brief, startDate: "2027-01-10", endDate: "2027-01-17" };
+    const renewed = renewPastDates(old, today);
+    assert.equal(renewed.timeframeMode, "flexible");
+    assert.equal(renewed.flexibleDays, 7);
+    assert.ok(TripBriefSchema.safeParse(renewed).success);
+    assert.equal(renewPastDates(brief, today), brief);
+  });
+});
+
+test("cities are found by their German name", () => {
+  for (const [name, iata] of [["München", "MUC"], ["Wien", "VIE"], ["Mailand", "MXP"], ["Rom", "FCO"]]) {
+    assert.equal(searchAirports(name)[0]?.iata, iata, name);
+  }
+  assert.equal(searchAirports("qqq").length, 0);
+});
+
+test("a beach a day's journey away is not the first idea for four nights", () => {
+  const cards = (endDate: string) =>
+    search({ startDate: "2027-01-13", endDate, tripKinds: ["beach"] }).itineraries;
+  assert.notEqual(cards("2027-01-17")[0].destinationIata, "SYD");
+  assert.equal(cards("2027-01-23")[0].destinationIata, "SYD");
 });
 
 test("a flexible trip of two nights starts on a Friday", () => {

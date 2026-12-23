@@ -90,6 +90,35 @@ export const AIRPORTS: AirportOption[] = [
   { city: "Auckland", country: "New Zealand", iata: "AKL", region: "oceania", defaultCurrency: "USD" },
 ];
 
+/** City names people type in German or the local language. */
+const OTHER_CITY_NAMES: Record<string, string[]> = {
+  MUC: ["münchen", "muenchen"],
+  CGN: ["köln", "koeln"],
+  VIE: ["wien"],
+  ZRH: ["zürich", "zuerich"],
+  GVA: ["genf", "genève"],
+  MXP: ["mailand", "milano"],
+  FCO: ["rom", "roma"],
+  VCE: ["venedig", "venezia"],
+  PRG: ["prag", "praha"],
+  WAW: ["warschau", "warszawa"],
+  KRK: ["krakau"],
+  CPH: ["kopenhagen", "københavn"],
+  LIS: ["lissabon", "lisboa"],
+  BRU: ["brüssel", "bruxelles"],
+  ATH: ["athen"],
+  PEK: ["peking"],
+};
+
+/** True if the text is the start of the city's name, or its airport code. */
+export function isCityName(airport: AirportOption, text: string): boolean {
+  const q = text.trim().toLowerCase();
+  if (q.length < 3) return false;
+  return [airport.city.toLowerCase(), airport.iata.toLowerCase(), ...(OTHER_CITY_NAMES[airport.iata] ?? [])].some(
+    (name) => name.startsWith(q)
+  );
+}
+
 export function searchAirports(query: string, limit = 8): AirportOption[] {
   const q = query.trim().toLowerCase();
   if (!q) {
@@ -105,6 +134,7 @@ export function searchAirports(query: string, limit = 8): AirportOption[] {
     if (cityLower === q) score += 90;
     else if (cityLower.startsWith(q)) score += 60;
     else if (cityLower.includes(q)) score += 35;
+    if (score === 0 && isCityName(airport, q)) score += 80;
     if (countryLower.startsWith(q)) score += 30;
     else if (countryLower.includes(q)) score += 15;
     return { airport, score };

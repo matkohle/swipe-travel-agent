@@ -2330,6 +2330,12 @@ function isDestinationExcluded(
 
 /** Beyond this distance a trip of three days or less is not worth the journey. */
 const LONG_HAUL_KM = 5000;
+/** Beyond this distance the journey takes about a day each way. */
+const DAY_LONG_JOURNEY_KM = 10_000;
+/** Shortest stay for which such a journey is suggested early. */
+const MIN_NIGHTS_FAR_AWAY = 8;
+/** How far over budget a trip of the wished kind may be and still come early. */
+const NEARLY_FITS = 1.5;
 
 interface TripDates {
   startDate: string;
@@ -2346,6 +2352,7 @@ interface PricedTrip {
   activities: ActivityItem[];
   cost: TripCost;
   isLongHaul: boolean;
+  isDayLongJourney: boolean;
 }
 
 interface RankedTrip extends PricedTrip {
@@ -2407,15 +2414,17 @@ function priceTemplate(
     currency,
   });
   const stay = defaultStay(stayOptions);
+  const isDayLongJourney = routeDistanceKm(route) > DAY_LONG_JOURNEY_KM;
+  const { days: planDays } = schedulePlans(
+    template.dayPlans.length,
+    durationDays,
+    isDayLongJourney
+  );
   const activities: ActivityItem[] = brief.includeActivities
     ? template.activities.map((activity) => ({
         id: activity.idSuffix,
         title: activity.title,
-        // The last prepared day moves to the end of a longer trip.
-        day:
-          activity.day >= template.dayPlans.length
-            ? durationDays
-            : Math.min(activity.day, durationDays),
+        day: planDays[Math.min(activity.day, planDays.length) - 1],
         timeOfDay: activity.timeOfDay,
         durationText: activity.durationText,
         description: activity.description,
@@ -2440,6 +2449,7 @@ function priceTemplate(
     activities,
     cost: getTripCost({ flight, stay, stayOptions }),
     isLongHaul: routeDistanceKm(route) > LONG_HAUL_KM,
+    isDayLongJourney,
   };
 }
 
@@ -2567,40 +2577,64 @@ function selectWildcardCandidate(
 }
 
 /**
- * The prepared days, with the last one kept for the way home. Days nobody planned
- * become one block of free days instead of made-up filler.
+ * On which day of the trip each prepared day falls. A trip of four nights has five
+ * days, the last prepared one is the way home, and a day-long journey takes day one.
  */
+function schedulePlans(
+  planCount: number,
+  nights: number,
+  isDayLongJourney: boolean
+): { days: number[]; free: { from: number; to: number } | null } {
+  const lastDay = Math.min(30, nights + 1);
+  const first = isDayLongJourney && lastDay > planCount ? 2 : 1;
+  const days = Array.from({ length: planCount }, (_, index) => first + index).filter(
+    (day) => day <= lastDay
+  );
+  const from = first + planCount - 1;
+  if (from >= lastDay) return { days, free: null };
+  days[planCount - 1] = lastDay;
+  return { days, free: { from, to: lastDay - 1 } };
+}
+
+/** Days nobody planned become one block of free days instead of made-up filler. */
 function buildDayByDay(
-  template: OfflineTemplate,
-  durationDays: number,
+  trip: PricedTrip,
+  nights: number,
   includedActivityIds: Set<string>,
   cardPrefix: string
 ): DayPlan[] {
-  const plans = template.dayPlans;
-  const freeDays = durationDays - plans.length;
-  const days = plans.slice(0, durationDays).map((plan, index) => ({
-    day: freeDays > 0 && index === plans.length - 1 ? durationDays : index + 1,
-    title: plan.title,
-    summary: plan.summary,
-    neighborhoods: plan.neighborhoods,
-    activityIds: plan.activitySuffixes
+  const { dayPlans } = trip.template;
+  const { days, free } = schedulePlans(dayPlans.length, nights, trip.isDayLongJourney);
+  const plans: DayPlan[] = days.map((day, index) => ({
+    day,
+    title: dayPlans[index].title,
+    summary: dayPlans[index].summary,
+    neighborhoods: dayPlans[index].neighborhoods,
+    activityIds: dayPlans[index].activitySuffixes
       .map((suffix) => `${cardPrefix}-${suffix}`)
       .filter((id) => includedActivityIds.has(id)),
   }));
-  if (freeDays <= 0) return days;
-  const firstFree = plans.length;
-  return [
-    ...days.slice(0, -1),
-    {
-      day: firstFree,
-      ...(freeDays > 1 ? { lastDay: firstFree + freeDays - 1 } : {}),
-      title: freeDays === 1 ? "A free day" : `${freeDays} free days`,
+  if (days[0] === 2) {
+    plans.push({
+      day: 1,
+      title: "On the way",
+      summary: "The journey takes about a day, so the plan starts on day 2.",
+      neighborhoods: [],
+      activityIds: [],
+    });
+  }
+  if (free) {
+    const count = free.to - free.from + 1;
+    plans.push({
+      day: free.from,
+      ...(count > 1 ? { lastDay: free.to } : {}),
+      title: count === 1 ? "A free day" : `${count} free days`,
       summary: "Nothing planned. Go back to what you liked, or do nothing.",
       neighborhoods: [],
       activityIds: [],
-    },
-    days[days.length - 1],
-  ];
+    });
+  }
+  return plans.sort((a, b) => a.day - b.day);
 }
 
 interface BuildOfflineCardParams {
@@ -2658,11 +2692,16 @@ function buildOfflineCard({
     kinds: template.kinds,
     climate: template.climate,
     pace: template.pace,
-    honestTradeOff:
+    honestTradeOff: [
+      trip.isDayLongJourney &&
+        `Getting there takes about a day each way, a lot for ${durationDays} nights.`,
       template.kinds.includes("beach") &&
-      isBeachSeason(template.iata, startDate) === false
-        ? `It is usually too cold to swim at this time of year, so skip the swimming in the plan. ${template.honestTradeOff}`
-        : template.honestTradeOff,
+        isBeachSeason(template.iata, startDate) === false &&
+        "It is usually too cold to swim at this time of year, so skip the swimming in the plan.",
+      template.honestTradeOff,
+    ]
+      .filter(Boolean)
+      .join(" "),
     whyThisFits: getTripReason({
       kinds: template.kinds,
       styles: template.styles,
@@ -2684,7 +2723,7 @@ function buildOfflineCard({
     stayOptions,
     activities,
     dayByDay: buildDayByDay(
-      template,
+      trip,
       durationDays,
       new Set(activities.map((activity) => activity.id)),
       cardId
@@ -2765,11 +2804,12 @@ export function generateOfflineBatch(
     },
   });
 
-  /** 2 for a match, 1 for a beach in the cold season, 0 for no match. */
-  const kindMatch = ({ template }: PricedTrip) => {
+  /** 2 for a match, 1 for a cold beach or a journey too long for the stay, 0 for no match. */
+  const kindMatch = ({ template, isDayLongJourney }: PricedTrip) => {
     if (brief.tripKinds.length === 0) return 2;
     const matches = brief.tripKinds.filter((kind) => template.kinds.includes(kind));
     if (matches.length === 0) return 0;
+    if (isDayLongJourney && dates.durationDays < MIN_NIGHTS_FAR_AWAY) return 1;
     const isOnlyColdBeach =
       matches.every((kind) => kind === "beach") &&
       isBeachSeason(template.iata, dates.startDate) === false;
@@ -2801,14 +2841,25 @@ export function generateOfflineBatch(
 
   const isWishedRegion = (trip: PricedTrip) =>
     Number(trip.template.region === brief.preferredRegion);
-  const fitting = ranked.filter((t) => fitsBudget(t.cost, brief.totalBudget));
-  const cheapestOver = ranked
-    .filter((trip) => !fitsBudget(trip.cost, brief.totalBudget))
-    .sort(
-      (a, b) =>
-        isWishedRegion(b) - isWishedRegion(a) ||
-        a.cost.cheapestTotal - b.cost.cheapestTotal
-    );
+  const fits = (trip: PricedTrip) => fitsBudget(trip.cost, brief.totalBudget);
+  const isWished = (trip: PricedTrip) =>
+    brief.tripKinds.length === 0 || kindMatch(trip) > 0;
+  const isNearlyFitting = (trip: PricedTrip) =>
+    trip.cost.cheapestTotal <= (brief.totalBudget ?? Infinity) * NEARLY_FITS;
+  const byCost = (a: PricedTrip, b: PricedTrip) =>
+    isWishedRegion(b) - isWishedRegion(a) ||
+    a.cost.cheapestTotal - b.cost.cheapestTotal;
+
+  // The wished kind first, unless it is far too expensive. Then what else fits.
+  const fitting = ranked.filter((trip) => fits(trip) && isWished(trip));
+  const over = ranked.filter((trip) => !fits(trip)).sort(byCost);
+  const isEarly = (trip: PricedTrip) =>
+    brief.tripKinds.length > 0 && isWished(trip) && isNearlyFitting(trip);
+  const others = [
+    ...over.filter(isEarly),
+    ...ranked.filter((trip) => fits(trip) && !isWished(trip)),
+    ...over.filter((trip) => !isEarly(trip)),
+  ];
 
   const targetCount = Math.max(1, count);
   // Someone who asked for a kind of trip gets that kind, not a surprise.
@@ -2833,13 +2884,13 @@ export function generateOfflineBatch(
       wildcardReason: wildcard.wildcardReason,
     });
   }
-  for (const trip of cheapestOver.slice(0, targetCount - selected.length)) {
+  for (const trip of others.slice(0, targetCount - selected.length)) {
     selected.push({ trip });
   }
 
   const notice = [
     describeBudgetGap(
-      selected.map(({ trip }) => trip.cost),
+      ranked.map((trip) => trip.cost),
       brief.totalBudget,
       brief.currency
     ),

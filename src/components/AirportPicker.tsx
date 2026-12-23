@@ -2,7 +2,7 @@
 
 import React, { useId, useMemo, useRef, useState } from "react";
 import { Check, MapPin, Search, X } from "lucide-react";
-import { AIRPORTS, searchAirports, type AirportOption } from "@/lib/constants/airports";
+import { AIRPORTS, isCityName, searchAirports, type AirportOption } from "@/lib/constants/airports";
 
 interface AirportPickerProps {
   /** Selected airport. Undefined shows an empty field. */
@@ -49,17 +49,13 @@ export function AirportPicker({
     setActiveIndex(index);
     document.getElementById(optionId(index))?.scrollIntoView({ block: "nearest" });
   };
-  /** Someone who typed a city and goes on to the next field meant that city. */
-  const selectTyped = () => {
-    const typed = query.trim().toLowerCase();
+  /** Text without a chosen airport. A form must not go on with the one from before. */
+  const isUnresolved = isOpen && query.trim() !== "";
+  /** Someone who typed a city and goes on to the next field meant the best match. */
+  const leave = () => {
     const [best] = suggestions;
-    if (
-      typed.length >= 3 &&
-      best &&
-      (best.city.toLowerCase().startsWith(typed) || best.iata.toLowerCase() === typed)
-    ) {
-      onChange(best);
-    }
+    if (isUnresolved && best && isCityName(best, query)) select(best);
+    else if (!isUnresolved) setIsOpen(false);
   };
   const select = (airport: AirportOption) => {
     onChange(airport);
@@ -71,8 +67,8 @@ export function AirportPicker({
       <div
         onBlur={(e) => {
           if (!e.currentTarget.contains(e.relatedTarget as Node | null)) {
-            if (isOpen && !isInitiallyOpen) selectTyped();
-            setIsOpen(false);
+            if (isInitiallyOpen) setIsOpen(false);
+            else leave();
           }
         }}
         onKeyDown={(e) => {
@@ -101,7 +97,9 @@ export function AirportPicker({
             aria-label={label}
             autoComplete="off"
             value={text}
-            onFocus={open}
+            onFocus={() => !isUnresolved && open()}
+            data-unresolved={isUnresolved || undefined}
+            aria-invalid={(isUnresolved && suggestions.length === 0) || undefined}
             aria-activedescendant={
               isOpen && suggestions[activeIndex] ? optionId(activeIndex) : undefined
             }
@@ -157,7 +155,7 @@ export function AirportPicker({
           >
             {suggestions.length === 0 ? (
               <div className="px-4 py-3 t-subhead t-secondary">
-                No matching airports found. Try a major city or 3-letter IATA code.
+                No airport found for that. Try a bigger city nearby.
               </div>
             ) : (
               suggestions.map((airport, index) => {

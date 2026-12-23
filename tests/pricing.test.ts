@@ -5,7 +5,7 @@ import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts
 import { generateItineraries, rankByBudget } from "@/lib/ai/providerRouter";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import { loadSavedTrips, DEFAULT_TRIP_BRIEF } from "@/lib/preferences/storage";
-import { getBudgetStatus } from "@/components/cardHelpers";
+import { getBudgetFit } from "@/components/cardHelpers";
 import { getTripCost } from "@/lib/pricing/budget";
 import { estimateFlight } from "@/lib/pricing/flight";
 import { AI_PRICE_LABEL } from "@/lib/pricing/price";
@@ -218,12 +218,13 @@ describe("when little fits the budget", () => {
       itineraries.map((card) => getTripCost(card).cheapestTotal),
       all.slice(0, 4)
     );
-    assert.match(notice ?? "", /None of these trips fits €300/);
-    assert.ok(notice?.includes(`€${all[0] - 300} over budget`));
+    assert.match(notice ?? "", /None of these trips is likely to fit €300/);
+    const cheapest = getTripCost(itineraries[0]);
+    assert.ok(notice?.includes(`€${cheapest.cheapestLow} – €${cheapest.cheapestHigh}`));
     assert.match(notice ?? "", /Offline demo mode\./);
     for (const card of itineraries) {
       assert.equal(card.budgetDelta, 300 - card.estimatedTotal);
-      assert.match(getBudgetStatus(card)?.label ?? "", /€[\d,]+ over budget$/);
+      assert.match(getBudgetFit(card) ?? "", /over your €300$/);
     }
   });
 
