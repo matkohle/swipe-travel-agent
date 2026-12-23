@@ -59,8 +59,8 @@ export function DeleteAccountSection({
               </p>
               <p className="t-footnote t-secondary break-words">
                 {email
-                  ? `This signs out ${email} and permanently deletes your saved trips, taste profile, search settings and API keys from this browser.`
-                  : "This permanently deletes the saved trips, taste profile and search settings in this browser. Data of a Drift account is not touched."}{" "}
+                  ? `This signs out ${email} and permanently deletes your saved trips, taste profile, search settings, marked countries and API keys from this browser.`
+                  : "This permanently deletes the saved trips, taste profile, search settings and marked countries in this browser. Data of a Drift account is not touched."}{" "}
                 You can&apos;t undo this.
               </p>
               <p className="t-footnote t-secondary">
