@@ -47,7 +47,7 @@ function Choice({
     <button
       type="button"
       onClick={onClick}
-      className="flex min-h-[50px] w-full items-center justify-between gap-3 border-b px-1 text-left t-title-2 cursor-pointer hover:bg-[var(--fill-2)] active:bg-[var(--fill-2)]"
+      className="flex min-h-[50px] w-full items-center justify-between gap-3 border-b text-left t-title-2 cursor-pointer hover:bg-[var(--fill-2)] active:bg-[var(--fill-2)]"
       style={{ borderColor: "var(--separator)" }}
     >
       {children}
@@ -112,7 +112,7 @@ export function StartFlow({
 
   const people = brief.travelers === 1 ? "1 person" : `${brief.travelers} people`;
   const length =
-    brief.timeframeMode === "exact" ? "" : `, ${brief.flexibleDays} days`;
+    brief.timeframeMode === "exact" ? "" : `, ${brief.flexibleDays} nights`;
   const budget =
     brief.totalBudget === undefined
       ? "no budget"
@@ -128,7 +128,7 @@ export function StartFlow({
           <button
             type="button"
             onClick={() => onStep((step - 1) as StartStep)}
-            className="-ml-1 flex min-h-[44px] items-center gap-1.5 px-1 t-subhead font-semibold cursor-pointer"
+            className="flex min-h-[44px] items-center gap-1.5 t-subhead font-semibold cursor-pointer"
           >
             <ArrowLeft className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
             Back
@@ -224,7 +224,7 @@ export function StartFlow({
           <button
             type="button"
             onClick={onEditExtras}
-            className="mt-4 flex min-h-[44px] items-center justify-between gap-3 px-1 text-left t-subhead cursor-pointer"
+            className="mt-4 flex min-h-[44px] items-center justify-between gap-3 text-left t-subhead cursor-pointer"
           >
             <span>
               For {people}

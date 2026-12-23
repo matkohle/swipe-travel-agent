@@ -17,7 +17,6 @@ import {
 } from "lucide-react";
 import {
   COMFORT_LABELS,
-  CLIMATE_LABELS,
   ItineraryCard,
   PACE_LABELS,
   formatMoney,
@@ -197,6 +196,7 @@ export function ItineraryDetailSheet({
               <button
                 type="button"
                 onClick={onClose}
+                autoFocus
                 aria-label="Close trip details"
                 className="flex h-[48px] w-[48px] shrink-0 items-center justify-center cursor-pointer"
               >
@@ -245,10 +245,8 @@ export function ItineraryDetailSheet({
               <dd className="t-body">{card.honestTradeOff}</dd>
             </div>
             <div>
-              <dt className="t-title-3">Weather and pace</dt>
-              <dd className="t-body">
-                {CLIMATE_LABELS[card.climate]}, {PACE_LABELS[card.pace].toLowerCase()} pace
-              </dd>
+              <dt className="t-title-3">Pace</dt>
+              <dd className="t-body">{PACE_LABELS[card.pace]}</dd>
             </div>
           </dl>
 
@@ -351,7 +349,7 @@ export function ItineraryDetailSheet({
             )}
 
             <div className="t-caption-1 t-secondary">
-              {card.flight.departureDate} → {card.flight.returnDate} ·{" "}
+              {formatDateRange(card.flight.departureDate, card.flight.returnDate)} ·{" "}
               {formatPriceSource(card.flight.price)}
             </div>
 
@@ -641,8 +639,8 @@ export function ItineraryDetailSheet({
             )}
 
             <div className="t-caption-1 t-secondary">
-              Check-in {selectedStay.checkIn} · Check-out {selectedStay.checkOut}{" "}
-              · {formatPriceSource(selectedStay.price)}
+              {formatDateRange(selectedStay.checkIn, selectedStay.checkOut)} ·{" "}
+              {formatPriceSource(selectedStay.price)}
             </div>
 
             {singleStayLink && (

@@ -30,9 +30,9 @@ export function TripCard({
         <PlacePhoto card={card} width={1280} className="h-full w-full" />
       </div>
 
-      <div className="shrink-0 px-4 pt-3 min-[900px]:px-6 min-[900px]:pt-4">
+      <div className="shrink-0 px-4 pt-2 min-[900px]:px-6 min-[900px]:pt-3">
         <PlaceName name={card.destinationCity} maxSize={nameSize} />
-        <div className="mt-1.5 flex items-start justify-between gap-3">
+        <div className="mt-1 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="t-title-2 tabular-nums">
               {getPriceRanges(card).exclRangeLabel}

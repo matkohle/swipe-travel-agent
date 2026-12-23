@@ -135,6 +135,7 @@ export function TripBriefForm({
           <button
             type="button"
             onClick={onClose}
+            autoFocus
             aria-label="Close without changes"
             className="flex h-[48px] w-[48px] items-center justify-center cursor-pointer"
           >
@@ -188,7 +189,7 @@ export function TripBriefForm({
               />
             ) : (
               <StepperRow
-                title="Days"
+                title="Nights"
                 hint="2 to 21"
                 value={draft.flexibleDays}
                 min={2}

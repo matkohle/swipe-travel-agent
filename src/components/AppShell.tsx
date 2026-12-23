@@ -84,9 +84,13 @@ export function AppShell({
   children,
 }: AppShellProps) {
   const driftPercent = useTransform(drift, (value) => `${Math.round(value * 100)}%`);
+  // The colour follows a finger directly and glides after a button or a key.
+  const roomTransition = useTransform(drift, (value) =>
+    value > 0 ? "none" : "background-color 0.45s ease-out"
+  );
   const tabs = { activeTab, savedCount, onSelectTab };
   const roomColors = room
-    ? { "--place": room.place, "--place-next": room.next, "--drift": driftPercent }
+    ? { "--place": room.place, "--place-next": room.next, "--drift": driftPercent, transition: roomTransition }
     : { background: "var(--bg-grouped)", color: "var(--label)" };
 
   return (

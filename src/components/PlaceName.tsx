@@ -64,11 +64,11 @@ export function PlaceName({
   }, [name, maxSize]);
 
   return (
-    <Tag id={id} className="block w-full overflow-hidden">
+    <Tag id={id} className="block w-full">
       <span
         ref={textRef}
         className="inline-block whitespace-nowrap font-extrabold"
-        style={{ lineHeight: 0.98, letterSpacing: "-0.02em" }}
+        style={{ lineHeight: 1.08, letterSpacing: "-0.02em" }}
       >
         {name}
       </span>

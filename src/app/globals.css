@@ -177,10 +177,6 @@
       var(--place-fill),
       oklch(from var(--place-next) var(--place-l) min(c, var(--place-c)) h) var(--drift, 0%)
     );
-    transition: background-color 0.45s ease-out;
-  }
-  .place-room[data-dragging] {
-    transition: none;
   }
 
   /* ---------- Controls ---------- */
