@@ -50,7 +50,7 @@ export interface KeyVaultViewProps {
     overrideKeys?: UserApiKeys,
     overrideProvider?: AIProviderChoice
   ) => Promise<void>;
-  onGoToDiscover?: () => void;
+  onGoToDeck?: () => void;
 }
 
 const GEMINI_MODELS = [
@@ -86,7 +86,7 @@ export function KeyVaultView({
   onClearApiKeys,
   onTestApiKey,
   onRefreshTrips,
-  onGoToDiscover,
+  onGoToDeck,
 }: KeyVaultViewProps) {
   const sectionId = useId();
   const [draft, setDraft] = useState<UserApiKeys>(() => ({
@@ -648,12 +648,12 @@ export function KeyVaultView({
               type="button"
               onClick={() => {
                 handleSelectAiBrain("deepseek");
-                onGoToDiscover?.();
+                onGoToDeck?.();
               }}
               className="apple-btn apple-btn--prominent shrink-0"
               style={{ minHeight: "44px", padding: "0 14px", fontSize: "0.875rem" }}
             >
-              Switch to DeepSeek &amp; Discover
+              Switch to DeepSeek and see trips
             </button>
           </div>
         )}
@@ -729,10 +729,10 @@ export function KeyVaultView({
               </span>
             </button>
 
-            {refreshedToast && onGoToDiscover && (
+            {refreshedToast && onGoToDeck && (
               <button
                 type="button"
-                onClick={onGoToDiscover}
+                onClick={onGoToDeck}
                 className="apple-btn apple-btn--tinted shrink-0"
               >
                 Open Search

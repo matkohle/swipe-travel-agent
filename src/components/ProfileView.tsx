@@ -84,7 +84,7 @@ export function ProfileView({
   };
 
   return (
-    <section aria-label="Profile" className="space-y-5">
+    <section aria-label="Profile" className="max-w-[720px] space-y-5">
       <header>
         <h1 className="t-poster">Profile</h1>
       </header>

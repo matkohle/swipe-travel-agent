@@ -360,7 +360,7 @@ export default function HomePage() {
                 onClearApiKeys: clearApiKeys,
                 onTestApiKey: testApiKey,
                 onRefreshTrips: refreshDeckWithCurrentKeys,
-                onGoToDiscover: () => setActiveTab("deck"),
+                onGoToDeck: () => setActiveTab("deck"),
               },
             }}
           />

@@ -27,6 +27,16 @@ const CELL_STYLE = {
 const nightsLabel = (nights: number) =>
   `${nights} ${nights === 1 ? "night" : "nights"}`;
 
+/** Airline and stops are only known for a fare that was looked up. */
+function describeStopoverFlight(
+  flight: { airline: string; stops?: number; durationText: string },
+  source: StopoverResponse["priceSource"]
+): string {
+  return source === "live"
+    ? `${flight.airline}, ${formatFlightStopsLabel(flight.stops).toLowerCase()}, ${flight.durationText}`
+    : flight.durationText;
+}
+
 function signedMoney(amount: number, currency: Currency): string {
   const rounded = Math.round(amount);
   if (rounded === 0) return formatMoney(0, currency);
@@ -219,15 +229,16 @@ function OptionCard({
             ` (${formatMoney(option.alternativeFlightPrice, currency)} as ${
               isSeparate ? "one multi-city ticket" : "separate tickets"
             })`}
-          . First flight: {option.firstFlight.airline},{" "}
-          {formatFlightStopsLabel(option.firstFlight.stops).toLowerCase()},{" "}
-          {option.firstFlight.durationText}.
+          . First flight:{" "}
+          {describeStopoverFlight(option.firstFlight, result.priceSource)}.
         </p>
-        <p>
-          {overBudget > 0
-            ? `${formatMoney(overBudget, currency)} over your budget.`
-            : "Within your budget."}
-        </p>
+        {totalBudget !== undefined && (
+          <p>
+            {overBudget > 0
+              ? `${formatMoney(overBudget, currency)} over your budget.`
+              : "Within your budget."}
+          </p>
+        )}
       </div>
 
       {isSeparate && (
@@ -354,10 +365,9 @@ export function StopoverResults({ result, apiKeys }: StopoverResultsProps) {
         {baseline ? (
           <>
             <Note icon={Plane}>
-              {formatMoney(baseline.flightPrice, currency)} with{" "}
-              {baseline.airline},{" "}
-              {formatFlightStopsLabel(baseline.stops).toLowerCase()},{" "}
-              {baseline.durationText} on the way there
+              {formatMoney(baseline.flightPrice, currency)} for the flights,{" "}
+              {describeStopoverFlight(baseline, result.priceSource)} on the way
+              there
             </Note>
             {baseline.destinationStay ? (
               <Note icon={BedDouble}>

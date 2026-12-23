@@ -124,7 +124,7 @@ export function AppShell({
         className={
           isOneScreen
             ? "flex min-h-0 w-full flex-1 flex-col overflow-y-auto"
-            : "mx-auto w-full max-w-[820px] flex-1 px-4 pt-3 pb-8 min-[900px]:pt-6"
+            : "mx-auto w-full max-w-[1080px] flex-1 px-4 pt-3 pb-8 min-[900px]:px-6 min-[900px]:pt-6"
         }
       >
         {children}

@@ -120,7 +120,8 @@ export function TasteProfileView({
           </span>
 
           <span className="t-caption-1 t-secondary tabular-nums">
-            {tasteProfile.excludedDestinations.length} places seen
+            {tasteProfile.excludedDestinations.length}{" "}
+            {tasteProfile.excludedDestinations.length === 1 ? "place" : "places"} seen
           </span>
         </div>
 

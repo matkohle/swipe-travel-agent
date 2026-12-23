@@ -160,6 +160,9 @@
     --label-2: color-mix(in srgb, var(--label) 84%, transparent);
     --separator: color-mix(in srgb, var(--label) 30%, transparent);
     --fill-2: color-mix(in srgb, var(--label) 11%, transparent);
+    /* Lists and fields inside sit on the colour, not on paper. */
+    --bg-grouped: transparent;
+    --bg-cell: transparent;
     background-color: var(--place-fill);
     color: var(--label);
   }

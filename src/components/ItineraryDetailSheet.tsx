@@ -223,7 +223,8 @@ export function ItineraryDetailSheet({
               )}
               {budgetStatus && (
                 <p className="mt-1 t-subhead font-semibold tabular-nums">
-                  {budgetStatus.label}
+                  {budgetStatus.label}, with the stay chosen below
+                  {hasActivities ? " and all activities" : ""}
                 </p>
               )}
             </div>

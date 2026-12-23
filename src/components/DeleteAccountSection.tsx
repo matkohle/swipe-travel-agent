@@ -21,7 +21,7 @@ export function DeleteAccountSection({
   const handleDelete = async () => {
     setStage("deleting");
     setHasFailed(false);
-    // On success the app returns to Discover and this section disappears.
+    // On success the app returns to the start and this section disappears.
     if (!(await onDelete())) {
       setStage("confirming");
       setHasFailed(true);

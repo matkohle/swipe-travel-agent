@@ -136,10 +136,10 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
   return (
     <form
       onSubmit={handleSubmit}
-      className="mx-auto w-full max-w-[640px] space-y-5"
+      className="w-full max-w-[640px] space-y-5"
       noValidate
     >
-      <header className="px-2">
+      <header>
         <h1 className="t-title-2 font-bold leading-snug">
           Add a stop on the way.
         </h1>

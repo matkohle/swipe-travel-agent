@@ -31,7 +31,7 @@ export function StopoverView({
   if (state.status === "idle") {
     const useDemoPrices = isOfflineDemo || needsSetup;
     return (
-      <div className="mx-auto w-full max-w-[640px] space-y-5">
+      <div className="w-full max-w-[640px] space-y-5">
         {needsSetup && (
           <AdvancedHint onOpenAdvanced={onOpenAdvanced}>
             This comparison uses estimates; for live fares, add a flight key in
@@ -51,8 +51,8 @@ export function StopoverView({
   }
 
   return (
-    <div className="mx-auto w-full max-w-[640px] space-y-4">
-      <header className="px-1 flex flex-wrap items-center justify-between gap-3">
+    <div className="w-full max-w-[640px] space-y-4">
+      <header className="flex flex-wrap items-center justify-between gap-3">
         <h1 className="t-title-2 font-bold">
           {state.status === "ready"
             ? `${state.result.request.origin.city} to ${state.result.request.destination.city}`

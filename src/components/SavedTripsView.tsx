@@ -68,7 +68,7 @@ export function SavedTripsView({
           </button>
         </div>
       ) : (
-        <ul className="grid gap-4 min-[700px]:grid-cols-2">
+        <ul className="grid gap-4 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3">
           {savedTrips.map((card) => {
             const budgetStatus = getBudgetStatus(card);
             const isCopied = copiedId === card.id;
