@@ -6,7 +6,7 @@ const WP = "https://en.wikipedia.org/wiki/";
 export const LATIN_AMERICA: Entry[] = [
   {
     slug: "oaxaca", city: "Oaxaca", country: "Mexico", iata: "OAX",
-    kinds: ["food", "culture", "city"], bestMonths: [10, 11, 12, 1, 2, 3],
+    kinds: ["culture", "food", "city"], bestMonths: [10, 11, 12, 1, 2, 3],
     climate: "warm", pace: "balanced", stayType: "resort-villa", stayArea: "Centro or Jalatlaco", roomFactor: 0.88,
     tagline: "Mole, mezcal and a mountaintop ruin",
     tags: ["Mole", "Monte Albán", "Mezcal"], contrast: "market kitchens and Zapotec ruins",

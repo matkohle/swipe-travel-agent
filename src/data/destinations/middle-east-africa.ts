@@ -26,7 +26,7 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
   },
   {
     slug: "dubai", city: "Dubai", country: "UAE", iata: "DXB",
-    kinds: ["shopping", "beach", "city"], bestMonths: [1, 2, 3, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["city", "beach", "shopping"], bestMonths: [1, 2, 3, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     climate: "warm", pace: "balanced", stayType: "design-hotel", stayArea: "Dubai Marina", roomFactor: 0.96,
     tagline: "Winter beach, huge malls and desert at the edge",
     tags: ["Malls", "Desert", "Burj Khalifa"], contrast: "skyscrapers, dunes and warm sea",

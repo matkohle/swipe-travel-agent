@@ -66,7 +66,7 @@ export const ASIA: Entry[] = [
   },
   {
     slug: "taipei", city: "Taipei", country: "Taiwan", iata: "TPE",
-    kinds: ["food", "city", "shopping", "nature"], bestMonths: [3, 4, 10, 11, 12],
+    kinds: ["city", "food", "shopping", "nature"], bestMonths: [3, 4, 10, 11, 12],
     climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Da'an", roomFactor: 1.03,
     tagline: "Night markets below green hills",
     tags: ["Night markets", "Tea hills", "Hot springs"], contrast: "night markets and hill trails",
@@ -186,7 +186,7 @@ export const ASIA: Entry[] = [
   },
   {
     slug: "hanoi", city: "Hanoi", country: "Vietnam", iata: "HAN",
-    kinds: ["food", "city", "culture", "shopping"], bestMonths: [10, 11, 3, 4],
+    kinds: ["city", "food", "culture", "shopping"], bestMonths: [10, 11, 3, 4],
     climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Old Quarter", roomFactor: 0.94,
     tagline: "Old Quarter streets, lake walks and bowls of pho",
     tags: ["Old Quarter", "Street food", "Ha Long"], contrast: "scooter-filled lanes and lake mornings",

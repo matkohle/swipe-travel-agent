@@ -66,7 +66,7 @@ export const NORTH_AMERICA: Entry[] = [
   },
   {
     slug: "new-orleans", city: "New Orleans", country: "United States", iata: "MSY",
-    kinds: ["party", "food", "culture", "city"], bestMonths: [2, 3, 4, 10, 11],
+    kinds: ["culture", "party", "food", "city"], bestMonths: [2, 3, 4, 10, 11],
     climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Marigny", roomFactor: 0.9,
     tagline: "Brass bands, Creole cooking and iron balconies",
     tags: ["Jazz", "French Quarter", "Creole food"], contrast: "live music on every other block",

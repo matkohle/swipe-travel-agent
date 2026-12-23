@@ -46,7 +46,7 @@ export const EUROPE: Entry[] = [
   },
   {
     slug: "bologna", city: "Bologna", country: "Italy", iata: "BLQ",
-    kinds: ["food", "city", "culture", "relaxing"], bestMonths: [4, 5, 6, 9, 10],
+    kinds: ["city", "food", "culture", "relaxing"], bestMonths: [4, 5, 6, 9, 10],
     climate: "mild", pace: "relaxed", stayType: "airbnb-apartment", stayArea: "Santo Stefano", roomFactor: 0.97,
     tagline: "Long porticoes, fresh pasta and red-brick squares",
     tags: ["Porticoes", "Pasta", "Old university"], contrast: "covered arcades and a serious food city",
@@ -132,7 +132,7 @@ export const EUROPE: Entry[] = [
   },
   {
     slug: "san-sebastian", city: "San Sebastián", country: "Spain", aliases: ["Donostia"], iata: "EAS",
-    kinds: ["food", "beach", "relaxing"], bestMonths: [6, 7, 8, 9], swimMonths: [7, 8, 9],
+    kinds: ["beach", "food", "relaxing"], bestMonths: [6, 7, 8, 9], swimMonths: [7, 8, 9],
     climate: "mild", pace: "relaxed", stayType: "boutique-hotel", stayArea: "Centro", roomFactor: 1.1,
     tagline: "A curved city beach and pintxos on every counter",
     tags: ["La Concha", "Pintxos", "Basque coast"], contrast: "bay walks and Basque counter food",
@@ -324,7 +324,7 @@ export const EUROPE: Entry[] = [
   },
   {
     slug: "berlin", city: "Berlin", country: "Germany", iata: "BER",
-    kinds: ["party", "city", "culture", "shopping"], bestMonths: [5, 6, 7, 8, 9],
+    kinds: ["city", "party", "culture", "shopping"], bestMonths: [5, 6, 7, 8, 9],
     climate: "cool", pace: "active", stayType: "design-hotel", stayArea: "Kreuzberg", roomFactor: 1.08,
     tagline: "Wall history by day, clubs that run all weekend",
     tags: ["Clubs", "Museum Island", "The Wall"], contrast: "recent history and serious nightlife",
@@ -344,7 +344,7 @@ export const EUROPE: Entry[] = [
   },
   {
     slug: "budapest", city: "Budapest", country: "Hungary", iata: "BUD",
-    kinds: ["party", "relaxing", "city", "culture"], bestMonths: [4, 5, 6, 9, 10],
+    kinds: ["city", "relaxing", "party", "culture"], bestMonths: [4, 5, 6, 9, 10],
     climate: "mild", pace: "balanced", stayType: "airbnb-apartment", stayArea: "Jewish Quarter", roomFactor: 0.88,
     tagline: "Thermal baths by day, ruin bars by night",
     tags: ["Thermal baths", "Ruin bars", "Danube"], contrast: "steam baths and courtyard bars",
@@ -642,7 +642,7 @@ export const EUROPE_SOUTH: Entry[] = [
   },
   {
     slug: "milan", city: "Milan", country: "Italy", aliases: ["Milano"], iata: "MXP",
-    kinds: ["shopping", "city", "food", "party"], bestMonths: [4, 5, 6, 9, 10],
+    kinds: ["city", "shopping", "food", "party"], bestMonths: [4, 5, 6, 9, 10],
     climate: "mild", pace: "active", stayType: "design-hotel", stayArea: "Porta Romana", roomFactor: 1.02,
     tagline: "Design, fashion streets and aperitivo by the canals",
     tags: ["Fashion", "Duomo", "Navigli"], contrast: "shop windows and canal-side drinks",
