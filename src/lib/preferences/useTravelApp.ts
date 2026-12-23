@@ -87,6 +87,8 @@ const AI_LOADING_STAGES = [
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
   oauth_not_configured:
     "Server Google OAuth is not configured on this deployment. Paste your Google Web Client ID below or configure GOOGLE_CLIENT_ID & GOOGLE_CLIENT_SECRET.",
+  session_secret_missing:
+    "Sign-in is disabled because this deployment has no session secret. Its administrator needs to set AUTH_SECRET and redeploy.",
   oauth_denied: "Google sign-in was cancelled before completion.",
   oauth_invalid_state:
     "Google sign-in state verification expired. Please try signing in again.",
@@ -617,6 +619,11 @@ export function useTravelApp() {
             );
             setServerGoogleClientId(parsedSession.data.googleClientId);
             setCallbackUrl(parsedSession.data.callbackUrl);
+            if (parsedSession.data.configurationError) {
+              setAuthError(
+                mapAuthErrorMessage(parsedSession.data.configurationError)
+              );
+            }
             resolvedUser =
               parsedSession.data.authenticated && parsedSession.data.user
                 ? parsedSession.data.user
