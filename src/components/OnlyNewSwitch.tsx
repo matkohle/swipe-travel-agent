@@ -4,9 +4,16 @@ interface OnlyNewSwitchProps {
   isOn: boolean;
   onChange: (isOn: boolean) => void;
   hasMarked: boolean;
+  /** Where to mark countries, seen from here. */
+  markWhere?: string;
 }
 
-export function OnlyNewSwitch({ isOn, onChange, hasMarked }: OnlyNewSwitchProps) {
+export function OnlyNewSwitch({
+  isOn,
+  onChange,
+  hasMarked,
+  markWhere = "in Profile, under Been there",
+}: OnlyNewSwitchProps) {
   const id = useId();
   return (
     <div className="flex items-center justify-between gap-4">
@@ -17,7 +24,7 @@ export function OnlyNewSwitch({ isOn, onChange, hasMarked }: OnlyNewSwitchProps)
         <p id={`${id}-hint`} className="t-footnote t-secondary">
           {hasMarked
             ? "Leaves out countries you have been to."
-            : "Mark countries in Profile, under Been there. Until then this changes nothing."}
+            : `Mark countries ${markWhere}. Until then this changes nothing.`}
         </p>
       </div>
       <button

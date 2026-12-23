@@ -39,7 +39,7 @@ function CountryList({
               type="checkbox"
               checked={marked.has(code)}
               onChange={() => onToggle(code)}
-              className="h-5 w-5 shrink-0 accent-[var(--accent-fill)]"
+              className="h-5 w-5 shrink-0 scroll-mb-24 accent-[var(--accent-fill)]"
             />
             <span className={`t-body ${marked.has(code) ? "font-bold" : ""}`}>
               {countryName(code)}
@@ -87,7 +87,12 @@ export function BeenThereView({ beenThere, onToggle, onSetOnlyNew }: BeenThereVi
         </p>
       </div>
 
-      <OnlyNewSwitch isOn={onlyNew} onChange={onSetOnlyNew} hasMarked={countries.length > 0} />
+      <OnlyNewSwitch
+        isOn={onlyNew}
+        onChange={onSetOnlyNew}
+        hasMarked={countries.length > 0}
+        markWhere="below"
+      />
 
       <div>
         <button
@@ -163,7 +168,7 @@ export function BeenThereView({ beenThere, onToggle, onSetOnlyNew }: BeenThereVi
             const count = region.codes.filter((code) => marked.has(code)).length;
             return (
               <details key={region.name} className="group border-b border-[var(--separator)]">
-                <summary className="flex min-h-[52px] cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
+                <summary className="flex min-h-[52px] scroll-mb-24 cursor-pointer list-none items-center gap-2 [&::-webkit-details-marker]:hidden">
                   <ChevronRight
                     className="h-5 w-5 shrink-0 group-open:rotate-90"
                     strokeWidth={2.2}
