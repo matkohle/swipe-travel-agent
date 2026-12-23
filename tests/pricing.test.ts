@@ -240,6 +240,18 @@ describe("when little fits the budget", () => {
     }
   });
 
+  test("trips that only fit with a simple stay say so", () => {
+    const { itineraries, notice } = generateOfflineBatch(
+      requestFor({ totalBudget: 700 }, 4)
+    );
+    assert.match(notice ?? "", /These trips fit €700 only with their cheapest stay\./);
+    for (const card of itineraries) {
+      const cost = getTripCost(card);
+      assert.ok(cost.cheapestTotal <= 700 && cost.total > 700);
+      assert.match(card.whyThisFits, /with a simple stay/);
+    }
+  });
+
   test("a region out of reach is named with its gap", () => {
     const { itineraries, notice } = generateOfflineBatch(
       requestFor({ totalBudget: 900, preferredRegion: "oceania" }, 3)

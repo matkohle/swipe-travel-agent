@@ -279,7 +279,7 @@ export function SavedTripsView({
                           <BedDouble className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                           <span className="truncate">{card.stay.name}</span>
                         </span>
-                        <span>· {formatPriceSource(card.flight.price)}</span>
+                        <span>Flight: {formatPriceSource(card.flight.price)}</span>
                       </div>
 
                       {/* Actions */}

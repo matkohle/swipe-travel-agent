@@ -376,7 +376,7 @@ export function ItineraryCardView({
           style={{ borderTop: "0.5px solid var(--separator)" }}
         >
           <span className="t-caption-1 t-secondary truncate">
-            {formatPriceSource(card.flight.price)}
+            Flight: {formatPriceSource(card.flight.price)}
           </span>
 
           {showTapHint && (

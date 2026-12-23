@@ -41,14 +41,20 @@ export function describeBudgetGap(
   budget: number,
   currency: Currency
 ): string | undefined {
+  const limit = formatMoney(budget, currency);
   const over = shown.filter((cost) => !fitsBudget(cost, budget));
-  if (over.length === 0) return undefined;
+  if (over.length === 0) {
+    const tight = shown.filter((cost) => cost.total > budget).length;
+    if (tight === 0) return undefined;
+    return tight === shown.length
+      ? `These trips fit ${limit} only with their cheapest stay.`
+      : `${tight} of these trips ${tight === 1 ? "fits" : "fit"} ${limit} only with the cheapest stay.`;
+  }
 
   const gap = formatMoney(
     Math.min(...over.map((cost) => cost.cheapestTotal)) - budget,
     currency
   );
-  const limit = formatMoney(budget, currency);
   const fitting = shown.length - over.length;
   return fitting === 0
     ? `No trip we found fits ${limit}. These are the cheapest ones, starting about ${gap} over budget with the cheapest stay.`

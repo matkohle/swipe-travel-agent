@@ -166,6 +166,7 @@ export function rankByBudget(
   req: GenerateItinerariesRequest
 ): {
   cards: ItineraryCard[];
+  fittingCount: number;
   budgetWarning?: string;
 } {
   const { totalBudget, currency } = req.brief;
@@ -183,7 +184,11 @@ export function rankByBudget(
     totalBudget,
     currency
   );
-  return { cards: selected, ...(budgetWarning ? { budgetWarning } : {}) };
+  return {
+    cards: selected,
+    fittingCount: fitting.length,
+    ...(budgetWarning ? { budgetWarning } : {}),
+  };
 }
 
 function resolveCombinedGroundingMode(
@@ -346,10 +351,7 @@ export async function generateItineraries(
     enrichedResults.map((res) => res.card),
     req
   );
-  if (
-    spares.length > 0 &&
-    (gated.budgetWarning || gated.cards.length < req.count)
-  ) {
+  if (spares.length > 0 && gated.fittingCount < req.count) {
     enrichedResults.push(...(await enrich(spares)));
     gated = rankByBudget(
       enrichedResults.map((res) => res.card),

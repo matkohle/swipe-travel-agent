@@ -21,7 +21,7 @@ import { z } from "zod";
  * - The offline mode derived it from the budget: replaced by a real estimate.
  *
  * Hotels in the last two cases were generated or never checked, so they become
- * comfort levels.
+ * comfort levels with our own estimate.
  */
 const LegacyPriceSchema = z.object({
   amount: z.number().nonnegative(),
