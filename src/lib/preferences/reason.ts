@@ -35,6 +35,9 @@ const GOOD_FOR: Record<TripKind, string> = {
 
 const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" });
 
+/** About what two lines hold on a narrow phone. */
+const CARD_REASON_LENGTH = 95;
+
 const joinTwo = (words: string[]) => words.slice(0, 2).join(" and ");
 
 function describeCostProblem(
@@ -115,14 +118,13 @@ export function getTripReason(params: {
   const match = describeMatch(kinds, likedStyles, brief, taste);
   if (!isMatch) return match; // long enough for the two lines on a card
   const flightTime = estimateFlightTimeText(route);
-  const isGoodMonth = destinationByIata(route.destinationIata)?.bestMonths.includes(
+  const flight = `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`;
+  const season = destinationByIata(route.destinationIata)?.bestMonths.includes(
     Number(startDate.slice(5, 7))
-  );
-  return [
-    match,
-    `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`,
-    isGoodMonth && `${MONTH.format(Date.parse(startDate))} is one of its good months.`,
-  ]
-    .filter(Boolean)
-    .join(" ");
+  )
+    ? `${MONTH.format(Date.parse(startDate))} is one of its good months.`
+    : "";
+  const full = [match, flight, season].filter(Boolean).join(" ");
+  // The card has two lines. The flight time is also in the details, so it gives way.
+  return season && full.length > CARD_REASON_LENGTH ? `${match} ${season}` : full;
 }
