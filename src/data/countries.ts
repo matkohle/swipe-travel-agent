@@ -49,8 +49,12 @@ const ENGLISH = new Intl.DisplayNames(["en"], { type: "region" });
 const SHORT = new Intl.DisplayNames(["en"], { type: "region", style: "short" });
 const GERMAN = new Intl.DisplayNames(["de"], { type: "region" });
 
-/** Without the "SAR China" that the standard names carry. */
-const OWN_NAMES: Record<string, string> = { HK: "Hong Kong", MO: "Macao" };
+/** Without the second claim or name that the standard ones carry. */
+const OWN_NAMES: Record<string, string> = {
+  FK: "Falkland Islands",
+  HK: "Hong Kong",
+  MO: "Macao",
+};
 
 export const countryName = (code: string): string =>
   OWN_NAMES[code] ?? ENGLISH.of(code) ?? code;
