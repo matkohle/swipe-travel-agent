@@ -3,7 +3,7 @@ import { afterEach, beforeEach, describe, test } from "node:test";
 import { readFileSync } from "node:fs";
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { generateItineraries, rankByBudget } from "@/lib/ai/providerRouter";
-import { generateDiscoverFeed, generateOfflineBatch } from "@/lib/demo/offlineData";
+import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import { loadSavedTrips, DEFAULT_TRIP_BRIEF } from "@/lib/preferences/storage";
 import { getTripCost } from "@/lib/pricing/budget";
 import { estimateFlight } from "@/lib/pricing/flight";
@@ -21,7 +21,7 @@ import {
 } from "@/types/travel";
 import { fakeFetch } from "./helpers/fakeProviders";
 
-const BUDGETS = [300, 700, 1500, 4000, 8000, 20_000];
+const BUDGETS = [undefined, 100, 300, 700, 1500, 4000, 8000, 20_000];
 const EVERY_TRIP = 30;
 
 const brief: TripBrief = {
@@ -87,19 +87,6 @@ describe("budget never sets a price", () => {
     for (const other of others) assert.deepEqual(other, first);
   });
 
-  test("the discover feed shows the same prices as the offline deck", () => {
-    const deck = pricesByCity(
-      generateOfflineBatch(requestFor({ totalBudget: 700 })).itineraries
-    );
-    for (const totalBudget of BUDGETS) {
-      const feed = generateDiscoverFeed({
-        brief: { ...brief, totalBudget },
-        count: EVERY_TRIP,
-      });
-      assert.deepEqual(pricesByCity(feed), deck);
-    }
-  });
-
   test("the server path without any key keeps prices and trips the same", async () => {
     const realFetch = globalThis.fetch;
     fakeFetch(() => new Error("offline"));
@@ -119,7 +106,7 @@ describe("budget never sets a price", () => {
   });
 
   test("demo stopovers ignore the budget too", async () => {
-    const run = async (totalBudget: number, travelers: number) =>
+    const run = async (totalBudget: number | undefined, travelers: number) =>
       generateDemoStopovers(
         StopoverRequestSchema.parse({
           origin: { iata: "ZRH", city: "Zurich", country: "Switzerland" },
@@ -131,7 +118,7 @@ describe("budget never sets a price", () => {
           currency: "EUR",
         })
       );
-    const low = await run(300, 1);
+    const low = await run(undefined, 1);
     const high = await run(20_000, 1);
     assert.deepEqual(low.options, high.options);
     assert.deepEqual(low.baseline, high.baseline);
@@ -150,7 +137,6 @@ describe("budget never sets a price", () => {
 describe("estimates", () => {
   test("offline trips never claim a source, a check time or a named hotel", () => {
     assertHonestEstimates(generateOfflineBatch(requestFor()).itineraries);
-    assertHonestEstimates(generateDiscoverFeed({ brief, count: EVERY_TRIP }));
   });
 
   test("two travellers share one room, three need two", () => {
@@ -248,7 +234,7 @@ describe("when little fits the budget", () => {
     for (const card of itineraries) {
       const cost = getTripCost(card);
       assert.ok(cost.cheapestTotal <= 700 && cost.total > 700);
-      assert.match(card.whyThisFits, /with a simple stay/);
+      assert.match(card.whyThisFits, /with the cheapest stay/);
     }
   });
 
@@ -282,7 +268,7 @@ describe("prices written by an AI model", () => {
     ] as object[],
     activities: [{ title: "Port tasting", day: 1 }] as object[],
   };
-  const parse = (changes: Partial<typeof itinerary>, totalBudget: number, travelers = 1) =>
+  const parse = (changes: Partial<typeof itinerary>, totalBudget: number | undefined, travelers = 1) =>
     parseRawModelItineraries(
       JSON.stringify({ itineraries: [{ ...itinerary, ...changes }] }),
       { ...brief, totalBudget, travelers },

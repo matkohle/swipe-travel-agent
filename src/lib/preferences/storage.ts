@@ -51,20 +51,14 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
 export const DEFAULT_TRIP_BRIEF: TripBrief = {
   originCity: "Munich",
   originIata: "MUC",
-  totalBudget: 1800,
   currency: "EUR",
   timeframeMode: "flexible",
   flexibleDays: 4,
   flexibleWindow: "Next 3 months",
   travelers: 2,
   preferredRegion: "anywhere",
-  travelStyles: [],
+  tripKinds: [],
   includeActivities: true,
-};
-
-export const DEMO_TRIP_BRIEF: TripBrief = {
-  ...DEFAULT_TRIP_BRIEF,
-  travelStyles: ["city-culture", "food-coffee"],
 };
 
 function createZeroScoreMap<K extends string>(

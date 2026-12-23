@@ -8,6 +8,8 @@ import { AIRPORTS } from "@/lib/constants/airports";
 import { addDays } from "@/lib/stopover/plan";
 import {
   CurrencySchema,
+  MAX_BUDGET,
+  MIN_BUDGET,
   StopoverRequestSchema,
   type Place,
   type StopoverRequest,
@@ -26,9 +28,9 @@ const MAX_STOPOVER_NIGHTS = 10;
 const MAX_TRAVELERS = 9;
 const CELL_STYLE = {
   background: "var(--bg-cell)",
-  border: "0.5px solid var(--separator)",
+  border: "1px solid var(--separator)",
 };
-const DIVIDER_STYLE = { borderTop: "0.5px solid var(--separator)" };
+const DIVIDER_STYLE = { borderTop: "1px solid var(--separator)" };
 const INPUT_STYLE = { background: "var(--fill-2)", color: "var(--label)" };
 
 function findPlace(iata?: string): Place | undefined {
@@ -54,11 +56,11 @@ function Section({
     <section aria-labelledby={id}>
       <h2
         id={id}
-        className="px-4 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+        className="px-4 pb-1.5 t-footnote font-semibold t-secondary"
       >
         {title}
       </h2>
-      <div className="rounded-[22px] overflow-hidden" style={CELL_STYLE}>
+      <div className="rounded-[var(--radius-lg)] overflow-hidden" style={CELL_STYLE}>
         {children}
       </div>
     </section>
@@ -86,7 +88,7 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
     Math.min(MAX_TRAVELERS, brief.travelers)
   );
   const [currency, setCurrency] = useState(brief.currency);
-  const [budgetText, setBudgetText] = useState(String(brief.totalBudget));
+  const [budgetText, setBudgetText] = useState(String(brief.totalBudget ?? ""));
   const [error, setError] = useState<string | null>(null);
 
   // The destination always keeps at least one night.
@@ -100,9 +102,12 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
       setError("Choose where you start and where you want to go.");
       return;
     }
-    const totalBudget = Number(budgetText);
-    if (!(totalBudget >= 200 && totalBudget <= 50_000)) {
-      setError("Enter a budget between 200 and 50,000.");
+    const totalBudget = budgetText.trim() ? Number(budgetText) : undefined;
+    if (
+      totalBudget !== undefined &&
+      !(totalBudget >= MIN_BUDGET && totalBudget <= MAX_BUDGET)
+    ) {
+      setError(`Enter a budget between ${MIN_BUDGET} and 50,000, or leave it empty.`);
       return;
     }
     if (!startDate || startDate < today) {
@@ -173,7 +178,7 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
             min={today}
             value={startDate}
             onChange={(e) => setStartDate(e.target.value)}
-            className="min-h-[44px] rounded-[12px] px-3 t-subhead outline-none"
+            className="min-h-[44px] rounded-[var(--radius-sm)] px-3 t-subhead outline-none"
             style={INPUT_STYLE}
           />
         </label>
@@ -221,7 +226,7 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
         />
       </Section>
 
-      <Section title="Total Trip Budget">
+      <Section title="Budget, optional">
         <div className="px-3.5 py-3 flex items-center justify-between gap-3">
           <span className="t-subhead font-medium">Currency</span>
           <div className="apple-segmented" role="group" aria-label="Trip currency">
@@ -251,13 +256,14 @@ export function StopoverForm({ brief, isDemo, onSubmit }: StopoverFormProps) {
           <input
             id={budgetId}
             type="number"
-            min={200}
-            max={50000}
+            min={MIN_BUDGET}
+            max={MAX_BUDGET}
             step={50}
+            placeholder="No limit"
             inputMode="numeric"
             value={budgetText}
             onChange={(e) => setBudgetText(e.target.value)}
-            className="min-h-[44px] w-[118px] rounded-[12px] px-3 text-right t-headline tabular-nums outline-none"
+            className="min-h-[44px] w-[118px] rounded-[var(--radius-sm)] px-3 text-right t-headline tabular-nums outline-none"
             style={INPUT_STYLE}
           />
         </div>

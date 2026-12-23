@@ -15,14 +15,13 @@ import {
 import {
   LearnedTasteProfile,
   REGION_LABELS,
-  TRAVEL_STYLE_LABELS,
+  TRIP_KIND_LABELS,
   TripBrief,
   formatMoney,
 } from "@/types/travel";
 import type { TasteBarItem, TasteInsights } from "@/lib/preferences/engine";
 
 interface TasteProfileViewProps {
-  embedded?: boolean;
   brief: TripBrief;
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
@@ -54,7 +53,7 @@ function PreferenceBarList({
             </span>
           </div>
           <div
-            className="h-2 w-full overflow-hidden rounded-full"
+            className="h-2 w-full overflow-hidden rounded-[var(--radius-sm)]"
             style={{ background: "var(--fill-2)" }}
             role="progressbar"
             aria-label={item.label}
@@ -63,7 +62,7 @@ function PreferenceBarList({
             aria-valuemax={100}
           >
             <div
-              className="h-full rounded-full transition-all duration-300"
+              className="h-full rounded-[var(--radius-sm)] transition-all duration-300"
               style={{
                 width: `${item.strengthPercent}%`,
                 background: barColor,
@@ -77,7 +76,6 @@ function PreferenceBarList({
 }
 
 export function TasteProfileView({
-  embedded = false,
   brief,
   tasteProfile,
   tasteInsights,
@@ -103,21 +101,11 @@ export function TasteProfileView({
 
   return (
     <section aria-label="Learned taste profile" className="space-y-5">
-      {!embedded && (
-        <header className="px-1">
-          <h1 className="t-large-title tracking-tight">Taste</h1>
-          <p className="t-subhead t-secondary mt-0.5">
-            Live preference signals learned from every swipe — combined with
-            your hard constraints.
-          </p>
-        </header>
-      )}
-
       {/* Learning Stage Card + Swipe Counters */}
       <div className="apple-card p-4 sm:p-5 space-y-4">
         <div className="flex flex-wrap items-center justify-between gap-2">
           <span
-            className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 t-footnote font-semibold"
+            className="inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3 py-1 t-footnote font-semibold"
             style={{
               background: "var(--fill-2)",
               color: stageToneColor,
@@ -132,7 +120,7 @@ export function TasteProfileView({
           </span>
 
           <span className="t-caption-1 t-secondary tabular-nums">
-            {tasteProfile.excludedDestinations.length} destinations screened
+            {tasteProfile.excludedDestinations.length} places seen
           </span>
         </div>
 
@@ -146,7 +134,7 @@ export function TasteProfileView({
           aria-label="Swipe counters"
         >
           <div
-            className="rounded-[14px] p-3"
+            className="rounded-[var(--radius-sm)] p-3"
             style={{ background: "var(--bg-grouped)" }}
           >
             <div className="t-caption-1 t-secondary">Swipes</div>
@@ -155,7 +143,7 @@ export function TasteProfileView({
             </div>
           </div>
           <div
-            className="rounded-[14px] p-3"
+            className="rounded-[var(--radius-sm)] p-3"
             style={{ background: "var(--bg-grouped)" }}
           >
             <div className="t-caption-1 t-secondary">Saved</div>
@@ -167,7 +155,7 @@ export function TasteProfileView({
             </div>
           </div>
           <div
-            className="rounded-[14px] p-3"
+            className="rounded-[var(--radius-sm)] p-3"
             style={{ background: "var(--bg-grouped)" }}
           >
             <div className="t-caption-1 t-secondary">Passed</div>
@@ -190,13 +178,13 @@ export function TasteProfileView({
             strokeWidth={2}
             aria-hidden="true"
           />
-          <h2 className="t-headline">Learned Style Affinities</h2>
+          <h2 className="t-headline">What you like</h2>
         </div>
 
         <PreferenceBarList
           items={tasteInsights.topStyles}
-          emptyLabel="Save trips in Discover to build your preferred travel styles."
-          barColor="var(--accent-fill)"
+          emptyLabel="Save a few trips and Drift learns what you like."
+          barColor="var(--label)"
         />
       </div>
 
@@ -249,20 +237,19 @@ export function TasteProfileView({
           <PreferenceBarList
             items={tasteInsights.topAccommodations}
             emptyLabel="No stay preference yet."
-            barColor="var(--accent-fill)"
+            barColor="var(--label)"
           />
         </div>
       </div>
 
-      {/* Learned Budget Split Bar */}
+      {/* Where your money goes Bar */}
       <div className="apple-card p-4 sm:p-5 space-y-3">
         <div className="flex items-center justify-between gap-2">
           <h2 className="t-headline">Learned Budget Split</h2>
-          <span className="t-caption-1 t-secondary">Adaptive EMA</span>
         </div>
 
         <div
-          className="flex h-3 w-full overflow-hidden rounded-full"
+          className="flex h-3 w-full overflow-hidden rounded-[var(--radius-sm)]"
           style={{ background: "var(--fill-2)" }}
           role="img"
           aria-label={`Budget split: ${flightPercent}% flights, ${stayPercent}% stays, ${activitiesPercent}% activities`}
@@ -290,7 +277,7 @@ export function TasteProfileView({
         <div className="grid grid-cols-3 gap-2 pt-1">
           <div className="flex items-center gap-2">
             <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
+              className="h-2.5 w-2.5 rounded-[var(--radius-sm)] shrink-0"
               style={{ background: "var(--accent-fill)" }}
               aria-hidden="true"
             />
@@ -300,7 +287,7 @@ export function TasteProfileView({
           </div>
           <div className="flex items-center gap-2">
             <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
+              className="h-2.5 w-2.5 rounded-[var(--radius-sm)] shrink-0"
               style={{ background: "var(--green)" }}
               aria-hidden="true"
             />
@@ -310,7 +297,7 @@ export function TasteProfileView({
           </div>
           <div className="flex items-center gap-2">
             <span
-              className="h-2.5 w-2.5 rounded-full shrink-0"
+              className="h-2.5 w-2.5 rounded-[var(--radius-sm)] shrink-0"
               style={{ background: "var(--orange)" }}
               aria-hidden="true"
             />
@@ -331,31 +318,27 @@ export function TasteProfileView({
               strokeWidth={2}
               aria-hidden="true"
             />
-            <h2 className="t-headline">Pass Feedback &amp; Exclusions</h2>
+            <h2 className="t-headline">What you pass on</h2>
           </div>
-          <span className="t-caption-1 tabular-nums t-secondary">
-            {tasteProfile.excludedDestinations.length} excluded
-          </span>
         </div>
 
         {tasteInsights.avoidedStyles.length === 0 &&
         tasteInsights.dislikeBreakdown.length === 0 ? (
           <p className="t-footnote t-secondary">
-            Pass on cards or tap quick-reason pills to teach Drift what to
-            steer away from.
+            Nothing yet. When you pass on a trip you can say why.
           </p>
         ) : (
           <div className="space-y-4">
             {tasteInsights.avoidedStyles.length > 0 && (
               <div className="space-y-2">
-                <div className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                  Deprioritized Vibes
+                <div className="t-caption-1 font-semibold t-secondary">
+                  Shown less
                 </div>
                 <div className="flex flex-wrap gap-1.5">
                   {tasteInsights.avoidedStyles.map((item) => (
                     <span
                       key={item.key}
-                      className="rounded-full px-3 py-1 t-caption-1 font-medium"
+                      className="rounded-[var(--radius-sm)] px-3 py-1 t-caption-1 font-medium"
                       style={{
                         background: "var(--fill-2)",
                         color: "var(--red-text)",
@@ -370,17 +353,17 @@ export function TasteProfileView({
 
             {tasteInsights.dislikeBreakdown.length > 0 && (
               <div className="space-y-2">
-                <div className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                  Pass Reasons
+                <div className="t-caption-1 font-semibold t-secondary">
+                  Your reasons
                 </div>
                 <div className="flex flex-wrap gap-2">
                   {tasteInsights.dislikeBreakdown.map((entry) => (
                     <span
                       key={entry.reason}
-                      className="rounded-[10px] px-3 py-1.5 t-footnote font-medium tabular-nums"
+                      className="rounded-[var(--radius-sm)] px-3 py-1.5 t-footnote font-medium tabular-nums"
                       style={{
                         background: "var(--bg-grouped)",
-                        border: "0.5px solid var(--separator)",
+                        border: "1px solid var(--separator)",
                       }}
                     >
                       {entry.label}: <strong>{entry.count}</strong>
@@ -402,7 +385,7 @@ export function TasteProfileView({
               strokeWidth={2}
               aria-hidden="true"
             />
-            <h2 className="t-headline">Active Trip Constraints</h2>
+            <h2 className="t-headline">Your search</h2>
           </div>
           <button
             type="button"
@@ -410,15 +393,15 @@ export function TasteProfileView({
             className="apple-btn apple-btn--tinted text-[0.9375rem]"
             style={{ padding: "0 14px" }}
           >
-            Edit Trip Brief
+            Change
           </button>
         </div>
 
         <div
-          className="rounded-[16px] overflow-hidden"
+          className="rounded-[var(--radius-lg)] overflow-hidden"
           style={{
             background: "var(--bg-grouped)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           {[
@@ -427,8 +410,11 @@ export function TasteProfileView({
               value: `${brief.originCity} (${brief.originIata})`,
             },
             {
-              label: "Max Budget",
-              value: `${formatMoney(brief.totalBudget, brief.currency)} (${brief.currency})`,
+              label: "Budget",
+              value:
+                brief.totalBudget === undefined
+                  ? "No limit"
+                  : formatMoney(brief.totalBudget, brief.currency),
             },
             { label: "Timeframe", value: timeframeLabel },
             {
@@ -441,13 +427,13 @@ export function TasteProfileView({
               value: REGION_LABELS[brief.preferredRegion],
             },
             {
-              label: "Styles",
+              label: "Kind of trip",
               value:
-                brief.travelStyles.length > 0
-                  ? brief.travelStyles
-                      .map((s) => TRAVEL_STYLE_LABELS[s])
+                brief.tripKinds.length > 0
+                  ? brief.tripKinds
+                      .map((kind) => TRIP_KIND_LABELS[kind])
                       .join(", ")
-                  : "Open to anything",
+                  : "Anything",
             },
             {
               label: "Activities",
@@ -459,7 +445,7 @@ export function TasteProfileView({
               className="flex items-center justify-between gap-4 px-3.5 py-2.5"
               style={{
                 borderTop:
-                  idx > 0 ? "0.5px solid var(--separator)" : "none",
+                  idx > 0 ? "1px solid var(--separator)" : "none",
               }}
             >
               <span className="t-footnote t-secondary shrink-0">
@@ -473,12 +459,12 @@ export function TasteProfileView({
         </div>
       </div>
 
-      {/* Reset Learned Taste with 2-Step Inline Confirmation */}
+      {/* Reset taste with 2-Step Inline Confirmation */}
       <div className="apple-card p-4 sm:p-5">
         {!confirmingReset ? (
           <div className="flex flex-wrap items-center justify-between gap-3">
             <div>
-              <h2 className="t-headline">Reset Learned Taste</h2>
+              <h2 className="t-headline">Reset taste</h2>
               <p className="t-footnote t-secondary mt-0.5">
                 Clear swipe signals and start fresh while keeping saved trips.
               </p>
@@ -490,7 +476,7 @@ export function TasteProfileView({
               style={{ color: "var(--red-text)" }}
             >
               <RotateCcw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Reset Learned Taste</span>
+              <span>Reset taste</span>
             </button>
           </div>
         ) : (

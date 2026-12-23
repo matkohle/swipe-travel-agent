@@ -1,7 +1,7 @@
 import assert from "node:assert/strict";
 import { readFileSync } from "node:fs";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { generateDiscoverFeed } from "@/lib/demo/offlineData";
+import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import { mergeTasteProfiles, recordSwipe } from "@/lib/preferences/engine";
 import { canSearchLive } from "@/lib/preferences/liveAccess";
 import {
@@ -59,10 +59,12 @@ afterEach(() => {
   Reflect.deleteProperty(globalThis, "window");
 });
 
-const [lisbon, porto, rome] = generateDiscoverFeed({
+const [lisbon, porto, rome] = generateOfflineBatch({
   brief: DEFAULT_TRIP_BRIEF,
+  excludeDestinations: [],
   count: 3,
-});
+  batchIndex: 0,
+}).itineraries;
 const cities = (trips: ItineraryCard[]) =>
   trips.map((trip) => trip.destinationCity);
 

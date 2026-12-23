@@ -12,6 +12,8 @@ interface AirportPickerProps {
   label: string;
   /** Airport codes offered as one-tap chips. */
   quickPicks?: string[];
+  /** Opens the list and puts the cursor in the field straight away. */
+  isInitiallyOpen?: boolean;
 }
 
 const formatAirport = (airport?: { city: string; iata: string }) =>
@@ -22,10 +24,11 @@ export function AirportPicker({
   onChange,
   label,
   quickPicks = [],
+  isInitiallyOpen = false,
 }: AirportPickerProps) {
   const listboxId = useId();
   const inputRef = useRef<HTMLInputElement>(null);
-  const [isOpen, setIsOpen] = useState(false);
+  const [isOpen, setIsOpen] = useState(isInitiallyOpen);
   const [query, setQuery] = useState("");
 
   const suggestions = useMemo(() => searchAirports(query.trim(), 7), [query]);
@@ -69,6 +72,7 @@ export function AirportPicker({
           <input
             ref={inputRef}
             type="text"
+            autoFocus={isInitiallyOpen}
             role="combobox"
             aria-expanded={isOpen}
             aria-controls={listboxId}
@@ -82,7 +86,7 @@ export function AirportPicker({
               setIsOpen(true);
             }}
             placeholder="Search city or IATA (e.g. Munich, MUC)"
-            className="w-full min-h-[44px] rounded-[14px] pl-10 pr-10 t-body outline-none"
+            className="w-full min-h-[44px] rounded-[var(--radius-sm)] pl-10 pr-10 t-body outline-none"
             style={{ background: "var(--fill-2)", color: "var(--label)" }}
           />
           {text && (
@@ -93,7 +97,7 @@ export function AirportPicker({
                 inputRef.current?.focus();
               }}
               aria-label={`Clear: ${label}`}
-              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
+              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-sm)] cursor-pointer"
               style={{ color: "var(--label-2)" }}
             >
               <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
@@ -106,10 +110,10 @@ export function AirportPicker({
             id={listboxId}
             role="listbox"
             aria-label={`Matching airports: ${label}`}
-            className="mt-2.5 max-h-[240px] overflow-y-auto rounded-[16px]"
+            className="mt-2.5 max-h-[240px] overflow-y-auto rounded-[var(--radius-lg)]"
             style={{
               background: "var(--bg-grouped)",
-              border: "0.5px solid var(--separator)",
+              border: "1px solid var(--separator)",
             }}
           >
             {suggestions.length === 0 ? (
@@ -129,7 +133,7 @@ export function AirportPicker({
                     className="flex min-h-[44px] w-full items-center justify-between gap-3 px-3.5 py-2 text-left transition-colors cursor-pointer"
                     style={{
                       borderTop:
-                        index > 0 ? "0.5px solid var(--separator)" : "none",
+                        index > 0 ? "1px solid var(--separator)" : "none",
                       background: selected ? "var(--fill-2)" : "transparent",
                       color: "var(--label)",
                     }}
@@ -151,11 +155,11 @@ export function AirportPicker({
                     </span>
                     <span className="flex items-center gap-2 shrink-0">
                       <span
-                        className="t-caption-1 tabular-nums font-semibold rounded-[8px] px-2 py-1"
+                        className="t-caption-1 tabular-nums font-semibold rounded-[var(--radius-sm)] px-2 py-1"
                         style={{
                           background: "var(--bg-cell)",
                           color: "var(--accent-text)",
-                          border: "0.5px solid var(--separator)",
+                          border: "1px solid var(--separator)",
                         }}
                       >
                         {airport.iata}
@@ -187,7 +191,7 @@ export function AirportPicker({
                 type="button"
                 aria-pressed={isSelected}
                 onClick={() => select(quick)}
-                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 t-caption-1 font-medium transition-colors cursor-pointer"
+                className="min-h-[44px] inline-flex items-center gap-1.5 rounded-[var(--radius-sm)] px-3.5 py-2 t-caption-1 font-medium transition-colors cursor-pointer"
                 style={{
                   background: isSelected ? "var(--accent-fill)" : "var(--fill-2)",
                   color: isSelected ? "#ffffff" : "var(--label)",

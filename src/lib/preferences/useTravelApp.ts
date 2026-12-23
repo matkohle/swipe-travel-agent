@@ -26,11 +26,7 @@ import {
   type TripBrief,
   type UserApiKeys,
 } from "@/types/travel";
-import {
-  generateDiscoverFeed,
-  generateOfflineBatch,
-  type DiscoverFilter,
-} from "@/lib/demo/offlineData";
+import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import {
   applyDislikeReason,
   computeTasteInsights,
@@ -40,7 +36,6 @@ import {
 } from "@/lib/preferences/engine";
 import {
   DEFAULT_TRIP_BRIEF,
-  DEMO_TRIP_BRIEF,
   clearApiKeys as clearStoredApiKeys,
   createInitialTasteProfile,
   hasStoredTripBrief,
@@ -68,7 +63,7 @@ import {
   moveVisitorDataToAccount,
 } from "@/lib/preferences/visitorData";
 
-export type AppTab = "discover" | "search" | "saved" | "profile";
+export type AppTab = "deck" | "stopover" | "saved" | "profile";
 export type ProfileSection = "taste" | "settings" | "advanced";
 
 export interface PassPromptState {
@@ -76,16 +71,23 @@ export interface PassPromptState {
   expiresAt: number;
 }
 
+/** What the last swipe changed, so that it can be taken back. */
+interface LastSwipe {
+  card: ItineraryCard;
+  tasteBefore: LearnedTasteProfile;
+  isNewlySaved: boolean;
+}
+
 const LIVE_ENGINE_LOADING_STAGES = [
-  "Querying live flights...",
-  "Fetching stays & photos...",
-  "Calibrating to your budget...",
+  "Looking up live fares",
+  "Looking up places to stay",
+  "Comparing trips",
 ] as const;
 
 const AI_LOADING_STAGES = [
-  "Searching routes with AI...",
-  "Checking stays & budgets...",
-  "Curating itineraries...",
+  "Asking for trip ideas",
+  "Estimating prices",
+  "Comparing trips",
 ] as const;
 
 const AUTH_ERROR_MESSAGES: Record<string, string> = {
@@ -117,7 +119,7 @@ const SIGN_IN_STARTED_KEY = "drift:sign-in-started";
 /** Drift opens for a visitor when the session check takes longer than this. */
 const SESSION_CHECK_TIMEOUT_MS = 8000;
 
-const PASS_PROMPT_DURATION_MS = 2500;
+const PASS_PROMPT_DURATION_MS = 5000;
 const PREFETCH_THRESHOLD = 2;
 const BATCH_SIZE = 4;
 
@@ -234,13 +236,8 @@ function takeSignInStarted(): boolean {
  */
 export function useTravelApp() {
   const [isHydrated, setIsHydrated] = useState(false);
-  const [activeTab, setActiveTab] = useState<AppTab>("discover");
+  const [activeTab, setActiveTab] = useState<AppTab>("deck");
   const [profileSection, setProfileSection] = useState<ProfileSection>("taste");
-  const [discoverFilter, setDiscoverFilterState] =
-    useState<DiscoverFilter>("for-you");
-  const [discoverSeed, setDiscoverSeed] = useState(0);
-  const [discoverLimit, setDiscoverLimit] = useState(8);
-  const [dismissedFeedKeys, setDismissedFeedKeys] = useState<string[]>([]);
 
   // Google Auth session state
   const [user, setUser] = useState<GoogleUserSession | null>(null);
@@ -292,6 +289,8 @@ export function useTravelApp() {
     null
   );
 
+  const [lastSwipe, setLastSwipe] = useState<LastSwipe | null>(null);
+
   // Refs prevent stale closures across rapid swipes, auth transitions, and background prefetches
   const userRef = useRef<GoogleUserSession | null>(null);
   const customGoogleClientIdRef = useRef("");
@@ -313,6 +312,7 @@ export function useTravelApp() {
   const authEpochRef = useRef(0);
   const abortControllerRef = useRef<AbortController | null>(null);
   const passPromptTimerRef = useRef<number | null>(null);
+  const lastSwipeRef = useRef<LastSwipe | null>(null);
   const lastPassPromptRef = useRef<PassPromptState | null>(null);
 
   const clearPassPromptTimer = useCallback(() => {
@@ -327,6 +327,11 @@ export function useTravelApp() {
     lastPassPromptRef.current = null;
     setLastPassPrompt(null);
   }, [clearPassPromptTimer]);
+
+  const rememberSwipe = useCallback((swipe: LastSwipe | null) => {
+    lastSwipeRef.current = swipe;
+    setLastSwipe(swipe);
+  }, []);
 
   const executeFetch = useCallback(
     async (options: {
@@ -375,6 +380,7 @@ export function useTravelApp() {
         setIsLoading(true);
         setLoadingStageIndex(0);
         setError(null);
+        rememberSwipe(null);
       }
 
       const epoch = requestEpochRef.current;
@@ -463,10 +469,9 @@ export function useTravelApp() {
         setLastProviderUsed(parsedResponse.providerUsed);
         setLastGroundingMode(parsedResponse.groundingMode);
         setDiagnostics(parsedResponse.diagnostics ?? null);
-        if (parsedResponse.notice) {
-          setNotice(parsedResponse.notice);
-        } else if (mode === "replace") {
-          setNotice(null);
+        // Later batches say what they miss on each card, except when sign-in has ended.
+        if (mode === "replace" || isSessionEndedRef.current) {
+          setNotice(parsedResponse.notice ?? null);
         }
         batchIndexRef.current += 1;
       } catch (err) {
@@ -494,7 +499,7 @@ export function useTravelApp() {
         }
       }
     },
-    []
+    [rememberSwipe]
   );
 
   const searchAgain = useCallback(
@@ -515,7 +520,7 @@ export function useTravelApp() {
   /** Reads what is stored for this account, or for the visitor if there is no email. */
   const loadStoredPreferences = useCallback((email: string | null) => {
     if (offlineDemoRef.current) {
-      if (!hasStoredTripBrief(email)) saveTripBrief(DEMO_TRIP_BRIEF, email);
+      if (!hasStoredTripBrief(email)) saveTripBrief(DEFAULT_TRIP_BRIEF, email);
       if (!loadOnboarded(email)) saveOnboarded(true, email);
     }
 
@@ -551,10 +556,7 @@ export function useTravelApp() {
       dismissPassPrompt();
       setIsLoading(false);
       setIsPrefetching(false);
-      setDiscoverFilterState("for-you");
-      setDiscoverSeed(0);
-      setDiscoverLimit(8);
-      setDismissedFeedKeys([]);
+      rememberSwipe(null);
       setDeck([]);
       setError(null);
       setNotice(null);
@@ -565,7 +567,7 @@ export function useTravelApp() {
       loadStoredPreferences(email);
       if (hasCompletedOnboardingRef.current) void searchAgain();
     },
-    [dismissPassPrompt, loadStoredPreferences, searchAgain]
+    [dismissPassPrompt, loadStoredPreferences, rememberSwipe, searchAgain]
   );
 
   // Cycle loading stage copy every 1.6s while loading
@@ -774,7 +776,7 @@ export function useTravelApp() {
   }, []);
 
   const showVisitorStart = useCallback(() => {
-    setActiveTab("discover");
+    setActiveTab("deck");
     setProfileSection("taste");
     openWorkspace(null);
   }, [openWorkspace]);
@@ -1022,7 +1024,7 @@ export function useTravelApp() {
     async (newBrief: TripBrief) => {
       const parsed = TripBriefSchema.safeParse(newBrief);
       if (!parsed.success) {
-        setError("Please double-check your origin, dates, and budget inputs.");
+        setError("Please check the city, the dates and the budget.");
         return;
       }
 
@@ -1036,7 +1038,7 @@ export function useTravelApp() {
       setBrief(validBrief);
       setHasCompletedOnboarding(true);
       setDeck([]);
-      setActiveTab("search");
+      setActiveTab("deck");
       dismissPassPrompt();
 
       saveTripBrief(validBrief, email);
@@ -1068,10 +1070,6 @@ export function useTravelApp() {
     setBrief(nextBrief);
     saveTripBrief(nextBrief, userRef.current?.email);
   }, []);
-
-  const loadDemoBrief = useCallback(async () => {
-    await submitBrief(DEMO_TRIP_BRIEF);
-  }, [submitBrief]);
 
   const maybePrefetch = useCallback(
     (
@@ -1108,7 +1106,8 @@ export function useTravelApp() {
       deckRef.current = nextDeck;
       setDeck(nextDeck);
 
-      const nextTaste = recordSwipe(tasteProfileRef.current, card, "save");
+      const tasteBefore = tasteProfileRef.current;
+      const nextTaste = recordSwipe(tasteBefore, card, "save");
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
       saveTasteProfile(nextTaste, email);
@@ -1131,10 +1130,11 @@ export function useTravelApp() {
         setSavedTrips(nextSaved);
         saveSavedTrips(nextSaved, email);
       }
+      rememberSwipe({ card, tasteBefore, isNewlySaved: !alreadySaved });
 
       maybePrefetch(nextDeck, nextTaste, nextSaved);
     },
-    [dismissPassPrompt, maybePrefetch]
+    [dismissPassPrompt, maybePrefetch, rememberSwipe]
   );
 
   const swipeLeft = useCallback(
@@ -1150,10 +1150,13 @@ export function useTravelApp() {
       deckRef.current = nextDeck;
       setDeck(nextDeck);
 
-      const nextTaste = recordSwipe(tasteProfileRef.current, card, "pass");
+      const tasteBefore = tasteProfileRef.current;
+      const nextTaste = recordSwipe(tasteBefore, card, "pass");
       tasteProfileRef.current = nextTaste;
       setTasteProfile(nextTaste);
       saveTasteProfile(nextTaste, email);
+
+      rememberSwipe({ card, tasteBefore, isNewlySaved: false });
 
       const expiresAt = Date.now() + PASS_PROMPT_DURATION_MS;
       const promptState: PassPromptState = { card, expiresAt };
@@ -1169,8 +1172,55 @@ export function useTravelApp() {
 
       maybePrefetch(nextDeck, nextTaste, savedTripsRef.current);
     },
-    [clearPassPromptTimer, maybePrefetch]
+    [clearPassPromptTimer, maybePrefetch, rememberSwipe]
   );
+
+  /** Puts the last card back, with taste and saved trips as they were before it. */
+  const undoSwipe = useCallback(() => {
+    const swipe = lastSwipeRef.current;
+    if (!swipe) return;
+    const { card, tasteBefore, isNewlySaved } = swipe;
+    const email = userRef.current?.email;
+
+    dismissPassPrompt();
+    rememberSwipe(null);
+    deckRef.current = [
+      card,
+      ...deckRef.current.filter((item) => item.id !== card.id),
+    ];
+    setDeck(deckRef.current);
+    tasteProfileRef.current = tasteBefore;
+    setTasteProfile(tasteBefore);
+    saveTasteProfile(tasteBefore, email);
+    if (isNewlySaved) {
+      savedTripsRef.current = savedTripsRef.current.filter(
+        (trip) => trip.id !== card.id
+      );
+      setSavedTrips(savedTripsRef.current);
+      saveSavedTrips(savedTripsRef.current, email);
+    }
+  }, [dismissPassPrompt, rememberSwipe]);
+
+  /** Brings passed trips back, except places the person has been to. Keeps the taste. */
+  const restartDeck = useCallback(() => {
+    const taste = tasteProfileRef.current;
+    const visited = new Set(
+      taste.recentSignals
+        .filter((signal) => signal.reason === "been-there")
+        .map((signal) => signal.destination)
+    );
+    const nextTaste: LearnedTasteProfile = {
+      ...taste,
+      excludedDestinations: taste.excludedDestinations.filter((destination) =>
+        visited.has(destination)
+      ),
+    };
+    tasteProfileRef.current = nextTaste;
+    setTasteProfile(nextTaste);
+    saveTasteProfile(nextTaste, userRef.current?.email);
+    batchIndexRef.current = 0;
+    void searchAgain();
+  }, [searchAgain]);
 
   const attachDislikeReason = useCallback(
     (reason: DislikeReason) => {
@@ -1215,6 +1265,7 @@ export function useTravelApp() {
 
   const resetTaste = useCallback(() => {
     dismissPassPrompt();
+    rememberSwipe(null);
     const email = userRef.current?.email;
     const fresh = resetLearnedTaste(email);
     tasteProfileRef.current = fresh;
@@ -1234,7 +1285,7 @@ export function useTravelApp() {
         mode: "replace",
       });
     }
-  }, [dismissPassPrompt, executeFetch]);
+  }, [dismissPassPrompt, executeFetch, rememberSwipe]);
 
   const retryFetch = useCallback(async () => {
     setError(null);
@@ -1256,6 +1307,7 @@ export function useTravelApp() {
 
   const clearNotice = useCallback(() => {
     setNotice(null);
+    setDiagnostics((prev) => prev && { ...prev, warningDetail: undefined });
   }, []);
 
   const updateOnboardingStatus = useCallback((completed: boolean) => {
@@ -1268,93 +1320,6 @@ export function useTravelApp() {
     setProfileSection(section);
     setActiveTab("profile");
   }, []);
-
-  const setDiscoverFilter = useCallback((nextFilter: DiscoverFilter) => {
-    setDiscoverFilterState(nextFilter);
-    setDiscoverLimit(8);
-  }, []);
-
-  const shuffleDiscoverFeed = useCallback(() => {
-    setDiscoverSeed((prev) => prev + 1);
-    setDiscoverLimit(8);
-  }, []);
-
-  const loadMoreDiscoverFeed = useCallback(() => {
-    setDiscoverLimit((prev) => Math.min(27, prev + 8));
-  }, []);
-
-  const resetDiscoverDismissed = useCallback(() => {
-    setDismissedFeedKeys([]);
-  }, []);
-
-  const saveFeedTrip = useCallback((card: ItineraryCard) => {
-    const email = userRef.current?.email;
-    const nextTaste = recordSwipe(tasteProfileRef.current, card, "save");
-    tasteProfileRef.current = nextTaste;
-    setTasteProfile(nextTaste);
-    saveTasteProfile(nextTaste, email);
-
-    const alreadySaved = savedTripsRef.current.some(
-      (saved) =>
-        saved.id === card.id ||
-        (saved.destinationIata.toUpperCase() ===
-          card.destinationIata.toUpperCase() &&
-          saved.destinationCity.trim().toLowerCase() ===
-            card.destinationCity.trim().toLowerCase())
-    );
-
-    if (!alreadySaved) {
-      const nextSaved = [card, ...savedTripsRef.current];
-      savedTripsRef.current = nextSaved;
-      setSavedTrips(nextSaved);
-      saveSavedTrips(nextSaved, email);
-    }
-  }, []);
-
-  const dismissFeedTrip = useCallback((card: ItineraryCard) => {
-    const email = userRef.current?.email;
-    const nextTaste = recordSwipe(tasteProfileRef.current, card, "pass");
-    tasteProfileRef.current = nextTaste;
-    setTasteProfile(nextTaste);
-    saveTasteProfile(nextTaste, email);
-
-    const cityKey = card.destinationCity.trim().toLowerCase();
-    setDismissedFeedKeys((prev) =>
-      prev.includes(cityKey) ? prev : [...prev, cityKey]
-    );
-  }, []);
-
-  const allDiscoverFeed = useMemo(
-    () =>
-      isHydrated
-        ? generateDiscoverFeed({
-            brief,
-            tasteProfile,
-            excludeDestinations: [
-              ...dismissedFeedKeys,
-              ...tasteProfile.excludedDestinations,
-            ],
-            filter: discoverFilter,
-            seed: discoverSeed,
-            count: 27,
-          })
-        : [],
-    [
-      isHydrated,
-      brief,
-      tasteProfile,
-      dismissedFeedKeys,
-      discoverFilter,
-      discoverSeed,
-    ]
-  );
-
-  const discoverFeed = useMemo(
-    () => allDiscoverFeed.slice(0, discoverLimit),
-    [allDiscoverFeed, discoverLimit]
-  );
-
-  const hasMoreDiscoverFeed = allDiscoverFeed.length > discoverFeed.length;
 
   const tasteInsights: TasteInsights = useMemo(
     () => computeTasteInsights(tasteProfile),
@@ -1394,17 +1359,6 @@ export function useTravelApp() {
     profileSection,
     setProfileSection,
     openProfileSection,
-
-    // Discover Feed
-    discoverFilter,
-    setDiscoverFilter,
-    discoverFeed,
-    hasMoreDiscoverFeed,
-    shuffleDiscoverFeed,
-    loadMoreDiscoverFeed,
-    resetDiscoverDismissed,
-    saveFeedTrip,
-    dismissFeedTrip,
 
     // Google Auth session
     user,
@@ -1455,7 +1409,9 @@ export function useTravelApp() {
     lastPassPrompt,
     submitBrief,
     rememberStopoverRequest,
-    loadDemoBrief,
+    undoSwipe,
+    canUndo: lastSwipe !== null,
+    restartDeck,
     swipeRight,
     swipeLeft,
     attachDislikeReason,

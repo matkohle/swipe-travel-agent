@@ -232,8 +232,11 @@ export async function enrichItineraryWithLiveTravelData(
 
   const destinationIata = card.destinationIata.trim().toUpperCase();
   // Narrows the search to stays worth showing; prices come from the provider.
-  const stayCap = Math.max(50, Math.round(brief.totalBudget * 0.5));
-  const maxNightly = Math.max(25, Math.round(stayCap / nights));
+  const budget = brief.totalBudget;
+  const maxNightlyPrice =
+    budget === undefined
+      ? undefined
+      : Math.max(25, Math.round(Math.max(50, budget * 0.5) / nights));
 
   const [cityPhotoUrl, weatherHint, liveFlight, liveStays] = await Promise.all([
     fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
@@ -263,7 +266,7 @@ export async function enrichItineraryWithLiveTravelData(
       nights,
       travelers: brief.travelers,
       currency: brief.currency,
-      maxNightlyPrice: maxNightly,
+      ...(maxNightlyPrice ? { maxNightlyPrice } : {}),
       preferAirbnb: card.stay.type === "airbnb-apartment",
     }),
   ]);
@@ -328,7 +331,8 @@ export async function enrichItineraryWithLiveTravelData(
     );
     const affordableOptions = liveSummaries.filter(
       (opt) =>
-        updatedCard.flight.price.amount + opt.price.amount <= brief.totalBudget
+        updatedCard.flight.price.amount + opt.price.amount <=
+        (budget ?? Infinity)
     );
     const finalStayOptions = (
       affordableOptions.length > 0
@@ -347,7 +351,7 @@ export async function enrichItineraryWithLiveTravelData(
           updatedCard.flight.price.amount +
             finalStayOptions[1].price.amount +
             activitiesTotalPreview <=
-            brief.totalBudget
+            (budget ?? Infinity)
       ) ?? finalStayOptions[0];
 
     updatedCard = {
@@ -386,7 +390,6 @@ export async function enrichItineraryWithLiveTravelData(
       updatedCard.stay.price.amount +
       activitiesTotal
   );
-  const budgetDelta = Math.round(brief.totalBudget - estimatedTotal);
 
   const detectedEngine = liveFlight?.engine ?? primaryLiveStay?.engine;
   const engineUsed: LiveTravelEngine | "none" = detectedEngine ?? "none";
@@ -399,7 +402,9 @@ export async function enrichItineraryWithLiveTravelData(
       heroImageFallbackUrl: resolvedHero.fallbackUrl,
       heroAccentColor: resolvedHero.accentColor,
       estimatedTotal,
-      budgetDelta,
+      ...(budget !== undefined
+        ? { budgetDelta: Math.round(budget - estimatedTotal) }
+        : {}),
       ...(detectedEngine
         ? {
             groundingMode: engineToGroundingMode(detectedEngine),

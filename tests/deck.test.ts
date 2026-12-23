@@ -1,0 +1,262 @@
+import assert from "node:assert/strict";
+import { afterEach, beforeEach, describe, test } from "node:test";
+import { getBudgetStatus, formatItinerarySummaryText } from "@/components/cardHelpers";
+import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
+import { photoAtWidth } from "@/lib/constants/images";
+import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import { recordSwipe } from "@/lib/preferences/engine";
+import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
+import { getTripReason } from "@/lib/preferences/reason";
+import {
+  DEFAULT_TRIP_BRIEF,
+  createInitialTasteProfile,
+  getScopedStorageKey,
+  loadSavedTrips,
+  loadTripBrief,
+} from "@/lib/preferences/storage";
+import { findDateProblem, getTravelWindows } from "@/lib/preferences/tripDates";
+import { getTripCost } from "@/lib/pricing/budget";
+import {
+  ItineraryCardSchema,
+  TripBriefSchema,
+  TripKindSchema,
+  kindsOf,
+  type ItineraryCard,
+  type LearnedTasteProfile,
+  type TripBrief,
+} from "@/types/travel";
+
+const brief: TripBrief = {
+  ...DEFAULT_TRIP_BRIEF,
+  timeframeMode: "exact",
+  startDate: "2027-05-13",
+  endDate: "2027-05-18",
+};
+const search = (changes: Partial<TripBrief> = {}, count = 30) =>
+  generateOfflineBatch({
+    brief: { ...brief, ...changes },
+    excludeDestinations: [],
+    count,
+    batchIndex: 0,
+  });
+const reasonOf = (
+  card: ItineraryCard,
+  changes: Partial<TripBrief> = {},
+  taste?: LearnedTasteProfile
+) =>
+  getTripReason({
+    kinds: kindsOf(card),
+    styles: card.styles,
+    cost: getTripCost(card),
+    route: { originIata: "MUC", destinationIata: card.destinationIata },
+    brief: { ...brief, ...changes },
+    taste,
+  });
+const cardFor = (iata: string) =>
+  search().itineraries.find((card) => card.destinationIata === iata)!;
+
+describe("kinds of trip", () => {
+  test("every kind has built-in trips, and they come before all others", () => {
+    for (const kind of TripKindSchema.options) {
+      const matches = search({ tripKinds: [kind] }).itineraries.map((card) =>
+        kindsOf(card).includes(kind)
+      );
+      const count = matches.filter(Boolean).length;
+      assert.ok(count >= 4, `${kind}: ${count}`);
+      assert.ok(matches.slice(0, count).every(Boolean), kind);
+      assert.equal(matches.length, search().itineraries.length);
+    }
+  });
+
+  test("someone who asked for a kind gets no surprise trip in between", () => {
+    const { itineraries } = search({ tripKinds: ["beach"] }, 4);
+    assert.ok(itineraries.every((card) => !card.isWildcard));
+    assert.ok(itineraries.every((card) => kindsOf(card).includes("beach")));
+  });
+
+  test("a trip from before kinds existed gets them from its styles", () => {
+    assert.deepEqual(
+      kindsOf({ styles: ["nightlife", "city-culture", "art-design"] }),
+      ["party", "city", "culture"]
+    );
+  });
+});
+
+describe("without a budget", () => {
+  test("nothing is filtered, compared or said about a budget", () => {
+    const { itineraries, notice } = search();
+    assert.equal(notice, undefined);
+    assert.ok(itineraries.length >= 24);
+    for (const card of itineraries) {
+      assert.ok(ItineraryCardSchema.safeParse(card).success);
+      assert.ok(!("budgetDelta" in card));
+      assert.equal(getBudgetStatus(card), null);
+      assert.doesNotMatch(
+        `${reasonOf(card)} ${card.whyThisFits} ${formatItinerarySummaryText(card)}`,
+        /(over|under|on|your|fits) [^.]*budget\b|undefined|NaN/i
+      );
+    }
+  });
+
+  test("the prompt for an AI model has no amount", () => {
+    const { systemInstruction, userPrompt } = buildItineraryPrompt(
+      { brief, excludeDestinations: [], count: 3, batchIndex: 0 },
+      { startDate: "2027-05-13", endDate: "2027-05-18", durationDays: 5 }
+    );
+    assert.doesNotMatch(systemInstruction + userPrompt, /undefined/);
+    assert.match(userPrompt, /Budget Ceiling: none given/);
+  });
+
+  test("a budget of 100 is allowed and shows the cheapest with the gap", () => {
+    const { itineraries, notice } = search({ totalBudget: 100 }, 4);
+    assert.match(notice ?? "", /No trip we found fits €100/);
+    const costs = itineraries.map((card) => getTripCost(card).cheapestTotal);
+    assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
+    assert.equal(
+      reasonOf(itineraries[0], { totalBudget: 100 }),
+      `About €${costs[0] - 100} over your €100 budget, even with the cheapest stay.`
+    );
+  });
+});
+
+describe("settings from earlier versions", () => {
+  const stored = new Map<string, string>();
+  beforeEach(() => {
+    stored.clear();
+    (globalThis as { window?: unknown }).window = {
+      localStorage: { getItem: (key: string) => stored.get(key) ?? null },
+    };
+  });
+  afterEach(() => {
+    delete (globalThis as { window?: unknown }).window;
+  });
+
+  const oldBrief = {
+    originCity: "Frankfurt",
+    originIata: "FRA",
+    totalBudget: 1800,
+    currency: "EUR",
+    timeframeMode: "flexible",
+    flexibleDays: 4,
+    flexibleWindow: "Next month",
+    travelers: 2,
+    preferredRegion: "europe",
+    travelStyles: ["beach-sun", "relaxed-pace", "hidden-gems"],
+    includeActivities: true,
+  };
+
+  test("an old search loads, with its budget, and its styles become kinds", () => {
+    stored.set(getScopedStorageKey("brief"), JSON.stringify(oldBrief));
+    const loaded = loadTripBrief();
+    assert.equal(loaded.originIata, "FRA");
+    assert.equal(loaded.totalBudget, 1800);
+    assert.deepEqual(loaded.tripKinds, ["beach", "relaxing"]);
+    assert.ok(!("travelStyles" in loaded));
+    assert.deepEqual(TripBriefSchema.parse(loaded), loaded);
+  });
+
+  test("today's kinds win over left-over styles", () => {
+    const parsed = TripBriefSchema.parse({ ...oldBrief, tripKinds: ["food"] });
+    assert.deepEqual(parsed.tripKinds, ["food"]);
+  });
+
+  test("a saved AI trip loses the flight details nobody checked", () => {
+    const card = cardFor("OPO");
+    const flight = { ...card.flight, airline: "Air Guess", flightNumber: "AG 1", departureTime: "07:10", arrivalTime: "09:55", stops: 0 };
+    stored.set(
+      getScopedStorageKey("saved"),
+      JSON.stringify([
+        { ...card, providerUsed: "gemini", flight },
+        {
+          ...card,
+          id: "live",
+          flight: {
+            ...flight,
+            price: { ...flight.price, basis: "live", checkedAt: "2026-12-01T10:00:00Z" },
+          },
+        },
+      ])
+    );
+    const [guessed, live] = loadSavedTrips();
+    assert.doesNotMatch(JSON.stringify(guessed.flight), /Guess|AG 1|07:10|09:55|"stops"/);
+    assert.deepEqual(guessed.flight.price, card.flight.price);
+    assert.equal(live.flight.flightNumber, "AG 1");
+  });
+});
+
+describe("the one reason on a card", () => {
+  const split = cardFor("SPU");
+
+  test("names the wish it meets, and says when it does not", () => {
+    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^The beach you asked for\. About \dh \d\dm in the air from Munich\.$/);
+    assert.match(reasonOf(split, { tripKinds: ["shopping"] }), /^Not what you asked for, but good for /);
+  });
+
+  test("mentions saved trips only after something was saved", () => {
+    const fresh = createInitialTasteProfile();
+    const passed = recordSwipe(fresh, split, "pass");
+    const saved = recordSwipe(fresh, split, "save");
+    assert.match(reasonOf(split, {}, passed), /^Good for the beach and nightlife\./);
+    assert.match(reasonOf(split, {}, saved), /^You saved other .+ trips\./);
+  });
+
+  test("puts the budget first when it is a problem", () => {
+    const { total, cheapestTotal } = getTripCost(split);
+    const tight = Math.round((total + cheapestTotal) / 2);
+    assert.match(reasonOf(split, { totalBudget: tight }), /^Fits your €[\d,]+ budget with the cheapest stay\.$/);
+    assert.match(reasonOf(split, { totalBudget: total }), /^Good for/);
+  });
+});
+
+test("flight details written by an AI model never reach a card", () => {
+  const [card] = parseRawModelItineraries(
+    JSON.stringify({
+      itineraries: [
+        {
+          destinationCity: "Porto",
+          destinationCountry: "Portugal",
+          destinationIata: "OPO",
+          region: "europe",
+          kinds: ["food", "shopping"],
+          flight: { airline: "Air Guess", flightNumber: "AG 1", departureTime: "07:10", arrivalTime: "09:55", stops: 0, durationText: "2h 45m" },
+        },
+      ],
+    }),
+    brief,
+    { providerUsed: "gemini", groundingMode: "live-google-search", sources: [] }
+  );
+  assert.doesNotMatch(JSON.stringify(card.flight), /Guess|AG 1|07:10|09:55|2h 45m/);
+  assert.deepEqual(kindsOf(card), ["food", "shopping"]);
+});
+
+describe("start flow", () => {
+  test("offers airports of the same country first, then the nearest", () => {
+    const iatas = (zone: string) => nearbyAirports(zone, 6).map(({ iata }) => iata);
+    assert.deepEqual(iatas("Europe/Berlin").slice(0, 4).sort(), ["BER", "FRA", "HAM", "MUC"]);
+    assert.equal(iatas("Europe/Berlin")[0], "BER");
+    assert.equal(iatas("America/New_York")[0], "JFK");
+    assert.equal(iatas("Europe/London")[0], "LHR");
+    assert.equal(iatas("").length, 6);
+    assert.equal(iatas("Antarctica/Troll").length, 6);
+  });
+
+  test("offers soon and the next four months, across the new year", () => {
+    assert.deepEqual(getTravelWindows(new Date(2026, 10, 30)), [
+      "Next 3 months", "December", "January", "February", "March",
+    ]);
+  });
+
+  test("explains unusable dates", () => {
+    assert.match(findDateProblem("2027-05-01") ?? "", /Choose the day/);
+    assert.match(findDateProblem("2027-05-05", "2027-05-05") ?? "", /after/);
+    assert.match(findDateProblem("2027-05-01", "2027-06-01") ?? "", /21 days/);
+    assert.equal(findDateProblem("2027-05-01", "2027-05-22"), null);
+  });
+});
+
+test("photos are asked for at a size a phone can use", () => {
+  for (const card of search().itineraries) {
+    assert.match(photoAtWidth(card.heroImageUrl, 1280), /\/thumb\/.*\/1280px-[^/]+$/);
+  }
+  assert.equal(photoAtWidth("https://a0.muscache.com/x.jpg", 500), "https://a0.muscache.com/x.jpg");
+});

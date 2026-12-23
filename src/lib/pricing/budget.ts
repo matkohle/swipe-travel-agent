@@ -31,16 +31,18 @@ export function getTripCost(
   };
 }
 
-export function fitsBudget(cost: TripCost, budget: number): boolean {
-  return cost.cheapestTotal <= budget;
+/** Without a budget every trip fits. */
+export function fitsBudget(cost: TripCost, budget?: number): boolean {
+  return budget === undefined || cost.cheapestTotal <= budget;
 }
 
 /** Says how many of the shown trips miss the budget and by how much. */
 export function describeBudgetGap(
   shown: TripCost[],
-  budget: number,
+  budget: number | undefined,
   currency: Currency
 ): string | undefined {
+  if (budget === undefined) return undefined;
   const limit = formatMoney(budget, currency);
   const over = shown.filter((cost) => !fitsBudget(cost, budget));
   if (over.length === 0) {
@@ -57,6 +59,6 @@ export function describeBudgetGap(
   );
   const fitting = shown.length - over.length;
   return fitting === 0
-    ? `No trip we found fits ${limit}. These are the cheapest ones, starting about ${gap} over budget with the cheapest stay.`
+    ? `No trip we found fits ${limit}. The cheapest for your search start about ${gap} over budget, even with the cheapest stay.`
     : `Only ${fitting} of these trips ${fitting === 1 ? "fits" : "fit"} ${limit}. The others are the next cheapest, starting about ${gap} over budget with the cheapest stay.`;
 }

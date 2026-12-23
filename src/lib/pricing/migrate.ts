@@ -1,6 +1,6 @@
 import { estimateActivity } from "@/lib/pricing/activity";
 import { getTripCost } from "@/lib/pricing/budget";
-import { estimateFlight, estimateFlightTimeText } from "@/lib/pricing/flight";
+import { describeOpenFlight, estimateFlight } from "@/lib/pricing/flight";
 import { aiPrice, livePrice } from "@/lib/pricing/price";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
 import {
@@ -82,13 +82,6 @@ function migrateCard(card: z.infer<typeof LegacyCardSchema>): ItineraryCard {
           })
         : aiPrice(card.flight.price.amount, currency)),
   };
-  if (!liveFlight && isDemo) {
-    // The offline mode also guessed the airline and the connection.
-    flight.airline = "Airline open";
-    flight.routeSummary = `${route.originIata} → ${route.destinationIata}`;
-    flight.durationText = estimateFlightTimeText(route);
-    delete flight.stops;
-  }
 
   const asLiveStay = (
     stay: z.infer<typeof LegacyCardSchema>["stay"]
@@ -127,9 +120,11 @@ function migrateCard(card: z.infer<typeof LegacyCardSchema>): ItineraryCard {
   if (migrated.stayOptions?.length === 0) delete migrated.stayOptions;
   if (!liveFlight && !liveStay) delete migrated.checkedAt;
 
-  const budget = card.estimatedTotal + card.budgetDelta;
   migrated.estimatedTotal = getTripCost(migrated).total;
-  migrated.budgetDelta = Math.round(budget - migrated.estimatedTotal);
+  if (card.budgetDelta !== undefined) {
+    const budget = card.estimatedTotal + card.budgetDelta;
+    migrated.budgetDelta = Math.round(budget - migrated.estimatedTotal);
+  }
   if (isDemo) {
     // The old sentence quoted how far the invented total was under budget.
     migrated.whyThisFits = `A ${card.durationDays}-day trip from ${route.originIata} to ${card.destinationCity}.`;
@@ -137,12 +132,24 @@ function migrateCard(card: z.infer<typeof LegacyCardSchema>): ItineraryCard {
   return migrated;
 }
 
+/**
+ * An AI model used to write the airline, number and times of a flight nobody
+ * looked up. Only a live fare keeps them.
+ */
+function dropUncheckedFlight(card: ItineraryCard): ItineraryCard {
+  if (card.flight.price.basis !== "estimate") return card;
+  return {
+    ...card,
+    flight: describeOpenFlight(card.flight, card.region),
+  };
+}
+
 /** Reads one saved trip in today's or the old shape. Null if it is neither. */
 export function readSavedTrip(raw: unknown): ItineraryCard | null {
   const current = ItineraryCardSchema.safeParse(raw);
-  if (current.success) return current.data;
+  if (current.success) return dropUncheckedFlight(current.data);
   const legacy = LegacyCardSchema.safeParse(raw);
   if (!legacy.success) return null;
   const migrated = ItineraryCardSchema.safeParse(migrateCard(legacy.data));
-  return migrated.success ? migrated.data : null;
+  return migrated.success ? dropUncheckedFlight(migrated.data) : null;
 }

@@ -299,7 +299,7 @@ export function GoogleSignIn({
       {authError && (
         <div
           role="alert"
-          className="mb-4 flex items-start justify-between gap-2.5 rounded-[14px] px-3.5 py-2.5"
+          className="mb-4 flex items-start justify-between gap-2.5 rounded-[var(--radius-sm)] px-3.5 py-2.5"
           style={{
             background: "var(--fill-2)",
             color: "var(--red-text)",
@@ -317,7 +317,7 @@ export function GoogleSignIn({
             type="button"
             onClick={onClearAuthError}
             aria-label="Dismiss sign-in error"
-            className="flex h-[44px] w-[44px] -my-2 -mr-2 shrink-0 items-center justify-center rounded-full cursor-pointer"
+            className="flex h-[44px] w-[44px] -my-2 -mr-2 shrink-0 items-center justify-center rounded-[var(--radius-sm)] cursor-pointer"
             style={{ color: "var(--label-2)" }}
           >
             <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
@@ -339,7 +339,7 @@ export function GoogleSignIn({
       ) : effectiveGoogleClientId ? (
         <div className="space-y-3">
           {/* Official Google Identity Services Button */}
-          <div className="flex flex-col items-center justify-center rounded-[16px] px-3 py-3" style={{ background: "var(--bg-grouped)" }}>
+          <div className="flex flex-col items-center justify-center rounded-[var(--radius-lg)] px-3 py-3" style={{ background: "var(--bg-grouped)" }}>
             <div
               ref={gsiContainerRef}
               className="flex min-h-[44px] items-center justify-center"
@@ -403,7 +403,7 @@ export function GoogleSignIn({
       {isSetupDrawerOpen && !serverGoogleClientId && (
         <div
           className="mt-4 pt-4 space-y-3.5"
-          style={{ borderTop: "0.5px solid var(--separator)" }}
+          style={{ borderTop: "1px solid var(--separator)" }}
         >
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
@@ -443,12 +443,12 @@ export function GoogleSignIn({
 
           {/* 1-Click Copy Origin */}
           <div
-            className="rounded-[14px] p-3 space-y-2"
+            className="rounded-[var(--radius-sm)] p-3 space-y-2"
             style={{ background: "var(--bg-grouped)" }}
           >
             <div className="flex items-center justify-between gap-2">
               <div className="min-w-0">
-                <div className="t-caption-2 font-semibold uppercase tracking-wide t-secondary">
+                <div className="t-caption-2 font-semibold t-secondary">
                   Authorized JavaScript Origin
                 </div>
                 <div className="t-caption-1 font-mono truncate mt-0.5">
@@ -491,10 +491,10 @@ export function GoogleSignIn({
 
             <div
               className="pt-2 flex items-center justify-between gap-2"
-              style={{ borderTop: "0.5px solid var(--separator)" }}
+              style={{ borderTop: "1px solid var(--separator)" }}
             >
               <div className="min-w-0">
-                <div className="t-caption-2 font-semibold uppercase tracking-wide t-secondary">
+                <div className="t-caption-2 font-semibold t-secondary">
                   Authorized Redirect URI
                 </div>
                 <div className="t-caption-1 font-mono truncate mt-0.5">
@@ -549,7 +549,7 @@ export function GoogleSignIn({
                 placeholder="1234567890-xyz.apps.googleusercontent.com"
                 autoComplete="off"
                 spellCheck={false}
-                className="w-full min-h-[44px] rounded-[12px] px-3 t-footnote outline-none"
+                className="w-full min-h-[44px] rounded-[var(--radius-sm)] px-3 t-footnote outline-none"
                 style={{
                   background: "var(--fill-2)",
                   color: "var(--label)",

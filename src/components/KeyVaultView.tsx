@@ -326,7 +326,7 @@ export function KeyVaultView({
         key={cfg.provider}
         className="p-4 space-y-3"
         style={{
-          borderTop: idx > 0 ? "0.5px solid var(--separator)" : "none",
+          borderTop: idx > 0 ? "1px solid var(--separator)" : "none",
         }}
       >
         <div className="flex flex-wrap items-start justify-between gap-2">
@@ -340,11 +340,11 @@ export function KeyVaultView({
               </label>
               {isServerKeyActive(cfg.provider) && (
                 <span
-                  className="inline-flex items-center gap-1 rounded-full px-2 py-0.5 t-caption-2 font-semibold"
+                  className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
                   style={{
                     background: "var(--bg-grouped)",
                     color: "var(--green-text)",
-                    border: "0.5px solid var(--separator)",
+                    border: "1px solid var(--separator)",
                   }}
                 >
                   Server Key Active
@@ -389,7 +389,7 @@ export function KeyVaultView({
               placeholder={cfg.placeholder}
               autoComplete="off"
               spellCheck={false}
-              className="w-full min-h-[44px] rounded-[12px] pl-3.5 pr-12 t-subhead outline-none"
+              className="w-full min-h-[44px] rounded-[var(--radius-sm)] pl-3.5 pr-12 t-subhead outline-none"
               style={{
                 background: "var(--fill-2)",
                 color: "var(--label)",
@@ -406,7 +406,7 @@ export function KeyVaultView({
               aria-label={
                 isRevealed ? `Hide ${cfg.title}` : `Show ${cfg.title}`
               }
-              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
+              className="absolute right-0 top-1/2 -translate-y-1/2 flex h-[44px] w-[44px] items-center justify-center rounded-[var(--radius-sm)] cursor-pointer"
               style={{ color: "var(--label-2)" }}
             >
               {isRevealed ? (
@@ -466,7 +466,7 @@ export function KeyVaultView({
               onChange={(e) =>
                 setDraft((prev) => ({ ...prev, geminiModel: e.target.value }))
               }
-              className="min-h-[44px] rounded-[12px] px-3 t-footnote font-medium outline-none cursor-pointer"
+              className="min-h-[44px] rounded-[var(--radius-sm)] px-3 t-footnote font-medium outline-none cursor-pointer"
               style={{
                 background: "var(--fill-2)",
                 color: "var(--label)",
@@ -485,7 +485,7 @@ export function KeyVaultView({
         {testResult && (
           <div
             role="status"
-            className="rounded-[12px] px-3 py-2 flex items-start gap-2"
+            className="rounded-[var(--radius-sm)] px-3 py-2 flex items-start gap-2"
             style={{
               background: "var(--bg-grouped)",
               color: testResult.ok ? "var(--green-text)" : "var(--red-text)",
@@ -533,7 +533,7 @@ export function KeyVaultView({
           </div>
           {savedToast && (
             <span
-              className="inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold"
+              className="inline-flex items-center gap-1 rounded-[var(--radius-sm)] px-2.5 py-0.5 t-caption-1 font-semibold"
               style={{
                 background: "var(--fill-2)",
                 color: "var(--green-text)",
@@ -547,7 +547,7 @@ export function KeyVaultView({
 
         <div className="grid grid-cols-1 sm:grid-cols-2 gap-2.5">
           <div
-            className="rounded-[14px] p-3 flex items-start gap-2.5"
+            className="rounded-[var(--radius-sm)] p-3 flex items-start gap-2.5"
             style={{ background: "var(--bg-grouped)" }}
           >
             <Cpu
@@ -567,7 +567,7 @@ export function KeyVaultView({
           </div>
 
           <div
-            className="rounded-[14px] p-3 flex items-start gap-2.5"
+            className="rounded-[var(--radius-sm)] p-3 flex items-start gap-2.5"
             style={{ background: "var(--bg-grouped)" }}
           >
             <Globe
@@ -594,7 +594,7 @@ export function KeyVaultView({
 
         {/* Direct Active AI Brain Switcher */}
         <div
-          className="rounded-[14px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
+          className="rounded-[var(--radius-sm)] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-3"
           style={{ background: "var(--bg-grouped)" }}
         >
           <div className="min-w-0">
@@ -631,10 +631,10 @@ export function KeyVaultView({
 
         {showQuotaSwitchBanner && (
           <div
-            className="rounded-[14px] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
+            className="rounded-[var(--radius-sm)] p-3 flex flex-col sm:flex-row sm:items-center sm:justify-between gap-2.5"
             style={{
               background: "var(--bg-grouped)",
-              border: "0.5px solid var(--separator)",
+              border: "1px solid var(--separator)",
             }}
           >
             <p
@@ -664,7 +664,7 @@ export function KeyVaultView({
         <section aria-labelledby={`${sectionId}-ai-heading`}>
           <h2
             id={`${sectionId}-ai-heading`}
-            className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+            className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
           >
             AI Trip Ideas
           </h2>
@@ -677,7 +677,7 @@ export function KeyVaultView({
         <section aria-labelledby={`${sectionId}-travel-heading`}>
           <h2
             id={`${sectionId}-travel-heading`}
-            className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+            className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
           >
             Live Flight and Stay Prices
           </h2>
@@ -688,10 +688,10 @@ export function KeyVaultView({
 
         {/* Privacy Note */}
         <div
-          className="rounded-[16px] px-4 py-3 flex items-start gap-2.5"
+          className="rounded-[var(--radius-lg)] px-4 py-3 flex items-start gap-2.5"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <Lock

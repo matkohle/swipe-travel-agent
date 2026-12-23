@@ -32,7 +32,7 @@ export function DeleteAccountSection({
     <section aria-labelledby={headingId}>
       <h3
         id={headingId}
-        className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+        className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
       >
         Your Data
       </h3>

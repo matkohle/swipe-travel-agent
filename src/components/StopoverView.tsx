@@ -72,10 +72,10 @@ export function StopoverView({
       {state.status === "loading" && (
         <div
           role="status"
-          className="rounded-[22px] px-4 py-10 flex flex-col items-center gap-3 text-center"
+          className="rounded-[var(--radius-lg)] px-4 py-10 flex flex-col items-center gap-3 text-center"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <Loader2
@@ -89,10 +89,10 @@ export function StopoverView({
 
       {state.status === "failed" && (
         <div
-          className="rounded-[22px] p-4 space-y-3"
+          className="rounded-[var(--radius-lg)] p-4 space-y-3"
           style={{
             background: "var(--bg-cell)",
-            border: "0.5px solid var(--separator)",
+            border: "1px solid var(--separator)",
           }}
         >
           <p role="alert" className="t-subhead">

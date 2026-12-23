@@ -5,7 +5,12 @@ import {
 } from "@/lib/constants/airportCoordinates";
 import { estimateFromEur, multiplyPrice } from "@/lib/pricing/price";
 import { greatCircleKm } from "@/lib/search/geo";
-import type { Currency, Price } from "@/types/travel";
+import type {
+  Currency,
+  FlightSummary,
+  Price,
+  RegionPreference,
+} from "@/types/travel";
 
 /*
  * How a flight is estimated
@@ -105,4 +110,28 @@ export function estimateFlight(
 export function estimateFlightTimeText(route: FlightRoute): string {
   const minutes = Math.round(((routeDistanceKm(route) / 850) * 60 + 30) / 5) * 5;
   return `about ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m in the air`;
+}
+
+/** A flight nobody looked up: only the route and a rough time in the air are known. */
+export function describeOpenFlight(
+  flight: FlightSummary,
+  region: RegionPreference
+): FlightSummary {
+  const { originIata, destinationIata, departureDate, returnDate } = flight;
+  return {
+    airline: "Airline open",
+    routeSummary: `${originIata} → ${destinationIata}`,
+    durationText: estimateFlightTimeText({
+      originIata,
+      destinationIata,
+      ...(region !== "anywhere" ? { destinationRegion: region } : {}),
+    }),
+    originIata,
+    destinationIata,
+    departureDate,
+    returnDate,
+    isLivePrice: false,
+    price: flight.price,
+    bookingLinks: flight.bookingLinks,
+  };
 }
