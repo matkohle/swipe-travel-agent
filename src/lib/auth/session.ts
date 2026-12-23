@@ -20,20 +20,82 @@ interface SignedSessionPayload {
   exp: number;
 }
 
-function getSessionSecret(): string {
+/** Error code sent to the client when sessions cannot be signed on this deployment. */
+export const SESSION_SECRET_MISSING_CODE = "session_secret_missing";
+
+export class SessionConfigurationError extends Error {
+  constructor() {
+    super(
+      "Sign-in is disabled: AUTH_SECRET is not set on this deployment. Set it to a long random value (openssl rand -base64 32) and redeploy."
+    );
+    this.name = "SessionConfigurationError";
+  }
+}
+
+// Route bundles and dev hot reloads can each evaluate this module again, so
+// per-process state lives on globalThis rather than in module scope.
+const processState = globalThis as typeof globalThis & {
+  __driftDevSessionSecret?: string;
+  __driftSessionSecretNotice?: boolean;
+};
+
+function logSecretNoticeOnce(log: () => void): void {
+  if (processState.__driftSessionSecretNotice) return;
+  processState.__driftSessionSecretNotice = true;
+  log();
+}
+
+/**
+ * Resolves the session signing secret, or null when none is configured.
+ * There is deliberately no constant fallback: anyone who can read the source
+ * could use it to forge sessions.
+ */
+function resolveSessionSecret(): string | null {
   const explicit = process.env.AUTH_SECRET?.trim();
   if (explicit) return explicit;
 
-  const seed =
-    process.env.GOOGLE_CLIENT_SECRET?.trim() ||
-    process.env.GEMINI_API_KEY?.trim() ||
-    "drift-travel-session-v2";
+  const isLocal =
+    process.env.NODE_ENV === "development" || process.env.NODE_ENV === "test";
 
-  return createHash("sha256").update(seed).digest("hex");
+  // Deprecated: keeps deployments that predate AUTH_SECRET, and their active
+  // sessions, working.
+  const legacyName = process.env.GOOGLE_CLIENT_SECRET?.trim()
+    ? "GOOGLE_CLIENT_SECRET"
+    : process.env.GEMINI_API_KEY?.trim()
+      ? "GEMINI_API_KEY"
+      : null;
+  if (legacyName) {
+    if (!isLocal) {
+      logSecretNoticeOnce(() =>
+        console.warn(
+          `[auth] AUTH_SECRET is not set; signing sessions with a key derived from ${legacyName}. This is deprecated, and rotating ${legacyName} signs everyone out. Set AUTH_SECRET.`
+        )
+      );
+    }
+    const seed = process.env[legacyName]?.trim() ?? "";
+    return createHash("sha256").update(seed).digest("hex");
+  }
+
+  if (isLocal) {
+    processState.__driftDevSessionSecret ??= randomBytes(32).toString("hex");
+    return processState.__driftDevSessionSecret;
+  }
+
+  logSecretNoticeOnce(() =>
+    console.error(`[auth] ${new SessionConfigurationError().message}`)
+  );
+  return null;
 }
 
-function signEncodedPayload(encodedPayload: string): string {
-  return createHmac("sha256", getSessionSecret())
+/**
+ * Reports whether this deployment has a secret to sign and verify sessions with.
+ */
+export function isSessionSecretConfigured(): boolean {
+  return resolveSessionSecret() !== null;
+}
+
+function signEncodedPayload(encodedPayload: string, secret: string): string {
+  return createHmac("sha256", secret)
     .update(encodedPayload)
     .digest("base64url");
 }
@@ -55,8 +117,12 @@ function isSecureCookieEnvironment(request?: Request): boolean {
 
 /**
  * Creates an HMAC-SHA256 signed 7-day session token encoding the Google user session.
+ * Throws SessionConfigurationError when no signing secret is configured.
  */
 export function createSessionToken(user: GoogleUserSession): string {
+  const secret = resolveSessionSecret();
+  if (!secret) throw new SessionConfigurationError();
+
   const validatedUser = GoogleUserSessionSchema.parse(user);
   const payload: SignedSessionPayload = {
     user: validatedUser,
@@ -66,12 +132,13 @@ export function createSessionToken(user: GoogleUserSession): string {
   const encodedPayload = Buffer.from(JSON.stringify(payload), "utf8").toString(
     "base64url"
   );
-  const signature = signEncodedPayload(encodedPayload);
+  const signature = signEncodedPayload(encodedPayload, secret);
   return `${encodedPayload}.${signature}`;
 }
 
 /**
  * Verifies an HMAC-signed session token and returns the authenticated user or null.
+ * Every token is rejected when no signing secret is configured.
  */
 export function verifySessionToken(
   token?: string | null
@@ -87,7 +154,10 @@ export function verifySessionToken(
     return null;
   }
 
-  const expectedSignature = signEncodedPayload(encodedPayload);
+  const secret = resolveSessionSecret();
+  if (!secret) return null;
+
+  const expectedSignature = signEncodedPayload(encodedPayload, secret);
   if (!constantTimeEquals(signature, expectedSignature)) {
     return null;
   }

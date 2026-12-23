@@ -1,7 +1,9 @@
 import { z } from "zod";
 import {
+  SessionConfigurationError,
   buildSessionSetCookieHeader,
   createSessionToken,
+  isSessionSecretConfigured,
   verifyGoogleCredential,
 } from "@/lib/auth/session";
 
@@ -14,6 +16,16 @@ const VerifyGoogleBodySchema = z.object({
  * Verifies a Google Identity Services ID token and issues an HttpOnly signed session cookie.
  */
 export async function POST(request: Request) {
+  if (!isSessionSecretConfigured()) {
+    return Response.json(
+      { error: new SessionConfigurationError().message },
+      {
+        status: 503,
+        headers: { "Cache-Control": "no-store" },
+      }
+    );
+  }
+
   let body: unknown;
   try {
     body = await request.json();

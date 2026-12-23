@@ -64,8 +64,12 @@ APIFY_API_TOKEN=
 GOOGLE_CLIENT_ID=
 GOOGLE_CLIENT_SECRET=
 NEXT_PUBLIC_GOOGLE_CLIENT_ID=
+
+# Signs the session cookie (required in production, optional locally)
 AUTH_SECRET=
 ```
+
+Without `AUTH_SECRET`, `npm run dev` signs sessions with `GOOGLE_CLIENT_SECRET` or `GEMINI_API_KEY` if one is set, and otherwise with a random secret, so restarting the server signs you out. A production build, including a local `npm run start`, needs a real secret.
 
 ### 3. Run & Verify Locally
 
@@ -92,6 +96,17 @@ node .agents/skills/apple-design/scripts/contrast.mjs src/app/globals.css --toke
 2. Add your deployment origin (e.g., `https://swipe-travel-agent.vercel.app`) to **Authorized JavaScript origins**.
 3. If using full server OAuth redirect, also add `https://swipe-travel-agent.vercel.app/api/auth/callback/google` to **Authorized redirect URIs** and set `GOOGLE_CLIENT_ID`, `GOOGLE_CLIENT_SECRET`, and `AUTH_SECRET` in Vercel Environment Variables.
 4. Otherwise, simply paste your `...apps.googleusercontent.com` Client ID directly inside the **Sign in with Google** setup drawer on the Drift landing page!
+
+### Session Secret (`AUTH_SECRET`, required in production)
+`AUTH_SECRET` signs the `drift_session` cookie, whichever sign-in method you use. Generate one and add it in **Vercel Dashboard → Project → Settings → Environment Variables** for Production and Preview, then redeploy:
+
+```bash
+openssl rand -base64 32
+```
+
+- **No secret set**: production rejects every session, disables sign-in, and shows a configuration error on the landing page and in the server logs.
+- **Older deployments without `AUTH_SECRET`**: sessions are still signed with a key derived from `GOOGLE_CLIENT_SECRET` or `GEMINI_API_KEY`, with a warning in the server logs. This is deprecated; set `AUTH_SECRET`.
+- Setting or changing `AUTH_SECRET` signs everyone out once.
 
 ### Adding API Keys (In-App BYOK or Vercel)
 - **Fastest (In-App)**: Sign in with Google, open the **Keys** tab, paste your **Gemini**, **SerpApi**, or **SearchApi** key, click **Test**, then **Save Keys & Refresh Trips**.

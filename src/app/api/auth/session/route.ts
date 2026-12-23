@@ -1,6 +1,8 @@
 import { connection } from "next/server";
 import {
+  SESSION_SECRET_MISSING_CODE,
   getGoogleAuthConfig,
+  isSessionSecretConfigured,
   readSessionFromRequest,
   resolveRequestOrigin,
 } from "@/lib/auth/session";
@@ -22,6 +24,9 @@ export async function GET(request: Request) {
     googleOAuthServerReady: config.googleOAuthServerReady,
     googleClientId: config.googleClientId,
     callbackUrl: config.callbackUrl,
+    ...(isSessionSecretConfigured()
+      ? {}
+      : { configurationError: SESSION_SECRET_MISSING_CODE }),
   };
 
   return Response.json(payload, {
