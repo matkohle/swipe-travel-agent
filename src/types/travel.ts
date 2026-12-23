@@ -134,6 +134,7 @@ export const AuthSessionResponseSchema = z.object({
   googleOAuthServerReady: z.boolean(),
   googleClientId: z.string().nullable(),
   callbackUrl: z.string(),
+  configurationError: z.string().optional(),
 });
 export type AuthSessionResponse = z.infer<typeof AuthSessionResponseSchema>;
 
