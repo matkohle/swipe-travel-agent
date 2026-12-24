@@ -47,7 +47,7 @@ export const TRAVEL_STYLE_LABELS: Record<TravelStyle, string> = {
   "relaxed-pace": "Relaxed Pace",
 };
 
-/** What a person asks for. Travel styles above are what Drift learns from swipes. */
+/** What a person asks for. Travel styles above are what Drift learns from swipes. Shared links store the position, so add new ones at the end. */
 export const TripKindSchema = z.enum([
   "city",
   "beach",

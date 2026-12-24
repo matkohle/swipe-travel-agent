@@ -67,7 +67,8 @@ export function StartFlow({
   const headingRef = useRef<HTMLHeadingElement>(null);
   const isFirstRender = useRef(true);
   const [isSearching, setIsSearching] = useState(false);
-  const [isExact, setIsExact] = useState(false);
+  // Dates that came with a shared round are shown, not asked for again.
+  const [isExact, setIsExact] = useState(brief.timeframeMode === "exact");
   const [airports] = useState(() =>
     nearbyAirports(
       Intl.DateTimeFormat().resolvedOptions().timeZone ?? "",

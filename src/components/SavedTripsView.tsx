@@ -21,6 +21,7 @@ interface SavedTripsViewProps {
   onOpenDetails: (card: ItineraryCard) => void;
   onRemoveTrip: (cardId: string) => void;
   onGoToDeck: () => void;
+  onSwipeTogether: () => void;
 }
 
 const nameSize = () => 60;
@@ -31,6 +32,7 @@ export function SavedTripsView({
   onOpenDetails,
   onRemoveTrip,
   onGoToDeck,
+  onSwipeTogether,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyFailedId, setCopyFailedId] = useState<string | null>(null);
@@ -67,6 +69,13 @@ export function SavedTripsView({
       <h1 className="t-poster">Saved</h1>
 
       {notice}
+
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button type="button" onClick={onSwipeTogether} className="apple-btn apple-btn--outline">
+          Swipe together
+        </button>
+        <p className="t-footnote t-secondary">Find where you and a friend both want to go.</p>
+      </div>
 
       {savedTrips.length === 0 ? (
         <div className="space-y-4">

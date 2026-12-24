@@ -26,6 +26,8 @@ import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
 import { VisitorDataOffer } from "@/components/VisitorDataOffer";
+import { FirstRound } from "@/components/together/FirstRound";
+import { countriesToSkip } from "@/lib/preferences/beenThere";
 
 function describeSearch(brief: TripBrief): string {
   const kinds = brief.tripKinds.map((kind) => TRIP_KIND_LABELS[kind].toLowerCase());
@@ -39,6 +41,8 @@ function describeSearch(brief: TripBrief): string {
 export default function HomePage() {
   const {
     isHydrated,
+    suggestedBrief,
+    clearSuggestedBrief,
     activeTab,
     setActiveTab,
     profileSection,
@@ -115,6 +119,10 @@ export default function HomePage() {
   } | null>(null);
 
   const [isOfferHidden, setIsOfferHidden] = useState(false);
+  const [isSwipingTogether, setIsSwipingTogether] = useState(false);
+  // Dates from a shared round wait in the start flow, or in the search for a returning person.
+  const editorBrief = startBrief ?? suggestedBrief ?? brief;
+  const isEditorOpen = isBriefModalOpen || (suggestedBrief !== null && hasCompletedOnboarding);
 
   /** Nothing from one person's session may stay on screen for the next one. */
   const resetView = () => {
@@ -124,6 +132,8 @@ export default function HomePage() {
     setIsBriefModalOpen(false);
     setDetailTarget(null);
     setIsOfferHidden(false);
+    setIsSwipingTogether(false);
+    clearSuggestedBrief();
   };
 
   const handleSignOut = async () => {
@@ -159,6 +169,7 @@ export default function HomePage() {
   const handleBriefSubmit = async (nextBrief: TripBrief, onlyNew?: boolean) => {
     setIsBriefModalOpen(false);
     setStartBrief(null);
+    clearSuggestedBrief();
     await submitBrief(nextBrief, onlyNew);
   };
 
@@ -189,6 +200,8 @@ export default function HomePage() {
 
   return (
     <>
+      {/* Out of reach while Swipe together lies over it. */}
+      <div className="contents" inert={isSwipingTogether}>
       <AppShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -237,7 +250,7 @@ export default function HomePage() {
       >
         {isStarting && (
           <StartFlow
-            brief={startBrief ?? brief}
+            brief={editorBrief}
             step={startStep}
             onStep={setStartStep}
             onChange={setStartBrief}
@@ -258,7 +271,7 @@ export default function HomePage() {
             notice={diagnostics?.warningDetail ?? notice}
             isBuiltIn={lastProviderUsed === "demo"}
             canUndo={canUndo}
-            isInteractive={!isBriefModalOpen && detailTarget === null}
+            isInteractive={!isEditorOpen && detailTarget === null && !isSwipingTogether}
             drift={drift}
             onSwipeRight={swipeRight}
             onSwipeLeft={swipeLeft}
@@ -274,6 +287,7 @@ export default function HomePage() {
             hasHiddenPlaces={beenThere.onlyNew && beenThere.countries.length > 0}
             onShowAllPlaces={() => setOnlyNew(false)}
             onOpenSaved={() => setActiveTab("saved")}
+            onSwipeTogether={() => setIsSwipingTogether(true)}
             onDismissNotice={clearNotice}
           />
         )}
@@ -321,6 +335,7 @@ export default function HomePage() {
             onOpenDetails={(card) => openDetail(card, "saved")}
             onRemoveTrip={removeSavedTrip}
             onGoToDeck={() => setActiveTab("deck")}
+            onSwipeTogether={() => setIsSwipingTogether(true)}
           />
         )}
 
@@ -375,14 +390,29 @@ export default function HomePage() {
           />
         )}
       </AppShell>
+      </div>
 
-      {isBriefModalOpen && (
+      {isSwipingTogether && (
+        <FirstRound
+          brief={brief}
+          hasSearch={hasCompletedOnboarding}
+          savedTrips={savedTrips}
+          taste={tasteProfile}
+          excludeCountries={countriesToSkip(beenThere)}
+          onClose={() => setIsSwipingTogether(false)}
+        />
+      )}
+
+      {isEditorOpen && (
         <TripBriefForm
-          initialBrief={startBrief ?? brief}
+          initialBrief={editorBrief}
           initialOnlyNew={beenThere.onlyNew}
           hasMarkedCountries={beenThere.countries.length > 0}
           onSubmit={handleBriefSubmit}
-          onClose={() => setIsBriefModalOpen(false)}
+          onClose={() => {
+            setIsBriefModalOpen(false);
+            clearSuggestedBrief();
+          }}
           onOpenStopover={() => {
             setIsBriefModalOpen(false);
             setActiveTab("stopover");
