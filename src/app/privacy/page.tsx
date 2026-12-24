@@ -30,6 +30,10 @@ export default function PrivacyPage() {
           search is not sent anywhere.
         </p>
         <p className="t-body">
+          Booking texts and calendar files you use to fill in Been there are read here as well.
+          Only the countries you confirm are kept.
+        </p>
+        <p className="t-body">
           To remove them, use Profile, Settings, or clear the site data in your browser.
         </p>
       </Part>
