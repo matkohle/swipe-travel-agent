@@ -7,11 +7,9 @@ import {
   Check,
   Copy,
   ExternalLink,
-  MapPin,
   Plane,
   ShieldAlert,
   Star,
-  Ticket,
   Trash2,
   X,
 } from "lucide-react";
@@ -23,6 +21,7 @@ import {
   type UserApiKeys,
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
+import { TripPlan } from "@/components/TripPlan";
 import { PlaceName } from "@/components/PlaceName";
 import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
 import { placeColor } from "@/lib/constants/images";
@@ -30,7 +29,6 @@ import { formatPrice } from "@/lib/pricing/price";
 import {
   describeStay,
   formatDateRange,
-  formatDayLabel,
   formatFlightStopsLabel,
   formatPriceSource,
   hasEstimates,
@@ -701,135 +699,7 @@ export function ItineraryDetailSheet({
             )}
           </section>
 
-          {/* Day-by-Day Plan & Activities */}
-          <section aria-labelledby={`${titleId}-plan`} className="space-y-2.5">
-            <div className="px-2 flex items-center justify-between">
-              <h3
-                id={`${titleId}-plan`}
-                className="t-footnote font-semibold t-secondary"
-              >
-                Day by day
-              </h3>
-              <span className="t-caption-1 t-secondary">
-                {card.stay.nights} {card.stay.nights === 1 ? "night" : "nights"}
-              </span>
-            </div>
-
-            {card.activities.length === 0 && (
-              <div
-                className="rounded-[var(--radius-lg)] px-4 py-3 flex items-center gap-2.5"
-                style={{
-                  background: "var(--bg-cell)",
-                  border: "1px solid var(--separator)",
-                }}
-              >
-                <Ticket
-                  className="h-4 w-4 shrink-0 t-secondary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span className="t-footnote t-secondary">
-                  You switched off things to do, so none are planned.
-                </span>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {card.dayByDay.map((day) => {
-                const dayActivities = card.activities.filter(
-                  (act) =>
-                    day.activityIds.includes(act.id) || act.day === day.day
-                );
-
-                return (
-                  <div key={day.day} className="apple-card p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="t-caption-1 font-semibold t-accent">
-                          {formatDayLabel(day)}
-                        </span>
-                        <h4 className="t-headline">{day.title}</h4>
-                      </div>
-                    </div>
-
-                    {day.neighborhoods.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 t-caption-1 t-secondary">
-                        <MapPin
-                          className="h-3.5 w-3.5 shrink-0"
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                        <span>{day.neighborhoods.join(" · ")}</span>
-                      </div>
-                    )}
-
-                    <p className="t-subhead leading-relaxed t-secondary">
-                      {day.summary}
-                    </p>
-
-                    {dayActivities.length > 0 && (
-                      <div
-                        className="pt-2.5 space-y-2.5"
-                        style={{ borderTop: "1px solid var(--separator)" }}
-                      >
-                        {dayActivities.map((act) => (
-                          <div
-                            key={act.id}
-                            className="rounded-[var(--radius-sm)] p-3 space-y-2"
-                            style={{ background: "var(--bg-grouped)" }}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <div className="t-caption-1 font-semibold t-secondary">
-                                  {act.timeOfDay} · {act.durationText}
-                                </div>
-                                <div className="t-subhead font-semibold">
-                                  {act.title}
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <div className="t-subhead font-semibold tabular-nums">
-                                  {formatPrice(act.price)}
-                                </div>
-                              </div>
-                            </div>
-
-                            <p className="t-footnote t-secondary">
-                              {act.description}
-                            </p>
-
-                            <div className="t-caption-2 t-secondary">
-                              {formatPriceSource(act.price)}
-                            </div>
-
-                            <div className="flex flex-wrap gap-2">
-                              {act.bookingLinks.slice(0, 1).map((link) => (
-                                <a
-                                  key={`${act.id}-${link.provider}-${link.url}`}
-                                  href={link.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="apple-btn apple-btn--tinted text-[0.875rem] no-underline"
-                                  style={{ padding: "0 12px" }}
-                                >
-                                  <span>Look it up</span>
-                                  <ExternalLink
-                                    className="h-3.5 w-3.5"
-                                    strokeWidth={2}
-                                    aria-hidden="true"
-                                  />
-                                </a>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-          </section>
+          <TripPlan card={updatedCardForSelection} titleId={`${titleId}-plan`} />
 
           {/* Grounded Sources & Honesty Footer */}
           <section className="apple-card p-4 space-y-3">
