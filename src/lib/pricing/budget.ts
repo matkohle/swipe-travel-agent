@@ -52,9 +52,31 @@ export function getFullTotal(
   );
 }
 
+/** A budget is rarely exact: a trip may cost this much of it and still be suggested. */
+export const BUDGET_FLEXIBILITY = 1.1;
+
+/**
+ * The stay a trip is shown with: the best one that keeps the whole trip near the
+ * budget, else the cheapest. This is how trips follow a budget: a larger one gets
+ * better stays and farther places, but each of them costs the same for everyone.
+ */
+export function pickStayForBudget<T extends { price: { amount: number } }>(
+  stays: T[],
+  otherCosts: number,
+  budget?: number
+): T {
+  const byPrice = [...stays].sort((a, b) => a.price.amount - b.price.amount);
+  if (budget === undefined) return byPrice[Math.floor((byPrice.length - 1) / 2)];
+  return (
+    byPrice.findLast(
+      (stay) => otherCosts + stay.price.amount <= budget * BUDGET_FLEXIBILITY
+    ) ?? byPrice[0]
+  );
+}
+
 /** Without a budget every trip fits. */
 export function fitsBudget(cost: TripCost, budget?: number): boolean {
-  return budget === undefined || cost.cheapestTotal <= budget;
+  return budget === undefined || cost.cheapestTotal <= budget * BUDGET_FLEXIBILITY;
 }
 
 /**

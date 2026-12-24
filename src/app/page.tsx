@@ -1,23 +1,15 @@
 "use client";
 
-import React, { useEffect, useState } from "react";
-import { useMotionValue } from "framer-motion";
-import { ArrowLeft, SlidersHorizontal } from "lucide-react";
-import {
-  DISLIKE_REASON_LABELS,
-  DislikeReasonSchema,
-  TRIP_KIND_LABELS,
-  type ItineraryCard,
-  type TripBrief,
-} from "@/types/travel";
+import React, { useMemo, useState } from "react";
+import { SlidersHorizontal } from "lucide-react";
+import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
-import { describeWhen } from "@/lib/preferences/tripDates";
-import { DEFAULT_ROOM_COLOR, START_COLORS, placeColor } from "@/lib/constants/images";
 import { DriftLogo } from "@/components/DriftLogo";
-import { AdvancedHint } from "@/components/AdvancedHint";
+import { KeySetupFlow } from "@/components/KeySetupFlow";
+import { LandingPage } from "@/components/LandingPage";
 import { AppShell } from "@/components/AppShell";
-import { StartFlow, type StartStep } from "@/components/StartFlow";
 import { TripBriefForm } from "@/components/TripBriefForm";
+import { DiscoverFeedView } from "@/components/DiscoverFeedView";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { StopoverView } from "@/components/StopoverView";
@@ -25,34 +17,26 @@ import { needsFlightKey } from "@/lib/stopover/flightKey";
 import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
-import { VisitorDataOffer } from "@/components/VisitorDataOffer";
-import { useBackToClose } from "@/components/useBackToClose";
-import { FirstRound } from "@/components/together/FirstRound";
-import { forgetSentResults } from "@/lib/together/device";
-import { rememberTheme } from "@/lib/preferences/theme";
-import { countriesToSkip } from "@/lib/preferences/beenThere";
-
-function describeSearch(brief: TripBrief): string {
-  const kinds = brief.tripKinds.map((kind) => TRIP_KIND_LABELS[kind].toLowerCase());
-  return [
-    brief.originCity,
-    describeWhen(brief),
-    kinds.length > 0 ? kinds.join(" + ") : "anything",
-  ].join(", ");
-}
 
 export default function HomePage() {
   const {
     isHydrated,
-    suggestedBrief,
-    clearSuggestedBrief,
     activeTab,
     setActiveTab,
     profileSection,
     setProfileSection,
     openProfileSection,
+    discoverFilter,
+    setDiscoverFilter,
+    discoverFeed,
+    hasMoreDiscoverFeed,
+    shuffleDiscoverFeed,
+    loadMoreDiscoverFeed,
+    resetDiscoverDismissed,
+    saveFeedTrip,
+    dismissFeedTrip,
+    authLoading,
     user,
-    hasSession,
     googleOAuthServerReady,
     serverGoogleClientId,
     callbackUrl,
@@ -62,25 +46,21 @@ export default function HomePage() {
     clearAuthError,
     signInWithGoogleCredential,
     signOut,
-    visitorData,
-    addVisitorData,
-    hasHiddenAccountTrips,
     brief,
     hasCompletedOnboarding,
     tasteProfile,
     tasteInsights,
     savedTrips,
     deck,
-    beenThere,
-    toggleCountry,
-    setOnlyNew,
     selectedProvider,
     setSelectedProvider,
     providerStatus,
     apiKeys,
     saveApiKeys,
     clearApiKeys,
-    deleteMyData,
+    isKeySetupPending,
+    finishKeySetup,
+    deleteAccount,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,
@@ -96,13 +76,11 @@ export default function HomePage() {
     lastPassPrompt,
     submitBrief,
     rememberStopoverRequest,
+    loadDemoBrief,
     swipeRight,
     swipeLeft,
     attachDislikeReason,
-    undoSwipe,
-    canUndo,
-    restartDeck,
-    lastProviderUsed,
+    dismissPassPrompt,
     removeSavedTrip,
     resetTaste,
     retryFetch,
@@ -111,67 +89,53 @@ export default function HomePage() {
   } = useTravelApp();
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
-  const [chosenStep, setStartStep] = useState<StartStep | null>(null);
-  /** Says for a moment that a reason was taken in. */
-  const [noted, setNoted] = useState("");
-  useEffect(() => {
-    if (!noted) return;
-    const timer = window.setTimeout(() => setNoted(""), 2000);
-    return () => window.clearTimeout(timer);
-  }, [noted]);
-  /** What was chosen in the start flow so far. */
-  const [startBrief, setStartBrief] = useState<TripBrief | null>(null);
-  const drift = useMotionValue(0);
+  const [isEditingSearch, setIsEditingSearch] = useState(false);
+  const [searchMode, setSearchMode] = useState<"discover" | "stopover">(
+    "discover"
+  );
   const stopover = useStopoverSearch(apiKeys);
   const [detailTarget, setDetailTarget] = useState<{
     card: ItineraryCard;
-    source: "deck" | "saved";
+    source: "discover" | "search" | "saved";
   } | null>(null);
 
-  const [isOfferHidden, setIsOfferHidden] = useState(false);
-  const [isSwipingTogether, setIsSwipingTogether] = useState(false);
-  // Dates from a shared round wait in the start flow, or in the search for a returning person.
-  // Someone who said their city in a shared round is not asked for it again.
-  const startStep: StartStep =
-    chosenStep ??
-    (suggestedBrief && suggestedBrief.originIata !== brief.originIata ? 2 : 0);
-  const editorBrief = startBrief ?? suggestedBrief ?? brief;
-  const isEditorOpen = isBriefModalOpen || (suggestedBrief !== null && hasCompletedOnboarding);
-  const closeEditor = () => {
-    setIsBriefModalOpen(false);
-    clearSuggestedBrief();
-  };
-  // Together, as one can open the other. The details take care of themselves.
-  useBackToClose(isSwipingTogether || isEditorOpen, () => {
-    setIsSwipingTogether(false);
-    closeEditor();
-  });
+  const providerLabel = useMemo(() => {
+    if (offlineDemo) return "Offline Demo";
+    if (selectedProvider === "gemini") return "Gemini";
+    if (selectedProvider === "deepseek") return "DeepSeek";
+    if (apiKeys.geminiApiKey?.trim()) return "Gemini";
+    if (apiKeys.deepseekApiKey?.trim()) return "DeepSeek";
+    if (providerStatus?.configured.length) {
+      return providerStatus.configured.includes("gemini")
+        ? "Gemini"
+        : "DeepSeek";
+    }
+    return "Demo Mode";
+  }, [
+    offlineDemo,
+    selectedProvider,
+    apiKeys.geminiApiKey,
+    apiKeys.deepseekApiKey,
+    providerStatus,
+  ]);
 
   /** Nothing from one person's session may stay on screen for the next one. */
   const resetView = () => {
     stopover.reset();
-    setStartStep(0);
-    setStartBrief(null);
+    setSearchMode("discover");
+    setIsEditingSearch(false);
     setIsBriefModalOpen(false);
     setDetailTarget(null);
-    setIsOfferHidden(false);
-    setIsSwipingTogether(false);
-    clearSuggestedBrief();
   };
 
   const handleSignOut = async () => {
-    if (await signOut()) resetView();
-    else setActiveTab("profile"); // where the reason is shown
+    await signOut();
+    resetView();
   };
 
-  const handleDeleteData = async () => {
-    const isDeleted = await deleteMyData();
-    if (isDeleted) {
-      forgetSentResults();
-      rememberTheme("system");
-      document.documentElement.removeAttribute("data-theme");
-      resetView();
-    }
+  const handleDeleteAccount = async () => {
+    const isDeleted = await deleteAccount();
+    if (isDeleted) resetView();
     return isDeleted;
   };
 
@@ -180,208 +144,236 @@ export default function HomePage() {
     setIsBriefModalOpen(true);
   };
 
-  const openAdvanced = () => {
+  const openKeys = () => {
     setIsBriefModalOpen(false);
     setDetailTarget(null);
-    openProfileSection("advanced");
+    openProfileSection("keys");
+  };
+
+  const openSettings = () => {
+    setIsBriefModalOpen(false);
+    setDetailTarget(null);
+    openProfileSection("settings");
   };
 
   const openDetail = (
     card: ItineraryCard,
-    source: "deck" | "saved"
+    source: "discover" | "search" | "saved"
   ) => {
     setIsBriefModalOpen(false);
     setDetailTarget({ card, source });
   };
 
-  const handleBriefSubmit = async (nextBrief: TripBrief, onlyNew?: boolean) => {
+  const handleModalBriefSubmit = async (nextBrief: TripBrief) => {
     setIsBriefModalOpen(false);
-    setStartBrief(null);
-    clearSuggestedBrief();
-    await submitBrief(nextBrief, onlyNew);
+    setIsEditingSearch(false);
+    await submitBrief(nextBrief);
   };
 
-  // Shown until it is clear whose data to open
-  if (!isHydrated) {
+  const handleModalLoadDemo = async () => {
+    setIsBriefModalOpen(false);
+    setIsEditingSearch(false);
+    await loadDemoBrief();
+  };
+
+  // Loading Splash while checking auth session & hydrating local preferences
+  if (!isHydrated || authLoading) {
     return (
       <div
-        className="flex min-h-dvh w-full items-center justify-center"
-        role="status"
-        aria-label="Loading Drift"
+        className="hero-mesh flex min-h-dvh w-full items-center justify-center px-4"
+        style={{ backgroundColor: "var(--bg-grouped)", color: "var(--label)" }}
       >
-        <DriftLogo size={56} />
+        <div className="flex flex-col items-center gap-3.5">
+          <DriftLogo size="lg" pulse showWordmark={false} />
+          <span className="t-footnote t-secondary font-medium">
+            Loading Drift…
+          </span>
+        </div>
       </div>
     );
   }
 
-  const isDeckTab = activeTab === "deck";
-  const isStarting = isDeckTab && !hasCompletedOnboarding;
-  const [topCard, nextCard] = deck;
-  const deckColor = topCard ? placeColor(topCard) : DEFAULT_ROOM_COLOR;
-  const roomColor = isStarting ? START_COLORS[startStep] : deckColor;
-  const room = isDeckTab
-    ? {
-        place: roomColor,
-        next: !isStarting && nextCard ? placeColor(nextCard) : roomColor,
-      }
-    : null;
+  // Mandatory Google Mail Sign-In Gate
+  if (!user) {
+    return (
+      <LandingPage
+        googleOAuthServerReady={googleOAuthServerReady}
+        serverGoogleClientId={serverGoogleClientId}
+        callbackUrl={callbackUrl}
+        customGoogleClientId={customGoogleClientId}
+        onSetCustomGoogleClientId={setCustomGoogleClientId}
+        authError={authError}
+        onClearAuthError={clearAuthError}
+        onSignInWithGoogleCredential={signInWithGoogleCredential}
+      />
+    );
+  }
+
+  // First start: get the keys the server does not already provide
+  const setupNeedsFlightKey =
+    !providerStatus || needsFlightKey({}, providerStatus);
+  const setupNeedsAiKey = !providerStatus?.configured.length;
+  if (isKeySetupPending && (setupNeedsFlightKey || setupNeedsAiKey)) {
+    return (
+      <KeySetupFlow
+        needsFlightKey={setupNeedsFlightKey}
+        needsAiKey={setupNeedsAiKey}
+        apiKeys={apiKeys}
+        onTestApiKey={testApiKey}
+        onSaveApiKeys={saveApiKeys}
+        onFinish={finishKeySetup}
+      />
+    );
+  }
 
   return (
     <>
-      {/* Out of reach while something lies over it. */}
-      <div
-        className="contents"
-        inert={isSwipingTogether || isEditorOpen || detailTarget !== null}
-      >
       <AppShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
+        brief={brief}
         savedCount={savedTrips.length}
-        room={room}
-        drift={drift}
-        isOneScreen={isDeckTab}
-        headerAction={
-          isDeckTab && !isStarting ? (
-            <button
-              type="button"
-              onClick={openBriefEditor}
-              aria-label={`Change the search: ${describeSearch(brief)}`}
-              className="flex min-h-[48px] min-w-0 items-center gap-2 t-subhead font-medium cursor-pointer"
-            >
-              <span className="truncate">{describeSearch(brief)}</span>
-              <SlidersHorizontal
-                className="h-[18px] w-[18px] shrink-0"
-                strokeWidth={2.2}
-                aria-hidden="true"
-              />
-            </button>
-          ) : null
-        }
-        headerNote={
-          isDeckTab && lastPassPrompt ? (
-            <div
-              role="group"
-              aria-label={`Why not ${lastPassPrompt.card.destinationCity}? Optional.`}
-              className="flex w-full min-w-0 items-center gap-4 min-[900px]:w-auto"
-            >
-              <p className="truncate t-subhead font-semibold">
-                Why not {lastPassPrompt.card.destinationCity}?
-              </p>
-              {/* On a phone the answers lie over the photo, so that the card does not move. */}
-              <div className="flex justify-between gap-1.5 max-[899px]:absolute max-[899px]:inset-x-0 max-[899px]:top-full max-[899px]:z-20 max-[899px]:px-4 max-[899px]:pt-2">
-              {DislikeReasonSchema.options.map((reason) => (
+        isOfflineDemo={offlineDemo}
+        apiNotice={notice}
+        diagnostics={diagnostics}
+        hasLiveTravelEngine={hasLiveTravelEngine}
+        hasAnyAiKey={hasAnyAiKey}
+        providerLabel={providerLabel}
+        user={user}
+        onOpenBriefEditor={openBriefEditor}
+        onOpenKeys={openKeys}
+        onOpenSettings={openSettings}
+        onSignOut={handleSignOut}
+        onClearNotice={clearNotice}
+      >
+        {activeTab === "discover" && (
+          <DiscoverFeedView
+            cards={discoverFeed}
+            activeFilter={discoverFilter}
+            hasMore={hasMoreDiscoverFeed}
+            savedTrips={savedTrips}
+            tasteProfile={tasteProfile}
+            onSelectFilter={setDiscoverFilter}
+            onShuffle={shuffleDiscoverFeed}
+            onLoadMore={loadMoreDiscoverFeed}
+            onResetDismissed={resetDiscoverDismissed}
+            onOpenDetails={(card) => openDetail(card, "discover")}
+            onSaveTrip={saveFeedTrip}
+            onDismissTrip={dismissFeedTrip}
+            onGoToSearch={() => setActiveTab("search")}
+          />
+        )}
+
+        {activeTab === "search" && (
+          <div className="space-y-5">
+            <div className="flex justify-center">
+              <div
+                className="apple-segmented"
+                role="group"
+                aria-label="Search type"
+              >
                 <button
-                  key={reason}
                   type="button"
-                  onClick={() => {
-                    attachDislikeReason(reason);
-                    setNoted(
-                      `Noted. ${lastPassPrompt.card.destinationCity}: ${DISLIKE_REASON_LABELS[reason].toLowerCase()}.`
-                    );
-                  }}
-                  className="min-h-[44px] flex-auto whitespace-nowrap rounded-[var(--radius-sm)] px-2 t-footnote font-semibold cursor-pointer min-[900px]:px-3"
-                  style={{ background: "var(--action)", color: "var(--on-action)" }}
+                  aria-pressed={searchMode === "discover"}
+                  onClick={() => setSearchMode("discover")}
+                  className="apple-segmented-btn"
                 >
-                  {DISLIKE_REASON_LABELS[reason]}
+                  Discover
                 </button>
-              ))}
+                <button
+                  type="button"
+                  aria-pressed={searchMode === "stopover"}
+                  onClick={() => setSearchMode("stopover")}
+                  className="apple-segmented-btn"
+                >
+                  A to B with stopover
+                </button>
               </div>
             </div>
-          ) : isDeckTab && noted ? (
-            <p role="status" className="w-full truncate t-subhead font-semibold min-[900px]:w-auto">
-              {noted}
-            </p>
-          ) : null
-        }
-      >
-        {isStarting && (
-          <StartFlow
-            brief={editorBrief}
-            step={startStep}
-            onStep={setStartStep}
-            onChange={setStartBrief}
-            onDone={handleBriefSubmit}
-            onEditExtras={openBriefEditor}
-          />
-        )}
 
-        {isDeckTab && !isStarting && (
-          <SwipeDeck
-            deck={deck}
-            brief={brief}
-            tasteProfile={tasteProfile}
-            savedCount={savedTrips.length}
-            isLoading={isLoading || isPrefetching}
-            loadingStage={loadingStage}
-            error={error}
-            notice={diagnostics?.warningDetail ?? notice}
-            isBuiltIn={lastProviderUsed === "demo"}
-            canUndo={canUndo}
-            isInteractive={!isEditorOpen && detailTarget === null && !isSwipingTogether}
-            drift={drift}
-            onSwipeRight={swipeRight}
-            onSwipeLeft={swipeLeft}
-            onUndo={undoSwipe}
-            onOpenDetails={(card) => openDetail(card, "deck")}
-            onRetry={retryFetch}
-            onUseBuiltIn={() => {
-              clearError();
-              setOfflineDemo(true);
-            }}
-            onRestart={restartDeck}
-            onEditBrief={openBriefEditor}
-            hasHiddenPlaces={beenThere.onlyNew && beenThere.countries.length > 0}
-            onShowAllPlaces={() => setOnlyNew(false)}
-            onOpenSaved={() => setActiveTab("saved")}
-            onSwipeTogether={() => setIsSwipingTogether(true)}
-            onDismissNotice={clearNotice}
-          />
-        )}
-
-        {activeTab === "stopover" && (
-          <div className="space-y-3">
-            <button
-              type="button"
-              onClick={() => setActiveTab("deck")}
-              className="flex min-h-[44px] items-center gap-1.5 t-subhead font-semibold cursor-pointer"
-            >
-              <ArrowLeft className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
-              Back to the trips
-            </button>
-            <StopoverView
-              brief={brief}
-              apiKeys={apiKeys}
-              isOfflineDemo={offlineDemo}
-              needsSetup={!hasSession || needsFlightKey(apiKeys, providerStatus)}
-              stopover={stopover}
-              onRememberRequest={rememberStopoverRequest}
-              onOpenAdvanced={openAdvanced}
+            {searchMode === "stopover" ? (
+              <StopoverView
+                brief={brief}
+                apiKeys={apiKeys}
+                isOfflineDemo={offlineDemo}
+                needsKey={needsFlightKey(apiKeys, providerStatus)}
+                stopover={stopover}
+                onRememberRequest={rememberStopoverRequest}
+                onOpenKeys={openKeys}
+              />
+            ) : !hasCompletedOnboarding || isEditingSearch ? (
+            <TripBriefForm
+              mode="onboarding"
+              embedded
+              initialBrief={brief}
+              isSubmitting={isLoading}
+              onSubmit={async (nextBrief) => {
+                setIsEditingSearch(false);
+                await submitBrief(nextBrief);
+              }}
+              onLoadDemo={async () => {
+                setIsEditingSearch(false);
+                await loadDemoBrief();
+              }}
             />
+          ) : (
+            <div className="space-y-4">
+              <header className="px-1 flex flex-wrap items-end justify-between gap-3">
+                <div>
+                  <h1 className="t-large-title tracking-tight">AI Search</h1>
+                  <p className="t-subhead t-secondary mt-0.5">
+                    Budget-strict AI matching with live flights &amp; 3 pickable
+                    stays.
+                  </p>
+                </div>
+                <button
+                  type="button"
+                  onClick={() => setIsEditingSearch(true)}
+                  className="apple-btn apple-btn--tinted text-[0.9375rem]"
+                  style={{ padding: "0 14px" }}
+                >
+                  <SlidersHorizontal
+                    className="h-4 w-4"
+                    strokeWidth={2}
+                    aria-hidden="true"
+                  />
+                  <span>Edit Inputs</span>
+                </button>
+              </header>
+
+              <SwipeDeck
+                deck={deck}
+                isLoadingInitial={isLoading}
+                isPrefetching={isPrefetching}
+                loadingStage={loadingStage}
+                error={error}
+                diagnostics={diagnostics}
+                hasLiveTravelEngine={hasLiveTravelEngine}
+                lastPassPrompt={lastPassPrompt}
+                isInteractive={!isBriefModalOpen && detailTarget === null}
+                onSwipeRight={swipeRight}
+                onSwipeLeft={swipeLeft}
+                onSelectDislikeReason={attachDislikeReason}
+                onDismissPassPrompt={dismissPassPrompt}
+                onOpenDetails={(card) => openDetail(card, "search")}
+                onRetry={retryFetch}
+                onClearError={clearError}
+                onOpenBriefEditor={() => setIsEditingSearch(true)}
+                onOpenKeys={openKeys}
+                onEnableOfflineDemo={() => setOfflineDemo(true)}
+              />
+            </div>
+          )}
           </div>
         )}
 
         {activeTab === "saved" && (
           <SavedTripsView
-            notice={
-              visitorData && !isOfferHidden ? (
-                <VisitorDataOffer
-                  tripCount={visitorData.tripCount}
-                  hasCountries={visitorData.hasCountries}
-                  onAdd={addVisitorData}
-                  onLater={() => setIsOfferHidden(true)}
-                />
-              ) : hasHiddenAccountTrips ? (
-                <AdvancedHint onOpenAdvanced={openAdvanced}>
-                  Trips saved with an account are in this browser; sign in under
-                  Profile → Advanced to see them.
-                </AdvancedHint>
-              ) : null
-            }
             savedTrips={savedTrips}
             onOpenDetails={(card) => openDetail(card, "saved")}
             onRemoveTrip={removeSavedTrip}
-            onGoToDeck={() => setActiveTab("deck")}
-            onSwipeTogether={() => setIsSwipingTogether(true)}
+            onGoToDiscover={() => setActiveTab("discover")}
+            onGoToSearch={() => setActiveTab("search")}
           />
         )}
 
@@ -391,89 +383,62 @@ export default function HomePage() {
             activeSection={profileSection}
             onSelectSection={setProfileSection}
             onSignOut={handleSignOut}
-            onDeleteData={handleDeleteData}
+            onDeleteAccount={handleDeleteAccount}
+            brief={brief}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
             savedCount={savedTrips.length}
-            beenThere={beenThere}
-            onToggleCountry={toggleCountry}
-            onSetOnlyNew={setOnlyNew}
+            onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
-            advanced={{
-              hasSession,
-              hasHiddenAccountTrips,
-              visitorData,
-              onAddVisitorData: addVisitorData,
-              isOfflineDemo: offlineDemo,
-              onToggleOfflineDemo: setOfflineDemo,
-              signIn: {
-                googleOAuthServerReady,
-                serverGoogleClientId,
-                callbackUrl,
-                customGoogleClientId,
-                onSetCustomGoogleClientId: setCustomGoogleClientId,
-                authError,
-                onClearAuthError: clearAuthError,
-                onSignInWithGoogleCredential: signInWithGoogleCredential,
-              },
-              keyVault: {
-                apiKeys,
-                providerStatus,
-                selectedProvider,
-                diagnostics,
-                hasAnyAiKey,
-                hasLiveTravelEngine,
-                onSelectProvider: setSelectedProvider,
-                onSaveApiKeys: saveApiKeys,
-                onClearApiKeys: clearApiKeys,
-                onTestApiKey: testApiKey,
-                onRefreshTrips: refreshDeckWithCurrentKeys,
-                onGoToDeck: () => setActiveTab("deck"),
-              },
-            }}
+            apiKeys={apiKeys}
+            providerStatus={providerStatus}
+            selectedProvider={selectedProvider}
+            diagnostics={diagnostics}
+            hasAnyAiKey={hasAnyAiKey}
+            hasLiveTravelEngine={hasLiveTravelEngine}
+            onSelectProvider={setSelectedProvider}
+            onSaveApiKeys={saveApiKeys}
+            onClearApiKeys={clearApiKeys}
+            onTestApiKey={testApiKey}
+            onRefreshTrips={refreshDeckWithCurrentKeys}
+            onGoToSearch={() => setActiveTab("search")}
+            isOfflineDemo={offlineDemo}
+            onToggleOfflineDemo={setOfflineDemo}
           />
         )}
       </AppShell>
-      </div>
 
-      {isSwipingTogether && (
-        <FirstRound
-          brief={brief}
-          hasSearch={hasCompletedOnboarding}
-          savedTrips={savedTrips}
-          taste={tasteProfile}
-          excludeCountries={countriesToSkip(beenThere)}
-          onClose={() => setIsSwipingTogether(false)}
-          onChangeSearch={() => {
-            setIsSwipingTogether(false);
-            setActiveTab("deck");
-            if (hasCompletedOnboarding) openBriefEditor();
-          }}
-        />
-      )}
-
-      {isEditorOpen && (
+      {isBriefModalOpen && (
         <TripBriefForm
-          initialBrief={editorBrief}
-          initialOnlyNew={beenThere.onlyNew}
-          hasMarkedCountries={beenThere.countries.length > 0}
-          onSubmit={handleBriefSubmit}
-          onClose={closeEditor}
-          onOpenStopover={() => {
-            setIsBriefModalOpen(false);
-            setActiveTab("stopover");
-          }}
+          key={`${brief.originIata}-${brief.totalBudget}-${brief.currency}-${brief.timeframeMode}-${brief.flexibleDays}-${brief.travelers}`}
+          mode="modal"
+          initialBrief={brief}
+          isSubmitting={isLoading}
+          onSubmit={handleModalBriefSubmit}
+          onLoadDemo={handleModalLoadDemo}
+          onClose={() => setIsBriefModalOpen(false)}
         />
       )}
 
       <ItineraryDetailSheet
         apiKeys={apiKeys}
-        canLookUpFares={hasSession}
         card={detailTarget?.card ?? null}
-        source={detailTarget?.source ?? "deck"}
+        source={detailTarget?.source ?? "discover"}
         onClose={() => setDetailTarget(null)}
-        onPass={swipeLeft}
-        onSave={swipeRight}
+        onPass={(card) => {
+          if (detailTarget?.source === "discover") {
+            dismissFeedTrip(card);
+          } else {
+            swipeLeft(card);
+          }
+        }}
+        onSave={(card) => {
+          if (detailTarget?.source === "discover") {
+            saveFeedTrip(card);
+          } else {
+            swipeRight(card);
+          }
+        }}
         onRemove={(card) => removeSavedTrip(card.id)}
       />
     </>

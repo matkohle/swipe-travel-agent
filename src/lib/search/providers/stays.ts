@@ -25,6 +25,10 @@ export interface StayOffer {
   /** Price for the whole stay. */
   totalPrice: number;
   rating?: number;
+  /** The scale of `rating`. Missing means 5. */
+  ratingOutOf?: 10;
+  /** Who sells it at this price. */
+  seller?: string;
   reviewCount?: number;
   badges?: string[];
   photos?: string[];
@@ -36,6 +40,8 @@ export interface StayOffer {
 export interface StaySearch {
   city: string;
   country: string;
+  /** Helps to tell places with the same name apart. */
+  iata?: string;
   checkIn: string;
   checkOut: string;
   nights: number;
@@ -293,10 +299,14 @@ export function parseHotelStays(
   });
 }
 
+/** Unrated stays count as average. */
+const ratingOutOf5 = ({ rating, ratingOutOf }: StayOffer): number =>
+  rating === undefined ? 4.2 : ratingOutOf === 10 ? rating / 2 : rating;
+
 function scoreStayCandidate(candidate: StayOffer): number {
   return (
     (candidate.isDirectListing ? 10 : 0) +
-    (candidate.rating ?? 4.2) * 2 +
+    ratingOutOf5(candidate) * 2 +
     (candidate.photos?.length ? 1 : 0)
   );
 }
@@ -321,7 +331,7 @@ export function pickDiverseStayCandidates(
     (c) => c.nightlyRate <= maxNightlyPrice * 1.05
   );
   const budgetPool = withinBudget.length > 0 ? withinBudget : deduped;
-  const wellRated = budgetPool.filter((c) => (c.rating ?? 4.2) >= 3.7);
+  const wellRated = budgetPool.filter((c) => ratingOutOf5(c) >= 3.7);
   const pool = [...(wellRated.length > 0 ? wellRated : budgetPool)].sort(
     (a, b) => a.totalPrice - b.totalPrice
   );
@@ -446,7 +456,7 @@ async function searchApifyStays(
  */
 export async function searchStays(
   session: SearchSession,
-  engine: LiveTravelEngine,
+  engine: Exclude<LiveTravelEngine, "kiwi" | "trivago">,
   apiKey: string,
   search: StaySearch
 ): Promise<StayOffer[]> {

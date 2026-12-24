@@ -414,7 +414,11 @@ export const StaySummarySchema = z.object({
   checkIn: z.string(),
   checkOut: z.string(),
   highlights: z.array(z.string()).default([]),
-  rating: z.number().min(0).max(5).optional(),
+  rating: z.number().min(0).max(10).optional(),
+  /** The scale of `rating` as the source shows it. Missing means 5. */
+  ratingOutOf: z.literal(10).optional(),
+  /** Who sells it at this price, e.g. "Booking.com". */
+  seller: z.string().optional(),
   reviewCount: z.number().int().nonnegative().optional(),
   badges: z.array(z.string()).optional(),
   photos: z.array(z.string().url()).optional(),
@@ -450,6 +454,8 @@ export const DayPlanSchema = z.object({
 export type DayPlan = z.infer<typeof DayPlanSchema>;
 
 export const GroundingModeSchema = z.enum([
+  "live-kiwi",
+  "live-trivago",
   "live-serpapi",
   "live-searchapi",
   "live-apify",
@@ -491,7 +497,7 @@ export const ItineraryCardSchema = z.object({
   heroAccentColor: z.string().default("#0071ec"),
   flight: FlightSummarySchema,
   stay: StaySummarySchema,
-  stayOptions: z.array(StaySummarySchema).min(1).max(3).optional(),
+  stayOptions: z.array(StaySummarySchema).min(1).max(8).optional(),
   activities: z.array(ActivityItemSchema).default([]),
   dayByDay: z.array(DayPlanSchema).min(1),
   sources: z
@@ -516,7 +522,14 @@ export function kindsOf(card: Pick<ItineraryCard, "kinds" | "styles">): TripKind
 export const AIProviderChoiceSchema = z.enum(["auto", "gemini", "deepseek"]);
 export type AIProviderChoice = z.infer<typeof AIProviderChoiceSchema>;
 
-export const LiveTravelEngineSchema = z.enum(["serpapi", "searchapi", "apify"]);
+/** Kiwi.com and trivago need no key. The others use a key of the person or the server. */
+export const LiveTravelEngineSchema = z.enum([
+  "kiwi",
+  "trivago",
+  "serpapi",
+  "searchapi",
+  "apify",
+]);
 export type LiveTravelEngine = z.infer<typeof LiveTravelEngineSchema>;
 
 export const ProviderStatusSchema = z.object({

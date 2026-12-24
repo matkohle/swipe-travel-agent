@@ -328,6 +328,68 @@ export function formatAirbnbRoomUrl(
   }
 }
 
+/** The company behind a link, or what to call it if Drift does not know the site. */
+function nameOfSeller(url: string, otherwise: string): string {
+  const host = new URL(url).hostname.toLowerCase();
+  if (host === "kiwi.com" || host.endsWith(".kiwi.com")) return "Kiwi.com";
+  if (/(^|\.)trivago\./.test(host)) return "trivago";
+  return otherwise;
+}
+
+/**
+ * Searches on Booking.com and Airbnb with place, dates, guests and price limit
+ * filled in. They open for the traveller; Drift does not read these sites.
+ */
+export function buildStaySearchLinks(params: {
+  city: string;
+  country: string;
+  checkIn: string;
+  checkOut: string;
+  travelers: number;
+  rooms: number;
+  currency: Currency;
+  maxNightlyPrice?: number;
+}): BookingLink[] {
+  const { city, country, checkIn, checkOut, travelers, rooms, currency } = params;
+  const place = `${city}, ${country}`;
+  const booking = new URL("https://www.booking.com/searchresults.html");
+  booking.search = new URLSearchParams({
+    ss: place,
+    checkin: checkIn,
+    checkout: checkOut,
+    group_adults: String(travelers),
+    no_rooms: String(rooms),
+    group_children: "0",
+    selected_currency: currency,
+  }).toString();
+  const airbnb = new URL(
+    `https://www.airbnb.com/s/${encodeURIComponent(place.replaceAll(/[\s,/&]+/g, "-"))}/homes`
+  );
+  airbnb.search = new URLSearchParams({
+    checkin: checkIn,
+    checkout: checkOut,
+    adults: String(travelers),
+    currency,
+    ...(params.maxNightlyPrice
+      ? { price_max: String(Math.round(params.maxNightlyPrice)) }
+      : {}),
+  }).toString();
+  return [
+    {
+      provider: "Booking.com",
+      label: "Search Booking.com",
+      url: booking.toString(),
+      kind: "partner-search",
+    },
+    {
+      provider: "Airbnb",
+      label: "Search Airbnb",
+      url: airbnb.toString(),
+      kind: "partner-search",
+    },
+  ];
+}
+
 function isAirbnbRoomUrl(url: string): boolean {
   try {
     const parsed = new URL(url);
@@ -364,8 +426,10 @@ export function buildFlightBookingLinks(params: {
       .includes("google.com/travel/flights");
     return [
       {
-        provider: isGoogleFlights ? "Google Flights" : "Airline / Live Fare",
-        label: "Book Flight",
+        provider: isGoogleFlights ? "Google Flights" : nameOfSeller(sanitizedDirect, "Airline"),
+        label: isGoogleFlights
+          ? "Search on Google Flights"
+          : `Book on ${nameOfSeller(sanitizedDirect, "the airline's site")}`,
         url: sanitizedDirect,
         kind: "direct",
       },
@@ -395,7 +459,7 @@ export function buildFlightBookingLinks(params: {
   return [
     {
       provider: "Google Flights",
-      label: "Book Flight",
+      label: "Search on Google Flights",
       url: googleFlightsUrl,
       kind: "partner-search",
     },
@@ -452,13 +516,15 @@ export function buildStayBookingLinks(params: {
       ? "Booking.com"
       : hostLower.includes("google.")
         ? "Google Hotels"
-        : "Property Direct";
+        : nameOfSeller(sanitizedDirect, "Property Direct");
 
     const directLabel = hostLower.includes("booking.com")
       ? "Book on Booking.com"
       : hostLower.includes("google.")
         ? "Book on Google Hotels"
-        : "Book Stay";
+        : hostLower.includes("trivago.")
+          ? "See the deal on trivago"
+          : "Book Stay";
 
     return [
       {
@@ -658,7 +724,7 @@ export function attachVerifiedBookingLinks(
       checkIn: resolved.startDate,
       checkOut: resolved.endDate,
       ...(typeof stayItem.rating === "number"
-        ? { rating: Math.min(5, Math.max(0, stayItem.rating)) }
+        ? { rating: Math.min(stayItem.ratingOutOf ?? 5, Math.max(0, stayItem.rating)) }
         : {}),
       ...(typeof stayItem.reviewCount === "number"
         ? { reviewCount: Math.max(0, Math.round(stayItem.reviewCount)) }
@@ -697,7 +763,7 @@ export function attachVerifiedBookingLinks(
   const updatedStay = normalizeStayOption(card.stay);
   const updatedStayOptions =
     card.stayOptions && card.stayOptions.length > 0
-      ? card.stayOptions.slice(0, 3).map(normalizeStayOption)
+      ? card.stayOptions.map(normalizeStayOption)
       : undefined;
 
   const updatedActivities: ActivityItem[] =
