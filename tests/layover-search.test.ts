@@ -92,22 +92,77 @@ describe("a layover search in the browser", () => {
       JSON.stringify({ result, isDone: true }),
     ]);
     const updates = await run();
-    assert.deepEqual([asked.kiwi, asked.drift], [1, 1]);
+    assert.deepEqual([asked.kiwi, asked.drift], [3, 1]);
     assert.deepEqual(updates.map(({ isDone }) => isDone), [false, true]);
   });
 
-  test("keeps what the server found when the connection ends early", async () => {
+  test("keeps what the server found when the connection keeps ending early", async () => {
     fakeNetwork("answers");
     const { result } = (await run()).at(-1)!;
     forgetOpenSessions();
-    fakeNetwork("blocked", [JSON.stringify({ result, isDone: false })]);
-    assert.deepEqual((await run()).map(({ isDone }) => isDone), [false, true]);
+    const asked = fakeNetwork("blocked", [JSON.stringify({ result, isDone: false })]);
+    const updates = await run();
+    assert.equal(asked.drift, 3);
+    assert.deepEqual(updates.map(({ isDone }) => isDone), [false, false, false, true]);
+    assert.equal(updates.at(-1)!.result.options.length, result.options.length);
+  });
+
+  test("asks the server again when a locked phone cut the connection", async () => {
+    fakeNetwork("answers");
+    const { result } = (await run()).at(-1)!;
+    const lines = (options: number, isDone: boolean) =>
+      JSON.stringify({ result: { ...result, options: result.options.slice(0, options) }, isDone });
+    forgetOpenSessions();
+    fakeNetwork("blocked");
+    const blocked = globalThis.fetch;
+    const answers = [[lines(0, false), lines(2, false)], [lines(0, false), lines(5, true)]];
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) =>
+      args[0] === "/api/layovers"
+        ? new Response(answers.shift()!.join("\n"))
+        : blocked(...args)) as typeof fetch;
+    const updates = await run();
+    assert.deepEqual(updates.map((update) => update.result.options.length), [0, 2, 2, 5]);
+    assert.deepEqual(updates.map(({ isDone }) => isDone), [false, false, false, true]);
+  });
+
+  test("one lost connection at the start does not hand the search to the server", async () => {
+    const asked = fakeNetwork("answers");
+    const answer = globalThis.fetch;
+    let isFirst = true;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      if (isFirst) {
+        isFirst = false;
+        throw new TypeError("Load failed");
+      }
+      return answer(...args);
+    }) as typeof fetch;
+    assert.ok((await run()).at(-1)!.isDone);
+    assert.equal(asked.drift, 0);
   });
 
   test("says that Kiwi.com does not answer, without asking the server as well", async () => {
     const asked = fakeNetwork("refuses");
     await assert.rejects(run(), (error: Error) => error instanceof LayoverSearchError && /not answering/.test(error.message));
     assert.equal(asked.drift, 0);
+  });
+
+  test("goes on after the phone stopped the page, although the time is long over", async (context) => {
+    const realNow = Date.now;
+    let standstillMs = 0;
+    context.mock.method(Date, "now", () => realNow() + standstillMs);
+    fakeNetwork("answers");
+    const answer = globalThis.fetch;
+    let calls = 0;
+    globalThis.fetch = (async (...args: Parameters<typeof fetch>) => {
+      calls += 1;
+      // After the first answers the screen goes dark, and open requests are lost.
+      if (calls === 6) standstillMs = 5 * 60_000;
+      if (calls >= 6 && calls < 9) throw new TypeError("Load failed");
+      return answer(...args);
+    }) as typeof fetch;
+    const { result, isDone } = (await run()).at(-1)!;
+    assert.ok(isDone);
+    assert.ok(result.options.length >= 8, `${result.options.length} cities`);
   });
 
   test("stops asking once the person went back", async () => {

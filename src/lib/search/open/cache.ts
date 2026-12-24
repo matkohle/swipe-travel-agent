@@ -32,12 +32,16 @@ export function createSharedCache<T>() {
   };
 }
 
-/** Runs at most `limit` tasks at a time; the others wait their turn. */
+/** Runs at most `limit` tasks at a time; the others wait their turn, urgent ones in front. */
 export function createQueue(limit: number) {
   let running = 0;
   const waiting: Array<() => void> = [];
-  return async <T>(task: () => Promise<T>): Promise<T> => {
-    if (running >= limit) await new Promise<void>((resolve) => waiting.push(resolve));
+  return async <T>(task: () => Promise<T>, isUrgent = false): Promise<T> => {
+    if (running >= limit) {
+      await new Promise<void>((resolve) =>
+        isUrgent ? waiting.unshift(resolve) : waiting.push(resolve)
+      );
+    }
     running += 1;
     try {
       return await task();
