@@ -5,7 +5,7 @@ import { CalendarPlus, ExternalLink } from "lucide-react";
 import { formatPriceSource } from "@/components/cardHelpers";
 import { downloadFile } from "@/lib/browser/downloadFile";
 import { formatThingPrice } from "@/lib/pricing/price";
-import { activitiesOf, calendarFileName, tripCalendar } from "@/lib/trip/calendar";
+import { activitiesOf, calendarFileName, tripCalendar, whenOf } from "@/lib/trip/calendar";
 import { planDates } from "@/lib/trip/dates";
 import type { ItineraryCard } from "@/types/travel";
 
@@ -58,7 +58,7 @@ export function TripPlan({ card, titleId }: { card: ItineraryCard; titleId: stri
                 return (
                   <div key={item.id} className="mt-3 border-l-4 border-[var(--label)] pl-3">
                     <p className="t-footnote t-secondary">
-                      {item.timeOfDay}, {item.durationText}
+                      {whenOf(item)}, {item.durationText}
                     </p>
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="t-headline">{item.title}</p>

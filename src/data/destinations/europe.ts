@@ -577,7 +577,7 @@ export const EUROPE_SOUTH: Entry[] = [
   {
     slug: "crete", city: "Crete", country: "Greece", aliases: ["Heraklion", "Chania"], iata: "HER",
     kinds: ["beach", "culture", "food", "nature"], bestMonths: [5, 6, 9, 10], swimMonths: [6, 7, 8, 9, 10],
-    climate: "warm", pace: "balanced", stayType: "resort-villa", stayArea: "Heraklion", roomFactor: 0.92,
+    climate: "warm", pace: "balanced", stayType: "resort-villa", stayArea: "Agia Pelagia near Heraklion", roomFactor: 0.92,
     tagline: "Minoan palaces, gorges and clear bays",
     tags: ["Knossos", "Gorges", "Tavernas"], contrast: "ancient palaces and mountain gorges",
     downside: "The island is large, so the far beaches need long drives.",
@@ -590,13 +590,16 @@ export const EUROPE_SOUTH: Entry[] = [
       act("taverna", "Evening", "2h", 30, "Cretan table", "Dakos, greens and local cheese."),
     ],
     days: [
-      day("Knossos", "Palace in the morning, harbour fort later.", ["Knossos", "Heraklion"], ["knossos", "taverna"]),
-      day("Chania", "The Venetian harbour of Chania.", ["Chania"]),
-      day("Gorge", "Walk Samaria and take the boat out.", ["Samaria"], ["gorge"], {
-        months: [5, 6, 7, 8, 9, 10],
-        otherwise: { title: "Rethymno", text: "The fortress and old lanes of Rethymno.", areas: ["Rethymno"] },
+      day("Bay and table", "Settle in and swim in the bay of Agia Pelagia, with Cretan food at night.", ["Agia Pelagia"], ["taverna"], {
+        months: [6, 7, 8, 9, 10],
+        otherwise: { title: "Bay and table", text: "Settle in and walk along the bay of Agia Pelagia, with Cretan food at night.", areas: ["Agia Pelagia"] },
       }),
-      day("Matala", "Caves above the beach at Matala before you leave.", ["Matala"]),
+      day("Knossos", "The palace first, then the harbour fort of Heraklion.", ["Knossos", "Heraklion"], ["knossos"]),
+      day("Gorge", "A long day by tour: walk Samaria and take the boat out.", ["Samaria"], ["gorge"], {
+        months: [5, 6, 7, 8, 9, 10],
+        otherwise: { title: "Heraklion", text: "The museum, then the market street and the harbour.", areas: ["Heraklion"] },
+      }),
+      day("Market street", "Coffee and shops in the centre of Heraklion before you leave.", ["Heraklion"]),
     ],
     sources: [WK + "Crete", WP + "Crete"],
   },

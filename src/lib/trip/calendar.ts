@@ -35,6 +35,10 @@ const compact = (iso: string) => iso.replaceAll("-", "");
 export const activitiesOf = (day: DayPlan, activities: ActivityItem[]) =>
   activities.filter((item) => day.activityIds.includes(item.id) || item.day === day.day);
 
+/** When it takes place. Most of a day is not "Morning". */
+export const whenOf = ({ timeOfDay, durationText }: ActivityItem): string =>
+  parseFloat(durationText) >= 7 ? "All day" : timeOfDay;
+
 export function tripCalendar(card: ItineraryCard, now = new Date()): string {
   const { destinationCity: city, destinationCountry, resolvedStartDate: start } = card;
   const stamp = now.toISOString().replace(/[-:]|\.\d+/g, "");
@@ -82,7 +86,7 @@ export function tripCalendar(card: ItineraryCard, now = new Date()): string {
       // A plan can be longer than the trip when a model wrote it.
       if (first > card.resolvedEndDate) return [];
       const things = activitiesOf(day, card.activities).map(
-        (item) => `${item.timeOfDay}: ${item.title}, ${formatThingPrice(item.price)}`
+        (item) => `${whenOf(item)}: ${item.title}, ${formatThingPrice(item.price)}`
       );
       return event(
         `day-${day.day}`,
