@@ -28,7 +28,7 @@ const HOURS_PER_DAY = 24;
 /** Cities without an answer by then are listed as not priced. */
 const DEADLINE_MS = 90_000;
 /** Results appear one by one, so a stubborn search may take longer here than elsewhere. */
-const PATIENCE_MS = 45_000;
+const PATIENCE_MS = 78_000;
 
 function beforeDeadline<T>(deadline: number, tasks: Array<Promise<T>>): Promise<T[]> {
   let timer: ReturnType<typeof setTimeout>;

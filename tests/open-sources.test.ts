@@ -367,13 +367,16 @@ describe("AI", () => {
     ],
   });
 
+  const EMPTY = "an empty answer";
+
   /** Plays DeepSeek and the public servers. */
   function fakeAi(answers: unknown[], tools: (tool: string) => unknown = () => ({})) {
     const prompts: string[] = [];
     fakeFetch((url, init) => {
       if (url.host === "api.deepseek.com") {
         prompts.push(String(init?.body));
-        const content = JSON.stringify(answers[Math.min(prompts.length, answers.length) - 1]);
+        const answer = answers[Math.min(prompts.length, answers.length) - 1];
+        const content = answer === EMPTY ? "" : JSON.stringify(answer);
         return { status: 200, body: { choices: [{ message: { role: "assistant", content } }] } };
       }
       if (url.host.startsWith("geocoding")) {
@@ -453,7 +456,7 @@ describe("AI", () => {
     assert.equal(answer.card?.durationDays, 2);
     assert.notEqual(answer.card?.stay.name, "Best");
     assert.equal(answer.reply, "Best has no price then, so it is Other.");
-    assert.match(prompts.at(-1)!, /Best\W+has no price for these dates/);
+    assert.match(prompts.at(-1)!, /found no price for\W+Best/);
     assert.ok(prompts.at(-1)!.includes(answer.card!.stay.name), "names the hotel that is in the trip now");
   });
 
@@ -467,7 +470,7 @@ describe("AI", () => {
     const answer = await ask("Take the best and make it two nights");
     assert.equal(answer.card?.stay.name, "Best");
     assert.equal(answer.card?.stay.price.amount, 350);
-    assert.doesNotMatch(prompts.at(-1)!, /has no price for these dates/);
+    assert.doesNotMatch(prompts.at(-1)!, /found no price for/);
   });
 
   test("a flight search that nobody answers is not called 'no flight'", async () => {
@@ -482,6 +485,16 @@ describe("AI", () => {
     const empty = fakeAi([lookUp, { reply: "There is none." }], () => ({ currency: "EUR", itineraries: [] }));
     await ask("Is there a nonstop flight?");
     assert.match(empty[1], /none found for these dates/);
+  });
+
+  test("an empty answer of the AI is asked for once more, but not forever", async () => {
+    const once = fakeAi([EMPTY, { reply: "Mild." }]);
+    assert.equal((await ask("How warm is it?")).reply, "Mild.");
+    assert.equal(once.length, 2);
+
+    const always = fakeAi([EMPTY]);
+    await assert.rejects(ask("How warm is it?"));
+    assert.equal(always.length, 2);
   });
 
   test("a hotel the AI makes up cannot get into the trip", async () => {

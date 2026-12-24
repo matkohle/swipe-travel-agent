@@ -7,6 +7,8 @@ import type { Currency } from "@/types/travel";
 /** Kiwi.com's own public server for assistants: https://www.kiwi.com/en/pages/mcp/ */
 export const KIWI_URL = "https://mcp.kiwi.com";
 const TIMEOUT_MS = 15_000;
+/** Slow answers are common on busy days, and cutting them off means asking again. */
+const PATIENT_TIMEOUT_MS = 30_000;
 /**
  * The server often answers "Something went wrong" within half a second and succeeds a
  * moment later. Measured on 24 December 2026: 18 of 18 searches succeeded, after 1 to 14 tries
@@ -14,7 +16,9 @@ const TIMEOUT_MS = 15_000;
  */
 const TRIES = 30;
 /** Wait before the next try. Tests set it to nothing. */
-export const retryPace = { firstMs: 450, stepMs: 60, maxMs: 900, pausedMs: 2_500 };
+export const retryPace = { firstMs: 450, stepMs: 60, calmMs: 2_500, maxMs: 2_500, pausedMs: 2_500 };
+/** Failures come in phases. After this many tries, waiting helps more than asking. */
+const QUICK_TRIES = 10;
 const PATIENCE_MS = 24_000;
 const PARALLEL_SEARCHES = 7;
 
@@ -116,17 +120,23 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
   return cache.get(JSON.stringify(args), () =>
     queue(async () => {
       let failure: unknown;
+      const reasons: string[] = [];
+      const timeoutMs = search.patienceMs ? PATIENT_TIMEOUT_MS : TIMEOUT_MS;
       const giveUpAt = Date.now() + (search.patienceMs ?? PATIENCE_MS);
       for (let attempt = 0; attempt < TRIES && Date.now() < giveUpAt; attempt += 1) {
         if (attempt > 0) {
-          await pause(Math.min(retryPace.maxMs, retryPace.firstMs + attempt * retryPace.stepMs));
+          const { firstMs, stepMs, calmMs, maxMs } = retryPace;
+          await pause(
+            Math.min(maxMs, attempt > QUICK_TRIES ? calmMs : firstMs + attempt * stepMs)
+          );
         }
         try {
-          const raw = await callOpenTool(KIWI_URL, "search-flight", args, TIMEOUT_MS);
+          const raw = await callOpenTool(KIWI_URL, "search-flight", args, timeoutMs);
           return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
         } catch (error) {
           if (!(error instanceof OpenServerError)) throw error;
           failure = error;
+          reasons.push(error.reason);
           if (error.reason === "paused") {
             // Someone looking at one price should not wait for a server that is down.
             if (!search.patienceMs) break;
@@ -134,6 +144,10 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
           }
         }
       }
+      const counts = [...new Set(reasons)].map(
+        (reason) => `${reasons.filter((other) => other === reason).length}x ${reason}`
+      );
+      console.warn(`[kiwi] ${search.from}-${search.to} gave up: ${counts.join(", ")}`);
       throw failure;
     })
   );
