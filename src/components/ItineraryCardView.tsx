@@ -7,6 +7,7 @@ import {
   CheckCircle2,
   ChevronRight,
   Compass,
+  MessageCircle,
   Plane,
   Radio,
   Scale,
@@ -33,6 +34,13 @@ import {
 interface ItineraryCardViewProps {
   card: ItineraryCard;
   onOpenDetails: () => void;
+  /**
+   * On wide screens: "tile" is one of several in a row, "lead" is twice as wide and gives
+   * the extra space to the photo, "beside" stands next to a panel that has the details.
+   */
+  layout?: "stack" | "tile" | "lead" | "beside";
+  /** Opens the trip with the chat. */
+  onAsk?: () => void;
   showTapHint?: boolean;
   footerSlot?: React.ReactNode;
 }
@@ -40,6 +48,8 @@ interface ItineraryCardViewProps {
 export function ItineraryCardView({
   card,
   onOpenDetails,
+  layout = "stack",
+  onAsk,
   showTapHint = true,
   footerSlot,
 }: ItineraryCardViewProps) {
@@ -62,18 +72,29 @@ export function ItineraryCardView({
     ? card.stay.name
     : `${isAirbnbDirect ? "Airbnb" : ACCOMMODATION_LABELS[card.stay.type]} · ${card.stay.name}`;
 
+  const isInGrid = layout === "tile" || layout === "lead";
+  const isBeside = layout === "beside";
+
   return (
     <article
-      className="apple-card overflow-hidden select-none shadow-sm"
+      className={`apple-card overflow-hidden select-none shadow-sm ${
+        isInGrid ? "card-lift flex h-full flex-col" : ""
+      }`}
       aria-label={`${card.destinationCity}, ${card.destinationCountry} itinerary`}
     >
       {/* Hero Visual Header */}
       <div
         onClick={onOpenDetails}
-        className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer"
+        className={`card-photo relative aspect-[16/10] w-full overflow-hidden cursor-pointer ${
+          layout === "lead" ? "min-[1080px]:aspect-auto min-[1080px]:min-h-[340px] min-[1080px]:flex-1" : ""
+        }`}
         style={{ background: card.heroAccentColor || "#1c1c1e" }}
       >
-        <PlacePhoto card={card} width={1280} className="h-full w-full" />
+        <PlacePhoto
+          card={card}
+          width={1280}
+          className={`h-full w-full ${layout === "lead" ? "min-[1080px]:absolute min-[1080px]:inset-0" : ""}`}
+        />
 
         {/* Strengthened top dimming scrim so clear Liquid Glass badges keep >= 4.5:1 over bright skies */}
         <div
@@ -151,7 +172,11 @@ export function ItineraryCardView({
       </div>
 
       {/* Content Layer Body (Opaque --bg-cell, NEVER Liquid Glass) */}
-      <div className="p-4 sm:p-5 space-y-3.5">
+      <div
+        className={`p-4 sm:p-5 space-y-3.5 ${
+          isInGrid ? "flex flex-col" : ""
+        } ${layout === "tile" ? "flex-1" : ""}`}
+      >
         {/* Cost vs Budget Summary */}
         <div className="flex flex-wrap items-start justify-between gap-2">
           <div className="min-w-0">
@@ -247,7 +272,7 @@ export function ItineraryCardView({
 
         {/* Crisp Flight & Stay Live Preview Strip */}
         <div
-          className="rounded-[14px] overflow-hidden"
+          className={`rounded-[14px] overflow-hidden ${isBeside ? "min-[1080px]:hidden" : ""}`}
           style={{
             background: "var(--bg-grouped)",
             border: "0.5px solid var(--separator)",
@@ -308,7 +333,13 @@ export function ItineraryCardView({
         </div>
 
         {/* 3–4 Crisp Vibe Tags */}
-        <div className="flex flex-wrap gap-1.5">
+        <div className={`flex flex-wrap gap-1.5 ${
+            layout === "tile"
+              ? "min-[760px]:hidden"
+              : layout === "lead"
+                ? "min-[760px]:max-[1079px]:hidden"
+                : ""
+          }`}>
           {card.vibeTags.slice(0, 4).map((tag) => (
             <span
               key={tag}
@@ -326,7 +357,9 @@ export function ItineraryCardView({
 
         {/* Honest Trade-Off Callout */}
         <div
-          className="rounded-[14px] px-3.5 py-2.5 flex items-start gap-2.5"
+          className={`rounded-[14px] px-3.5 py-2.5 flex items-start gap-2.5 ${
+            isBeside ? "min-[1080px]:hidden" : ""
+          }`}
           style={{ background: "var(--fill-2)" }}
         >
           <Scale
@@ -346,7 +379,9 @@ export function ItineraryCardView({
 
         {/* Grounding Timestamp Footer & Full Breakdown Tap Row */}
         <div
-          className="pt-2 flex flex-wrap items-center justify-between gap-2"
+          className={`pt-2 flex flex-wrap items-center justify-between gap-2 ${
+            isInGrid ? "!mt-auto" : ""
+          }`}
           style={{ borderTop: "0.5px solid var(--separator)" }}
         >
           <span className="t-caption-1 t-secondary truncate">
@@ -369,6 +404,17 @@ export function ItineraryCardView({
             </button>
           )}
         </div>
+
+        {onAsk && (
+          <button
+            type="button"
+            onClick={onAsk}
+            className="apple-btn apple-btn--tinted w-full text-[0.9375rem]"
+          >
+            <MessageCircle className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            Ask or change something
+          </button>
+        )}
 
         {footerSlot}
       </div>

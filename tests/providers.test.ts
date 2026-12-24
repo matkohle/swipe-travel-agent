@@ -22,6 +22,7 @@ import {
   parseHotelStays,
   searchStays,
 } from "@/lib/search/providers/stays";
+import { retryPace } from "@/lib/search/open/kiwi";
 import { maxReasonableFlightMinutes } from "@/lib/search/geo";
 import {
   findLiveFlight,
@@ -29,6 +30,8 @@ import {
 } from "@/lib/search/travelEngines";
 import type { FlightSearchSpec } from "@/types/travel";
 import { fakeFetch, fixture } from "./helpers/fakeProviders";
+
+retryPace.maxMs = 0;
 
 /** Calls that use up someone's searches. Kiwi.com, asked afterwards, is free. */
 const paid = (calls: Array<{ url: URL }>) =>

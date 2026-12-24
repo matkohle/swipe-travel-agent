@@ -17,6 +17,8 @@ import {
 import {
   AI_KEY_FIELDS,
   TRAVEL_KEY_FIELDS,
+  WHOLE_KEY_LENGTH,
+  moveAiKey,
   type KeyFieldConfig,
 } from "@/lib/constants/keyFields";
 import {
@@ -29,6 +31,7 @@ import {
 } from "@/types/travel";
 
 export interface KeyVaultViewProps {
+  accountEmail: string;
   apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
   selectedProvider: AIProviderChoice;
@@ -75,6 +78,7 @@ function sanitizeKeysDraft(draft: UserApiKeys): UserApiKeys {
 }
 
 export function KeyVaultView({
+  accountEmail,
   apiKeys,
   providerStatus,
   selectedProvider,
@@ -112,6 +116,7 @@ export function KeyVaultView({
   const [savedToast, setSavedToast] = useState(false);
   const [refreshedToast, setRefreshedToast] = useState(false);
   const [confirmingClear, setConfirmingClear] = useState(false);
+  const [movedNote, setMovedNote] = useState<string | null>(null);
 
   useEffect(() => {
     setDraft({
@@ -282,6 +287,30 @@ export function KeyVaultView({
     if (lostSelectedBrain) onSelectProvider("auto", { refresh: false });
   };
 
+  /** Saves a whole key, after putting it into the field it belongs to. */
+  const keepKey = (cfg: KeyFieldConfig, next: UserApiKeys, before?: string) => {
+    const moved = moveAiKey(next, cfg.field, before);
+    if (moved) {
+      setMovedNote(
+        `That was a ${moved.provider === "gemini" ? "Gemini" : "DeepSeek"} key, so Drift put it there.`
+      );
+    }
+    setDraft(moved?.keys ?? next);
+    persistDraft(moved?.keys ?? next);
+  };
+
+  /** A pasted key is kept at once. A typed one may still grow, so it moves only at the end. */
+  const handleKeyInput = (cfg: KeyFieldConfig, value: string) => {
+    const before = draft[cfg.field] ?? "";
+    const next = { ...draft, [cfg.field]: value };
+    setMovedNote(null);
+    setTestResults((prev) => ({ ...prev, [cfg.provider]: undefined }));
+    const isTyped = Math.abs(value.length - before.length) <= 1;
+    const isWhole = value.trim().length >= WHOLE_KEY_LENGTH;
+    if (isWhole && !(isTyped && moveAiKey(next, cfg.field))) keepKey(cfg, next, before || undefined);
+    else setDraft(next);
+  };
+
   const handleRemove = (cfg: KeyFieldConfig) => {
     const next = { ...draft, [cfg.field]: undefined };
     setDraft(next);
@@ -373,18 +402,8 @@ export function KeyVaultView({
               id={`${sectionId}-${cfg.provider}`}
               type={isRevealed ? "text" : "password"}
               value={value}
-              onChange={(e) => {
-                const nextVal = e.target.value;
-                setDraft((prev) => ({ ...prev, [cfg.field]: nextVal }));
-                if (testResults[cfg.provider]) {
-                  setTestResults((prev) => {
-                    const copy = { ...prev };
-                    delete copy[cfg.provider];
-                    return copy;
-                  });
-                }
-              }}
-              onBlur={() => persistDraft(draft)}
+              onChange={(e) => handleKeyInput(cfg, e.target.value)}
+              onBlur={() => keepKey(cfg, draft)}
               aria-describedby={statusId}
               placeholder={cfg.placeholder}
               autoComplete="off"
@@ -430,9 +449,17 @@ export function KeyVaultView({
 
         {/* Always the same height, so saving on blur never moves what is being tapped */}
         <div className="flex min-h-[44px] items-center justify-between gap-2">
-          <p id={statusId} role="status" className="t-caption-1 t-secondary">
+          <p
+            id={statusId}
+            role="status"
+            className="inline-flex items-center gap-1.5 t-caption-1 font-medium"
+            style={{ color: isSaved ? "var(--green-text)" : "var(--label-2)" }}
+          >
+            {isSaved && (
+              <CheckCircle2 className="h-4 w-4 shrink-0" strokeWidth={2.2} aria-hidden="true" />
+            )}
             {isSaved
-              ? "Saved in this browser only"
+              ? `Saved for ${accountEmail} in this browser`
               : isServerKeyActive(cfg.provider)
                 ? "Using the key set up on Drift's server"
                 : "No key saved in this browser"}
@@ -668,9 +695,14 @@ export function KeyVaultView({
           >
             AI Trip Ideas
           </h2>
-          <div className="apple-card overflow-hidden">
+          <div className="apple-card overflow-hidden min-[1080px]:grid min-[1080px]:grid-cols-2">
             {AI_KEY_FIELDS.map((cfg, idx) => renderKeyRow(cfg, idx))}
           </div>
+          {movedNote && (
+            <p role="status" className="px-3 pt-2 t-footnote" style={{ color: "var(--green-text)" }}>
+              {movedNote}
+            </p>
+          )}
         </section>
 
         {/* Flight and Stay Keys */}
@@ -700,10 +732,10 @@ export function KeyVaultView({
             aria-hidden="true"
           />
           <p className="t-caption-1 t-secondary leading-relaxed">
-            Keys are stored locally in your browser via <code>localStorage</code>{" "}
-            and sent through Drift only for trip searches, booking links and key
-            tests. They are never saved to a server database, so add them once on
-            each device you use.
+            Drift has no database, so a key stays in this browser and belongs to{" "}
+            {accountEmail}. On another device, in another browser or with another Google
+            account you add it once more. It is sent through Drift only for searches, the trip
+            chat, booking links and key tests.
           </p>
         </div>
 

@@ -55,14 +55,23 @@ export const LayoverTicketSchema = z.object({
 });
 export type LayoverTicket = z.infer<typeof LayoverTicketSchema>;
 
-export const LayoverOptionSchema = z.object({
-  stop: PlaceSchema,
+/** One way to make a stop: when, how long and for how much. */
+export const LayoverChoiceSchema = z.object({
   /** Hours between landing in the stopover city and leaving it. */
   hours: z.number().positive(),
   tickets: z.array(LayoverTicketSchema).min(1).max(2),
   price: z.number().positive(),
   /** Compared with the cheapest way without a planned stop. Negative means cheaper. */
   extraCost: z.number(),
+});
+export type LayoverChoice = z.infer<typeof LayoverChoiceSchema>;
+
+export const MAX_CHOICES = 4;
+
+export const LayoverOptionSchema = z.object({
+  stop: PlaceSchema,
+  /** Different lengths of stay, the cheapest first. */
+  choices: z.array(LayoverChoiceSchema).min(1).max(MAX_CHOICES),
   /** The cheapest way without a planned stop only changes planes here, for this long. */
   usualWaitHours: z.number().positive().optional(),
 });
@@ -74,6 +83,13 @@ export const LayoverResponseSchema = z.object({
   options: z.array(LayoverOptionSchema),
   checkedAt: z.string(),
   /** Cities that were looked at but had no price, so that silence is not read as "too expensive". */
-  unpriced: z.array(z.string()),
+  unpriced: z.array(PlaceSchema),
 });
 export type LayoverResponse = z.infer<typeof LayoverResponseSchema>;
+
+/** One line of the streamed answer: everything known so far, or why there is nothing. */
+export const LayoverUpdateSchema = z.union([
+  z.object({ result: LayoverResponseSchema, isDone: z.boolean() }),
+  z.object({ error: z.string() }),
+]);
+export type LayoverUpdate = z.infer<typeof LayoverUpdateSchema>;

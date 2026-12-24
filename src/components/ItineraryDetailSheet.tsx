@@ -13,6 +13,7 @@ import {
   ExternalLink,
   Heart,
   MapPin,
+  MessageCircle,
   Loader2,
   Plane,
   Play,
@@ -55,6 +56,7 @@ import { useBackToClose } from "@/components/useBackToClose";
 import { useSheetFocus } from "@/components/useSheetFocus";
 import { buildStaySearchLinks } from "@/lib/booking/links";
 import { downloadFile } from "@/lib/browser/downloadFile";
+import { useIsWide } from "@/lib/browser/useIsWide";
 import { roomsFor } from "@/lib/pricing/stay";
 import { calendarFileName, tripCalendar } from "@/lib/trip/calendar";
 import { withPickedHotel } from "@/lib/trip/pickHotel";
@@ -72,6 +74,10 @@ interface ItineraryDetailSheetProps {
   /** Called with real prices, another hotel or a changed plan. */
   onUpdate: (card: ItineraryCard) => void;
   onOpenKeys?: () => void;
+  /** Plays the reveal first and shows the details after it. */
+  startsWithReveal?: boolean;
+  onRevealEnd?: () => void;
+  startsWithChat?: boolean;
   /** Hidden while it is not known where the person departs. */
   hideFlight?: boolean;
   footer?: (card: ItineraryCard) => React.ReactNode;
@@ -90,6 +96,9 @@ export function ItineraryDetailSheet({
   canCheckPrices,
   onUpdate,
   onOpenKeys,
+  startsWithReveal = false,
+  onRevealEnd,
+  startsWithChat = false,
   hideFlight = false,
   footer,
   onClose,
@@ -98,7 +107,20 @@ export function ItineraryDetailSheet({
   onRemove,
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
-  const [isRevealing, setIsRevealing] = useState(false);
+  const [isReplaying, setIsReplaying] = useState(false);
+  const isRevealing = startsWithReveal || isReplaying;
+  const endReveal = () => {
+    setIsReplaying(false);
+    if (startsWithReveal) onRevealEnd?.();
+  };
+  const isWide = useIsWide();
+  const hasChat = onOpenKeys !== undefined;
+  /** What was chosen for this trip, else how it was opened. */
+  const [chatChoice, setChatChoice] = useState<{ cardId: string; isOpen: boolean } | null>(null);
+  const isChatOpen =
+    hasChat &&
+    (chatChoice && chatChoice.cardId === card?.id ? chatChoice.isOpen : startsWithChat);
+  const openChat = (isOpen: boolean) => card && setChatChoice({ cardId: card.id, isOpen });
   const [calendarNote, setCalendarNote] = useState("");
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [failedStayPhotos, setFailedStayPhotos] = useState<
@@ -108,12 +130,14 @@ export function ItineraryDetailSheet({
   const priceCheck = useLivePrices(card, apiKeys, canCheckPrices, onUpdate);
   const closeRef = useSheetFocus<HTMLButtonElement>(card !== null);
   useBackToClose(card !== null, onClose);
-  useBackToClose(card !== null && isRevealing, () => setIsRevealing(false));
+  useBackToClose(card !== null && isChatOpen && !isWide, () => openChat(false));
+  useBackToClose(card !== null && isRevealing, endReveal);
 
   useEffect(() => {
     if (!card) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape" && !e.defaultPrevented) {
+      const isTyping = e.target instanceof HTMLInputElement;
+      if (e.key === "Escape" && !e.defaultPrevented && !isTyping) {
         e.preventDefault();
         onClose();
       }
@@ -214,7 +238,9 @@ export function ItineraryDetailSheet({
 
       {/* Slide-up Sheet */}
       <div
-        className="relative z-10 flex w-full max-w-[700px] max-h-[92dvh] flex-col rounded-t-[24px] sm:rounded-[24px] overflow-hidden shadow-2xl"
+        className={`relative z-10 flex w-full ${
+          hasChat ? "max-w-[700px] min-[1080px]:max-w-[1100px]" : "max-w-[700px]"
+        } h-[92dvh] flex-col rounded-t-[24px] sm:rounded-[24px] overflow-clip shadow-2xl`}
         style={{
           background: "var(--bg-grouped)",
           color: "var(--label)",
@@ -253,8 +279,10 @@ export function ItineraryDetailSheet({
           </div>
         </div>
 
+        <div className="flex min-h-0 flex-1">
+        <div className="flex min-w-0 flex-1 flex-col">
         {/* Scrollable Content Layer */}
-        <div className="flex-1 overflow-y-auto px-4 py-4 space-y-5">
+        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-5">
           {/* Hero Header & Total Cost Card */}
           <div className="apple-card overflow-hidden">
             <div
@@ -265,7 +293,7 @@ export function ItineraryDetailSheet({
               {!hideFlight && (
                 <button
                   type="button"
-                  onClick={() => setIsRevealing(true)}
+                  onClick={() => setIsReplaying(true)}
                   className="glass--clear absolute right-3 top-3 z-10 inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead font-semibold cursor-pointer"
                 >
                   <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
@@ -392,6 +420,27 @@ export function ItineraryDetailSheet({
               </div>
             </div>
           </div>
+
+          {hasChat && !isWide && (
+            <button
+              type="button"
+              onClick={() => openChat(true)}
+              className="apple-card flex min-h-[56px] w-full items-center gap-3 px-4 text-left cursor-pointer"
+            >
+              <MessageCircle
+                className="h-5 w-5 shrink-0"
+                style={{ color: "var(--accent-text)" }}
+                strokeWidth={2}
+                aria-hidden="true"
+              />
+              <span className="min-w-0 flex-1 t-subhead">
+                <span className="block font-semibold">Ask or change something</span>
+                <span className="block t-caption-1 t-secondary">
+                  More hotels, other dates, questions about {card.destinationCity}
+                </span>
+              </span>
+            </button>
+          )}
 
           {/* Why This Fits & Honest Trade-Off */}
           <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
@@ -839,19 +888,6 @@ export function ItineraryDetailSheet({
             )}
           </section>
 
-          {onOpenKeys && (
-          <TripChat
-            key={`${card.destinationIata}-chat`}
-            card={card}
-            apiKeys={apiKeys}
-            provider={provider}
-            hasAiKey={hasAiKey}
-            onChangeTrip={onUpdate}
-            onPickHotel={(hotel) => onUpdate(withPickedHotel(card, hotel))}
-            onOpenKeys={onOpenKeys}
-          />
-          )}
-
           {/* Day-by-Day Plan & Activities */}
           <section aria-labelledby={`${titleId}-plan`} className="space-y-2.5">
             <div className="px-2 flex items-center justify-between">
@@ -1129,8 +1165,33 @@ export function ItineraryDetailSheet({
             </>
           )}
         </footer>
+        </div>
+        {onOpenKeys && (
+          <div
+            className={
+              isWide
+                ? "w-[390px] shrink-0"
+                : `absolute inset-0 z-20 ${isChatOpen ? "" : "pointer-events-none"}`
+            }
+            style={isWide ? { borderLeft: "0.5px solid var(--separator)" } : undefined}
+          >
+            <TripChat
+              key={`${card.destinationIata}-chat`}
+              card={card}
+              apiKeys={apiKeys}
+              provider={provider}
+              hasAiKey={hasAiKey}
+              isHidden={!isWide && !isChatOpen}
+              onClose={isWide ? undefined : () => openChat(false)}
+              onChangeTrip={onUpdate}
+              onPickHotel={(hotel) => onUpdate(withPickedHotel(card, hotel))}
+              onOpenKeys={onOpenKeys}
+            />
+          </div>
+        )}
+        </div>
       </div>
-      {isRevealing && <TripReveal card={card} onClose={() => setIsRevealing(false)} />}
+      {isRevealing && <TripReveal key={card.id} card={card} onClose={endReveal} />}
     </div>
   );
 }

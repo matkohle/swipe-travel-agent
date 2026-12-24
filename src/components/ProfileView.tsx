@@ -26,6 +26,7 @@ import {
 import type { TasteInsights } from "@/lib/preferences/engine";
 import type { ProfileSection } from "@/lib/preferences/useTravelApp";
 import { TasteProfileView } from "@/components/TasteProfileView";
+import { useIsWide } from "@/lib/browser/useIsWide";
 import { DeleteAccountSection } from "@/components/DeleteAccountSection";
 import { BeenThereView } from "@/components/BeenThereView";
 import { KeyVaultView } from "@/components/KeyVaultView";
@@ -115,6 +116,7 @@ export function ProfileView({
   onToggleOfflineDemo,
 }: ProfileViewProps) {
   const sectionId = useId();
+  const isWide = useIsWide();
   const [avatarFailed, setAvatarFailed] = useState(false);
   const [themePref, setThemePref] = useState<ThemePreference>(() => {
     if (typeof document === "undefined") return "system";
@@ -168,6 +170,8 @@ export function ProfileView({
         </p>
       </header>
 
+      <div className="space-y-5 min-[1080px]:grid min-[1080px]:grid-cols-[300px_minmax(0,1fr)] min-[1080px]:items-start min-[1080px]:gap-6 min-[1080px]:space-y-0">
+      <div className="space-y-5 min-[1080px]:sticky min-[1080px]:top-[88px] min-[1080px]:space-y-4">
       {/* Google Account Header Card */}
       <div className="apple-card p-4 sm:p-5 flex flex-wrap items-center justify-between gap-3">
         <div className="flex items-center gap-3 min-w-0">
@@ -215,8 +219,9 @@ export function ProfileView({
 
       {/* Section Switcher: Taste | API Keys | Settings */}
       <div
-        className="apple-segmented w-full"
+        className="apple-segmented w-full min-[1080px]:flex-col min-[1080px]:p-1.5"
         role="tablist"
+        aria-orientation={isWide ? "vertical" : "horizontal"}
         aria-label="Profile sections"
       >
         {(
@@ -252,7 +257,7 @@ export function ProfileView({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectSection(item.id)}
-              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5 whitespace-nowrap max-[520px]:px-1 max-[520px]:text-[0.8125rem]"
+              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5 whitespace-nowrap max-[520px]:px-1 max-[520px]:text-[0.8125rem] min-[1080px]:min-h-[44px] min-[1080px]:justify-start min-[1080px]:gap-2.5"
             >
               <Icon className="h-4 w-4 shrink-0 max-[520px]:hidden" strokeWidth={2} aria-hidden="true" />
               <span>{item.label}</span>
@@ -261,7 +266,10 @@ export function ProfileView({
         })}
       </div>
 
+      </div>
+
       {/* Active Section Content */}
+      <div className="min-w-0">
       {activeSection === "taste" && (
         <TasteProfileView
           tasteProfile={tasteProfile}
@@ -280,6 +288,7 @@ export function ProfileView({
 
       {activeSection === "keys" && (
         <KeyVaultView
+          accountEmail={user.email}
           apiKeys={apiKeys}
           providerStatus={providerStatus}
           selectedProvider={selectedProvider}
@@ -296,7 +305,7 @@ export function ProfileView({
       )}
 
       {activeSection === "settings" && (
-        <div className="space-y-4">
+        <div className="space-y-4 min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start min-[1080px]:gap-5 min-[1080px]:space-y-0">
           {providerOptions.length > 0 && (
             <section aria-labelledby={`${sectionId}-ai-provider`}>
               <h3
@@ -537,6 +546,8 @@ export function ProfileView({
           </p>
         </div>
       )}
+      </div>
+      </div>
     </section>
   );
 }
