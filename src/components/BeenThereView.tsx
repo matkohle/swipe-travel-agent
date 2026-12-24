@@ -2,6 +2,7 @@
 
 import React, { useState } from "react";
 import { ChevronRight, ImageDown } from "lucide-react";
+import { ImportTrips } from "@/components/ImportTrips";
 import { OnlyNewSwitch } from "@/components/OnlyNewSwitch";
 import {
   COUNTRY_CODES,
@@ -114,6 +115,8 @@ export function BeenThereView({ beenThere, onToggle, onSetOnlyNew }: BeenThereVi
           </p>
         )}
       </div>
+
+      <ImportTrips marked={marked} onMark={(codes) => codes.forEach(onToggle)} />
 
       <div className="space-y-2">
         <input
