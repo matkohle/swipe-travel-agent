@@ -20,7 +20,8 @@ export const retryPace = { firstMs: 450, stepMs: 60, calmMs: 2_500, maxMs: 2_500
 /** Failures come in phases. After this many tries, waiting helps more than asking. */
 const QUICK_TRIES = 10;
 const PATIENCE_MS = 24_000;
-const PARALLEL_SEARCHES = 7;
+/** With more at a time each answer takes longer: 2 to 4 seconds with three, 11 to 13 with seven. */
+const PARALLEL_SEARCHES = 4;
 
 const SegmentSchema = z.object({
   from: z.string(),
@@ -135,7 +136,8 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
           return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
         } catch (error) {
           if (!(error instanceof OpenServerError)) throw error;
-          failure = error;
+          // A limit explains the rest that follows it, so it is what the caller hears about.
+          if (!(failure instanceof OpenServerError && failure.reason === "limited")) failure = error;
           reasons.push(error.reason);
           if (error.reason === "paused") {
             // Someone looking at one price should not wait for a server that is down.
