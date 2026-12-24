@@ -4,7 +4,7 @@ import React, { useState } from "react";
 import { CalendarPlus, ExternalLink } from "lucide-react";
 import { formatPriceSource } from "@/components/cardHelpers";
 import { downloadFile } from "@/lib/browser/downloadFile";
-import { formatPrice } from "@/lib/pricing/price";
+import { formatThingPrice } from "@/lib/pricing/price";
 import { activitiesOf, calendarFileName, tripCalendar } from "@/lib/trip/calendar";
 import { planDates } from "@/lib/trip/dates";
 import type { ItineraryCard } from "@/types/travel";
@@ -62,7 +62,9 @@ export function TripPlan({ card, titleId }: { card: ItineraryCard; titleId: stri
                     </p>
                     <div className="flex items-baseline justify-between gap-3">
                       <p className="t-headline">{item.title}</p>
-                      <p className="shrink-0 t-headline tabular-nums">{formatPrice(item.price)}</p>
+                      <p className="shrink-0 t-headline tabular-nums">
+                        {formatThingPrice(item.price)}
+                      </p>
                     </div>
                     <p className="t-subhead">{item.description}</p>
                     {link && (

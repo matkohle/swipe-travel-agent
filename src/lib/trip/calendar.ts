@@ -1,4 +1,4 @@
-import { formatPrice } from "@/lib/pricing/price";
+import { formatThingPrice } from "@/lib/pricing/price";
 import { addDays, planDates } from "@/lib/trip/dates";
 import type { ActivityItem, DayPlan, ItineraryCard } from "@/types/travel";
 
@@ -61,9 +61,10 @@ export function tripCalendar(card: ItineraryCard, now = new Date()): string {
     "END:VEVENT",
   ];
 
-  const links = [card.flight.bookingLinks[0], card.stay.bookingLinks[0]].flatMap((link) =>
-    link ? [`${link.label}: ${link.url}`] : []
-  );
+  const links = [
+    ["Look for flights", card.flight.bookingLinks[0]],
+    ["Look for a stay", card.stay.bookingLinks[0]],
+  ].flatMap(([label, link]) => (typeof link === "object" ? [`${label}: ${link.url}`] : []));
   const lines = [
     "BEGIN:VCALENDAR",
     "VERSION:2.0",
@@ -81,7 +82,7 @@ export function tripCalendar(card: ItineraryCard, now = new Date()): string {
       // A plan can be longer than the trip when a model wrote it.
       if (first > card.resolvedEndDate) return [];
       const things = activitiesOf(day, card.activities).map(
-        (item) => `${item.timeOfDay}: ${item.title}, ${formatPrice(item.price)}`
+        (item) => `${item.timeOfDay}: ${item.title}, ${formatThingPrice(item.price)}`
       );
       return event(
         `day-${day.day}`,

@@ -91,3 +91,7 @@ export function formatPriceRange(
 export function formatPrice(price: Price): string {
   return formatPriceRange(price.low, price.high, price.currency);
 }
+
+/** For things to do, which can cost nothing. */
+export const formatThingPrice = (price: Price): string =>
+  price.high === 0 ? "Free" : formatPrice(price);
