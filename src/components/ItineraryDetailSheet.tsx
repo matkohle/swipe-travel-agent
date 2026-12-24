@@ -510,7 +510,7 @@ export function ItineraryDetailSheet({
                                 option.nightlyRate,
                                 option.price.currency
                               )}
-                              /n
+                              {" a night"}
                             </div>
                           </div>
                           <span

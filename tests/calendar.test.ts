@@ -35,10 +35,10 @@ describe("dates of a plan", () => {
 
   test("name one day or several", () => {
     const day = { title: "x", summary: "x", neighborhoods: [], activityIds: [] };
-    assert.equal(planDates({ ...day, day: 1 }, "2027-01-15").label, "Fri 15 Jan");
+    assert.equal(planDates({ ...day, day: 1 }, "2027-01-15").label, "Fri, Jan 15");
     assert.equal(
       planDates({ ...day, day: 3, lastDay: 5 }, "2027-01-15").label,
-      "Sun 17 Jan to Tue 19 Jan"
+      "Sun, Jan 17 to Tue, Jan 19"
     );
   });
 });
