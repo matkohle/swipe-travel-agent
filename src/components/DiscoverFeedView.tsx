@@ -95,7 +95,7 @@ export function DiscoverFeedView({
             style={{ padding: "0 14px" }}
           >
             <Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            <span>AI Search</span>
+            <span>Search</span>
           </button>
         </div>
       </header>
@@ -164,7 +164,7 @@ export function DiscoverFeedView({
               className="apple-btn apple-btn--prominent"
             >
               <Search className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Open AI Search</span>
+              <span>Open Search</span>
             </button>
           </div>
         </div>

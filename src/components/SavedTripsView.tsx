@@ -151,7 +151,7 @@ export function SavedTripsView({
                 className="apple-btn apple-btn--tinted"
               >
                 <Search className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-                <span>AI Search</span>
+                <span>Search</span>
               </button>
             )}
           </div>

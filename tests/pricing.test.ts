@@ -221,9 +221,9 @@ describe("when little fits the budget", () => {
       for (const [iata, level] of step) assert.ok(level >= steps[index].get(iata)!, iata);
     }
     assert.ok([...steps[3].values()].filter((level) => level === 2).length > 60);
-    // A little over is fine, as a budget is rarely exact. Much more is not.
+    // Only a trip that is too dear even with the simple stay starts over the budget.
     for (const card of generateOfflineBatch(requestFor({ totalBudget: 1500 })).itineraries) {
-      if (card.stay.comfortLevel !== "simple") assert.ok(card.estimatedTotal <= 1650);
+      if (card.stay.comfortLevel !== "simple") assert.ok(card.estimatedTotal <= 1500);
     }
   });
 
