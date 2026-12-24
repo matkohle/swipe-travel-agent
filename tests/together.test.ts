@@ -8,7 +8,15 @@ import {
   getScopedStorageKey,
   loadSavedTrips,
 } from "@/lib/preferences/storage";
-import { isKept, keepTrip, suggestBrief, takeStart, rememberStart } from "@/lib/together/device";
+import {
+  isKept,
+  isSentFromHere,
+  keepTrip,
+  rememberSentResult,
+  rememberStart,
+  suggestBrief,
+  takeStart,
+} from "@/lib/together/device";
 import {
   MAX_LINK_LENGTH,
   decodeRound,
@@ -53,6 +61,11 @@ describe("a shared link", () => {
       const sent = { ...round, places, first: [true, false, true] };
       assert.deepEqual(decodeRound(encodeRound(sent)), sent);
     }
+  });
+
+  test("keeps its meaning when kinds are added later", () => {
+    const start = ["city", "beach", "party", "culture", "food", "nature", "shopping", "relaxing"];
+    assert.deepEqual(TripKindSchema.options.slice(0, start.length), start);
   });
 
   const good = encodeRound(round);
@@ -241,5 +254,14 @@ describe("what a visitor keeps", () => {
     const start = { startDate: "2027-06-10", endDate: "2027-06-15", tripKinds: [], origin: PARIS };
     assert.equal(suggestBrief(DEFAULT_TRIP_BRIEF, start, true).originIata, "MUC");
     assert.equal(suggestBrief(DEFAULT_TRIP_BRIEF, start, false).originIata, "CDG");
+  });
+
+  test("a result sent from here is known here, and only that one", () => {
+    assert.equal(isSentFromHere(reply), false);
+    rememberSentResult(reply);
+    assert.equal(isSentFromHere(reply), true);
+    assert.equal(isSentFromHere({ ...reply, second: yesNo("0000000000") }), false);
+    stored.set("drift:together-sent", "{broken");
+    assert.equal(isSentFromHere(reply), false);
   });
 });

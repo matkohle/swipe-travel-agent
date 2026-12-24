@@ -8,7 +8,7 @@ import { DepartureQuestion } from "@/components/together/DepartureQuestion";
 import { TogetherResult } from "@/components/together/TogetherResult";
 import { TogetherRound } from "@/components/together/TogetherRound";
 import { StepHeading, TogetherScreen } from "@/components/together/TogetherScreen";
-import { findVisitor, type Visitor } from "@/lib/together/device";
+import { findVisitor, isSentFromHere, type Visitor } from "@/lib/together/device";
 import { decodeRound, roundDates, type SharedRound } from "@/lib/together/link";
 import {
   newRound,
@@ -84,6 +84,9 @@ function Shared({ round, visitor }: { round: SharedRound; visitor: Visitor }) {
   const [departure, setDeparture] = useState(round.second ? ownDeparture : null);
   const [hasStarted, setHasStarted] = useState(false);
   const [second, setSecond] = useState(round.second);
+  const [viewer] = useState<"first" | "second">(() =>
+    round.second && !isSentFromHere(round) ? "first" : "second"
+  );
 
   const { dates, isRenewed } = useMemo(() => roundDates(round, DEFAULT_TRIP_BRIEF), [round]);
   const brief = useMemo(
@@ -93,7 +96,6 @@ function Shared({ round, visitor }: { round: SharedRound; visitor: Visitor }) {
   const places = useMemo(() => sharedPlaces(round.places, brief), [round.places, brief]);
 
   if (second) {
-    const viewer = round.second ? "first" : "second";
     return (
       <TogetherScreen>
         <TogetherResult

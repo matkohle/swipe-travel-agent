@@ -3,6 +3,7 @@
 import React, { useState } from "react";
 import { Send } from "lucide-react";
 import { shareLink, type ShareOutcome } from "@/lib/together/share";
+import { rememberSentResult } from "@/lib/together/device";
 import { encodeRound, type SharedRound } from "@/lib/together/link";
 
 const SAID: Record<ShareOutcome, string> = {
@@ -29,7 +30,10 @@ export function SendLink({
     <div className="space-y-2">
       <button
         type="button"
-        onClick={async () => setOutcome(await shareLink(url(), message))}
+        onClick={async () => {
+          if (round.second) rememberSentResult(round);
+          setOutcome(await shareLink(url(), message));
+        }}
         className="apple-btn apple-btn--prominent w-full"
       >
         <Send className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />

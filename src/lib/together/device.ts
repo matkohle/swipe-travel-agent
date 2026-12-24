@@ -8,6 +8,7 @@ import {
   loadTripBrief,
   saveSavedTrips,
 } from "@/lib/preferences/storage";
+import { MAX_LINK_LENGTH, encodeRound, type SharedRound } from "@/lib/together/link";
 import {
   AuthSessionResponseSchema,
   CurrencySchema,
@@ -52,6 +53,35 @@ export function keepTrip(card: ItineraryCard, email: string | null): ItineraryCa
   const next = [card, ...saved];
   return saveSavedTrips(next, email) ? next : null;
 }
+
+const SENT_KEY = "drift:together-sent";
+const MAX_SENT = 20;
+const SentSchema = z.array(z.string().max(MAX_LINK_LENGTH));
+
+function loadSentResults(): string[] {
+  try {
+    const parsed = SentSchema.safeParse(
+      JSON.parse(window.localStorage.getItem(SENT_KEY) ?? "[]")
+    );
+    return parsed.success ? parsed.data : [];
+  } catch {
+    return [];
+  }
+}
+
+/** A friend who opens the result they sent themselves must not be taken for the other one. */
+export function rememberSentResult(round: SharedRound): void {
+  const link = encodeRound(round);
+  const others = loadSentResults().filter((sent) => sent !== link);
+  try {
+    window.localStorage.setItem(SENT_KEY, JSON.stringify([link, ...others].slice(0, MAX_SENT)));
+  } catch {
+    // Their own link then reads as if the other person opened it
+  }
+}
+
+export const isSentFromHere = (round: SharedRound) =>
+  loadSentResults().includes(encodeRound(round));
 
 const START_KEY = "drift:together-start";
 const DateSchema = z.string().regex(/^\d{4}-\d{2}-\d{2}$/);
