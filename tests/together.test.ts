@@ -186,7 +186,7 @@ describe("the shared deck", () => {
   test("has no flight and names no city until someone gives one", () => {
     for (const place of sharedPlaces(PLACES, togetherBrief({}, null))) {
       assert.equal(place.hasFlight, false);
-      assert.ok(place.noPrice);
+      assert.ok(place.stayOnly);
       assert.doesNotMatch(
         [place.reason, place.card.honestTradeOff, place.card.dayByDay[0].title].join(" "),
         /Munich|about a day|On the way/

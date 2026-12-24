@@ -52,6 +52,7 @@ const reasonOf = (
     cost: getTripCost(card),
     route: { originIata: "MUC", destinationIata: card.destinationIata },
     startDate: card.resolvedStartDate,
+    nights: card.stay.nights,
     brief: { ...brief, ...changes },
     taste,
   });
@@ -460,4 +461,58 @@ test("a new search brings passed places back, but not those already visited", ()
   assert.equal(next.excludedDestinations.length, 1);
   assert.match(next.excludedDestinations[0], new RegExp(second.destinationIata));
   assert.deepEqual(next.styleScores, taste.styleScores);
+});
+
+describe("long flights for short trips", () => {
+  const from = (iata: string, city: string, changes: Partial<TripBrief> = {}) =>
+    search({
+      originIata: iata,
+      originCity: city,
+      startDate: "2027-01-14",
+      endDate: "2027-01-18",
+      ...changes,
+    }).itineraries;
+  const hours = (card: ItineraryCard) => Number(/about (\d+)h/.exec(card.flight.durationText)?.[1] ?? 0);
+
+  test("come after everything closer, and say so", () => {
+    for (const cards of [from("MUC", "Munich"), from("PVG", "Shanghai", { tripKinds: ["party"] })]) {
+      const early = cards.slice(0, 5);
+      assert.ok(early.every((card) => hours(card) < 8), early.map((card) => card.destinationCity).join());
+    }
+    const sydney = from("MUC", "Munich").find((card) => card.destinationIata === "SYD")!;
+    assert.match(sydney.whyThisFits, /each way is a lot for 4 nights/);
+    assert.match(sydney.honestTradeOff, /The flight is long for 4 nights/);
+    assert.match(sydney.flight.durationText, /plus any stops/);
+  });
+
+  test("are no surprise either", () => {
+    const { itineraries } = search({ startDate: "2027-01-14", endDate: "2027-01-18" }, 5);
+    assert.ok(itineraries.every((card) => hours(card) < 8));
+  });
+
+  test("are fine with enough nights", () => {
+    const sydney = from("MUC", "Munich", { endDate: "2027-01-28" }).find(
+      (card) => card.destinationIata === "SYD"
+    )!;
+    assert.doesNotMatch(sydney.whyThisFits + sydney.honestTradeOff, /a lot for|is long for/);
+  });
+});
+
+test("the day of the flight home has no evening and no long outing", () => {
+  for (const endDate of ["2027-06-12", "2027-06-13", "2027-06-14", "2027-06-20"]) {
+    for (const card of search({ endDate }).itineraries) {
+      const home = card.stay.nights + 1;
+      for (const { day, timeOfDay, durationText, title } of card.activities) {
+        assert.ok(day <= home, `${card.destinationCity}: ${title}`);
+        if (day < home) continue;
+        const isLong = parseFloat(durationText) >= (timeOfDay === "Afternoon" ? 4 : 5);
+        assert.ok(timeOfDay !== "Evening" && !isLong, `${card.destinationCity}: ${title}`);
+      }
+      assert.ok(card.dayByDay.every(({ day, lastDay }) => (lastDay ?? day) <= home));
+    }
+  }
+});
+
+test("a budget above the shown price is mentioned on the card", () => {
+  assert.match(reasonOf(cardFor("PRG"), { totalBudget: 9000 }), /Fits your €9,000\.$/);
 });

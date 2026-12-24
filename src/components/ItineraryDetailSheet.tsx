@@ -197,26 +197,29 @@ export function ItineraryDetailSheet({
         className="relative z-10 flex w-full max-w-[720px] max-h-[94dvh] flex-col overflow-hidden"
         style={{ background: "var(--bg-grouped)", color: "var(--label)" }}
       >
+        <div
+          className="place flex shrink-0 items-center justify-between gap-3 pl-4 pr-1"
+          style={{ "--place": placeColor(card) } as React.CSSProperties}
+        >
+          <p className="min-w-0 truncate t-subhead font-semibold">
+            {card.destinationCountry},{" "}
+            {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)}
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            ref={closeRef}
+            aria-label="Close trip details"
+            className="flex h-[48px] w-[48px] shrink-0 items-center justify-center -outline-offset-4 cursor-pointer"
+          >
+            <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </div>
         <div className="flex-1 overflow-y-auto pb-5">
           <div
             className="place"
             style={{ "--place": placeColor(card) } as React.CSSProperties}
           >
-            <div className="flex items-center justify-between gap-3 pl-4 pr-1">
-              <p className="min-w-0 truncate t-subhead font-semibold">
-                {card.destinationCountry},{" "}
-                {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)}
-              </p>
-              <button
-                type="button"
-                onClick={onClose}
-                ref={closeRef}
-                aria-label="Close trip details"
-                className="flex h-[48px] w-[48px] shrink-0 items-center justify-center -outline-offset-4 cursor-pointer"
-              >
-                <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
-              </button>
-            </div>
             <PlacePhoto card={card} width={1280} className="aspect-[16/9] w-full" />
             <PhotoCredit card={card} />
             <div className="px-4 pb-4 pt-3">
@@ -224,17 +227,21 @@ export function ItineraryDetailSheet({
               <p className="mt-1 t-body font-medium">{card.tagline}</p>
 
               {hideFlight ? (
-                <p className="mt-4 t-subhead">
-                  {card.stay.nights} {card.stay.nights === 1 ? "night" : "nights"}.
-                  No price with a flight, as Drift does not know where you start.
-                </p>
+                <>
+                  <p className="mt-4 t-title-1 tabular-nums">{formatPrice(selectedStay.price)}</p>
+                  <p className="t-footnote t-secondary">
+                    Estimate for {card.stay.nights}{" "}
+                    {card.stay.nights === 1 ? "night" : "nights"}. The flight is missing, as
+                    Drift does not know where you start.
+                  </p>
+                </>
               ) : (
                 <>
                   <p className="mt-4 t-title-1 tabular-nums">{ranges.exclRangeLabel}</p>
                   <p className="t-footnote t-secondary">{describeCardPrice(card)}</p>
                   {hasActivities && (
                     <p className="t-footnote t-secondary tabular-nums">
-                      {ranges.inclRangeLabel} with everything in the day plan
+                      {ranges.inclRangeLabel} with the things to do in the day plan
                     </p>
                   )}
                   {stayOptions.length > 1 && !isEstimatedStay && (
@@ -469,12 +476,12 @@ export function ItineraryDetailSheet({
                                 </span>
                               )}
                           </div>
-                          <div className="t-subhead font-semibold truncate">
+                          <div className="t-subhead font-semibold">
                             {option.comfortLevel
                               ? option.neighborhood
                               : option.name}
                           </div>
-                          <div className="t-caption-2 t-secondary truncate">
+                          <div className="t-caption-2 t-secondary">
                             {describeStay(option)}
                           </div>
                         </div>

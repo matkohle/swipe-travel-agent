@@ -1,7 +1,7 @@
 import { destinationByIata } from "@/data/destinations";
 import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { describeFit, type TripCost } from "@/lib/pricing/budget";
-import { estimateFlightTimeText, type FlightRoute } from "@/lib/pricing/flight";
+import { estimateFlightTimeText, isFarForStay, type FlightRoute } from "@/lib/pricing/flight";
 import { formatPriceRange } from "@/lib/pricing/price";
 import {
   TRAVEL_STYLE_LABELS,
@@ -82,10 +82,11 @@ export function getTripReason(params: {
   route: FlightRoute;
   /** YYYY-MM-DD, to tell whether a beach is in season. */
   startDate: string;
+  nights: number;
   brief: TripBrief;
   taste?: LearnedTasteProfile;
 }): string {
-  const { styles, cost, route, startDate, brief, taste } = params;
+  const { styles, cost, route, startDate, nights, brief, taste } = params;
   const costProblem = describeCostProblem(cost, brief);
   const isTooCold =
     params.kinds.includes("beach") &&
@@ -121,6 +122,17 @@ export function getTripReason(params: {
   const match = describeMatch(kinds, likedStyles, brief, taste);
   if (!isMatch) return match; // long enough for the two lines on a card
   const flightTime = estimateFlightTimeText(route);
+  if (isFarForStay(route, nights)) {
+    return `${match} But ${flightTime} each way is a lot for ${nights} nights.`;
+  }
+  if (brief.totalBudget !== undefined) {
+    const fit = describeFit(
+      { low: cost.shownLow, high: cost.shownHigh },
+      brief.totalBudget,
+      brief.currency
+    );
+    return `${match} ${fit.charAt(0).toUpperCase()}${fit.slice(1)}.`;
+  }
   const flight = `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`;
   const season = destinationByIata(route.destinationIata)?.bestMonths.includes(
     Number(startDate.slice(5, 7))

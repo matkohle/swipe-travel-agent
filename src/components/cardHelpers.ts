@@ -110,13 +110,19 @@ export function formatPriceSource(price: Price): string {
     : price.sourceLabel;
 }
 
+/** "Jan 14" */
+export const formatStart = (iso: string): string =>
+  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+    Date.parse(iso)
+  );
+
 /** What the one price on a card covers, and whether anyone looked it up. */
 export function describeCardPrice(card: ItineraryCard): string {
   const isLive =
     card.flight.price.basis === "live" && card.stay.price.basis === "live";
   const people = card.travelers === 1 ? "1 person" : `${card.travelers} people`;
   const { nights } = card.stay;
-  return `${isLive ? "Live price" : "Estimate"}: flight and ${nights} ${nights === 1 ? "night" : "nights"} for ${people}`;
+  return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}`;
 }
 
 /** Formats an ISO timestamp as "Checked 24 Dec, 14:55". */

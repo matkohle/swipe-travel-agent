@@ -163,7 +163,7 @@ export function SwipeDeck({
           <button
             type="button"
             onClick={onOpenSaved}
-            className={`apple-btn ${isBuiltIn ? "apple-btn--prominent" : "apple-btn--tinted"}`}
+            className={`apple-btn ${isBuiltIn && !hasHiddenPlaces ? "apple-btn--prominent" : "apple-btn--tinted"}`}
           >
             See {savedCount === 1 ? "your saved trip" : `your ${savedCount} saved trips`}
           </button>
@@ -197,6 +197,7 @@ export function SwipeDeck({
         ...(card.region !== "anywhere" ? { destinationRegion: card.region } : {}),
       },
       startDate: card.resolvedStartDate,
+      nights: card.stay.nights,
       brief,
       taste: tasteProfile,
     });
