@@ -32,6 +32,7 @@ import type { FlightSearchSpec } from "@/types/travel";
 import { fakeFetch, fixture } from "./helpers/fakeProviders";
 
 retryPace.maxMs = 0;
+retryPace.gapMs = 0;
 
 /** Calls that use up someone's searches. Kiwi.com, asked afterwards, is free. */
 const paid = (calls: Array<{ url: URL }>) =>

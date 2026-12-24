@@ -18,6 +18,7 @@ import { fakeFetch } from "./helpers/fakeProviders";
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   retryPace.maxMs = 0;
+  retryPace.gapMs = 0;
   retryPace.pausedMs = 0;
   clearKiwiCache();
   clearTrivagoCache();
@@ -250,12 +251,22 @@ describe("a stop on the way", () => {
     flight(170, ["MCT", "MUC"], ["2027-03-17T14:40:00", "2027-03-17T19:00:00"]),
     flight(20, ["MCT", "MUC"], ["2027-03-18T23:40:00", "2027-03-19T04:00:00"]),
   ];
-  const fake = async ({ from, to }: KiwiSearch) => {
+  /** Answers a search with several cities from what is known for each pair. */
+  const perPair =
+    (answer: (search: KiwiSearch) => Promise<KiwiFlight[]>) =>
+    async (search: KiwiSearch): Promise<KiwiFlight[]> => {
+      const pairs = search.from.split(",").flatMap((from) => search.to.split(",").map((to) => ({ ...search, from, to })));
+      const answers = await Promise.allSettled(pairs.map(answer));
+      const flights = answers.flatMap((entry) => (entry.status === "fulfilled" ? entry.value : []));
+      if (answers.every(({ status }) => status === "rejected")) throw new Error("no answer");
+      return flights.sort((a, b) => a.price - b.price);
+    };
+  const fake = perPair(async ({ from, to }) => {
     if (from === "SIN" && to === "MUC") return [through];
     if (from === "SIN" && to === "MCT") return toMuscat;
     if (from === "MCT") return fromMuscat;
     throw new Error("no answer");
-  };
+  });
 
   test("turns a long wait into days in the city, at the real extra cost", async () => {
     const result = await findLayovers(request, fake);
@@ -279,11 +290,11 @@ describe("a stop on the way", () => {
       flight(100 + index * 40, ["MCT", "MUC"], [`${day(n)}T09:00:00`, `${day(n)}T14:00:00`]),
       flight(300, ["MCT", "MUC"], [`${day(n)}T11:00:00`, `${day(n)}T16:00:00`]),
     ]);
-    const result = await findLayovers(request, async ({ from, to }) => {
+    const result = await findLayovers(request, perPair(async ({ from, to }) => {
       if (from === "SIN" && to === "MUC") return [through];
       if (to === "MCT") return [flight(150, ["SIN", "MCT"], [`${day(9)}T01:00:00`, `${day(9)}T09:00:00`])];
       return from === "MCT" ? onward : [];
-    });
+    }));
     const muscat = result!.options.find(({ stop }) => stop.iata === "MCT")!;
     assert.deepEqual(muscat.choices.map(({ hours }) => Math.round(hours / 24)), [1, 2, 3]);
     assert.deepEqual(muscat.choices.map(({ price }) => price), [250, 290, 330]);
@@ -293,13 +304,13 @@ describe("a stop on the way", () => {
     const asked: string[] = [];
     const late = flight(90, ["MCT", "MUC"], ["2027-03-18T09:00:00", "2027-03-18T14:00:00"]);
     const next = flight(140, ["MCT", "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"]);
-    const result = await findLayovers(request, async ({ from, to, departure, latestDeparture }) => {
+    const result = await findLayovers(request, perPair(async ({ from, to, departure, latestDeparture }) => {
       if (from === "SIN" && to === "MUC") return [through];
       if (to === "MCT") return [flight(150, ["SIN", "MCT"], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"])];
       if (from !== "MCT") return [];
       asked.push(`${departure}..${latestDeparture}`);
       return latestDeparture === "2027-03-18" ? [late] : [next];
-    });
+    }));
     assert.ok(asked.includes("2027-03-10..2027-03-12"), asked.join(" "));
     assert.equal(result!.options.find(({ stop }) => stop.iata === "MCT")?.choices[0].price, 290);
   });
@@ -332,11 +343,61 @@ describe("a stop on the way", () => {
     await findLayovers(
       { ...request, wishedStop: { iata: "PVG", city: "Shanghai", country: "China" } },
       async (search) => {
-        asked.add(search.to);
+        for (const code of search.to.split(",")) asked.add(code);
         return fake(search);
       }
     );
     assert.ok(asked.has("PVG"));
+  });
+
+  test("many cities share a search, so that few answers are enough", async () => {
+    let searches = 0;
+    const result = await findLayovers(request, async (search) => {
+      searches += 1;
+      if (search.from === "SIN" && search.to === "MUC") return [through];
+      const codes = (search.from === "SIN" ? search.to : search.from).split(",");
+      return codes.flatMap((code) =>
+        search.from === "SIN"
+          ? [flight(150, ["SIN", code], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"])]
+          : [
+              flight(180, [code, "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"]),
+              flight(190, [code, "MUC"], ["2027-03-11T12:00:00", "2027-03-11T17:00:00"]),
+            ]
+      );
+    });
+    assert.ok(result!.options.length >= 8, `${result!.options.length} cities`);
+    assert.ok(searches <= 14, `${searches} searches`);
+  });
+
+  test("a flight to another airport of the city counts for that city", async () => {
+    const toDubai = flight(150, ["SIN", "SHJ"], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"]);
+    toDubai.outbound.segments[0].toCity = "Dubai";
+    const result = await findLayovers(
+      { ...request, wishedStop: { iata: "DXB", city: "Dubai", country: "UAE" } },
+      async ({ from, to }) => {
+        if (from === "SIN" && to === "MUC") return [through];
+        if (to.includes("DXB")) return [toDubai];
+        return from.includes("DXB")
+          ? [flight(180, ["DXB", "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"])]
+          : [];
+      }
+    );
+    const dubai = result!.options.find(({ stop }) => stop.city === "Dubai")!;
+    assert.equal(dubai.choices[0].price, 330);
+    assert.equal(dubai.choices[0].tickets[0].flights[0].to, "SHJ");
+  });
+
+  test("what was found stays even if most searches get no answer", async () => {
+    let isFirst = true;
+    const wish = { iata: "MCT", city: "Muscat", country: "Oman" };
+    const result = await findLayovers({ ...request, wishedStop: wish }, async (search) => {
+      if (search.from === "SIN" && search.to === "MUC") return [through];
+      if (search.from === "SIN" && !isFirst) throw new Error("no answer");
+      isFirst = false;
+      return fake(search);
+    });
+    assert.ok(LayoverResponseSchema.safeParse(result).success);
+    assert.equal(result!.options[0]?.stop.iata, "MCT");
   });
 
   test("no flight at all is said, not filled in", async () => {
