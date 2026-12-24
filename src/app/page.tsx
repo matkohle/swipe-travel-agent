@@ -26,7 +26,10 @@ import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
 import { VisitorDataOffer } from "@/components/VisitorDataOffer";
+import { useBackToClose } from "@/components/useBackToClose";
 import { FirstRound } from "@/components/together/FirstRound";
+import { forgetSentResults } from "@/lib/together/device";
+import { rememberTheme } from "@/lib/preferences/theme";
 import { countriesToSkip } from "@/lib/preferences/beenThere";
 
 function describeSearch(brief: TripBrief): string {
@@ -134,6 +137,15 @@ export default function HomePage() {
     (suggestedBrief && suggestedBrief.originIata !== brief.originIata ? 2 : 0);
   const editorBrief = startBrief ?? suggestedBrief ?? brief;
   const isEditorOpen = isBriefModalOpen || (suggestedBrief !== null && hasCompletedOnboarding);
+  const closeEditor = () => {
+    setIsBriefModalOpen(false);
+    clearSuggestedBrief();
+  };
+  // Together, as one can open the other. The details take care of themselves.
+  useBackToClose(isSwipingTogether || isEditorOpen, () => {
+    setIsSwipingTogether(false);
+    closeEditor();
+  });
 
   /** Nothing from one person's session may stay on screen for the next one. */
   const resetView = () => {
@@ -154,7 +166,12 @@ export default function HomePage() {
 
   const handleDeleteData = async () => {
     const isDeleted = await deleteMyData();
-    if (isDeleted) resetView();
+    if (isDeleted) {
+      forgetSentResults();
+      rememberTheme("system");
+      document.documentElement.removeAttribute("data-theme");
+      resetView();
+    }
     return isDeleted;
   };
 
@@ -441,10 +458,7 @@ export default function HomePage() {
           initialOnlyNew={beenThere.onlyNew}
           hasMarkedCountries={beenThere.countries.length > 0}
           onSubmit={handleBriefSubmit}
-          onClose={() => {
-            setIsBriefModalOpen(false);
-            clearSuggestedBrief();
-          }}
+          onClose={closeEditor}
           onOpenStopover={() => {
             setIsBriefModalOpen(false);
             setActiveTab("stopover");

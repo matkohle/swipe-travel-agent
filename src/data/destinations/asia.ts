@@ -146,7 +146,7 @@ export const ASIA: Entry[] = [
   },
   {
     slug: "phuket", city: "Phuket", country: "Thailand", iata: "HKT",
-    kinds: ["beach", "party", "relaxing", "nature"], bestMonths: [11, 12, 1, 2, 3], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["beach", "party", "relaxing", "nature"], bestMonths: [11, 12, 1, 2, 3], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], roughMonths: [5, 6, 7, 8, 9, 10],
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Kata", roomFactor: 1.14,
     tagline: "Warm sea, island boats and a loud corner in Patong",
     tags: ["Warm sea", "Phang Nga", "Patong"], contrast: "limestone islands and warm water",
@@ -206,7 +206,7 @@ export const ASIA: Entry[] = [
   },
   {
     slug: "sri-lanka", city: "Colombo & the South Coast", country: "Sri Lanka", aliases: ["Colombo", "Galle"], iata: "CMB",
-    kinds: ["beach", "nature", "relaxing", "culture"], bestMonths: [12, 1, 2, 3], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["beach", "nature", "relaxing", "culture"], bestMonths: [12, 1, 2, 3], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12], roughMonths: [5, 6, 7, 8, 9],
     climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Galle or Mirissa", roomFactor: 1.03,
     tagline: "A fort town, palm beaches and safari country",
     tags: ["Galle Fort", "Palm beaches", "Elephants"], contrast: "an old fort town and jungle parks",
@@ -226,7 +226,7 @@ export const ASIA: Entry[] = [
         otherwise: { title: "Coast", text: "Temples and the lagoon near Unawatuna.", areas: ["Unawatuna"] },
       }),
       day("Elephants", "Inland to Udawalawe National Park.", ["Udawalawe"], ["safari"]),
-      day("Mirissa", "The sea off Mirissa, then back to Colombo.", ["Mirissa", "Colombo"], ["whale"]),
+      day("Mirissa", "Mirissa on the coast, then back to Colombo.", ["Mirissa", "Colombo"], ["whale"]),
     ],
     sources: [WK + "Galle", WK + "Sri_Lanka"],
   },

@@ -24,6 +24,7 @@ import { FlightBookingActions } from "@/components/FlightBookingActions";
 import { TripPlan } from "@/components/TripPlan";
 import { PartnerNote } from "@/components/PartnerNote";
 import { outgoingLink } from "@/lib/booking/partners";
+import { useBackToClose } from "@/components/useBackToClose";
 import { useSheetFocus } from "@/components/useSheetFocus";
 import { PlaceName } from "@/components/PlaceName";
 import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
@@ -76,6 +77,7 @@ export function ItineraryDetailSheet({
   const titleId = useId();
   const isOpen = card !== null;
   const closeRef = useSheetFocus<HTMLButtonElement>(isOpen);
+  useBackToClose(isOpen, onClose);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [failedStayPhotos, setFailedStayPhotos] = useState<
     Record<string, boolean>
@@ -823,7 +825,7 @@ export function ItineraryDetailSheet({
                       strokeWidth={2}
                       aria-hidden="true"
                     />
-                    <span>Copy summary</span>
+                    <span>Copy</span>
                   </>
                 )}
               </button>

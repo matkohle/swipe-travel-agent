@@ -9,6 +9,7 @@ import {
   loadSavedTrips,
 } from "@/lib/preferences/storage";
 import {
+  forgetSentResults,
   isKept,
   isSentFromHere,
   keepTrip,
@@ -261,6 +262,8 @@ describe("what a visitor keeps", () => {
     rememberSentResult(reply);
     assert.equal(isSentFromHere(reply), true);
     assert.equal(isSentFromHere({ ...reply, second: yesNo("0000000000") }), false);
+    forgetSentResults();
+    assert.equal(stored.size, 0);
     stored.set("drift:together-sent", "{broken");
     assert.equal(isSentFromHere(reply), false);
   });

@@ -50,6 +50,8 @@ export const DestinationSchema = z
     bestMonths: Months,
     /** Months in which the sea is usually warm enough to swim. */
     swimMonths: Months.optional(),
+    /** Months in which the sea is warm but usually rough. */
+    roughMonths: Months.optional(),
     climate: ClimateSchema,
     pace: PaceSchema,
     stayType: AccommodationTypeSchema,

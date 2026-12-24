@@ -1,5 +1,5 @@
 import { destinationByIata } from "@/data/destinations";
-import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
+import { hasRoughSea, isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { describeFit, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, isFarForStay, type FlightRoute } from "@/lib/pricing/flight";
 import {
@@ -55,7 +55,7 @@ function describeMatch(
     .filter((style) => (taste?.styleScores[style] ?? 0) > 0)
     .sort((a, b) => taste!.styleScores[b] - taste!.styleScores[a]);
   if (liked) {
-    return `You saved other ${TRAVEL_STYLE_LABELS[liked].toLowerCase()} trips.`;
+    return `You have saved ${TRAVEL_STYLE_LABELS[liked].toLowerCase()} before.`;
   }
   return kinds.length > 0 ? `G${goodFor}` : "";
 }
@@ -86,6 +86,8 @@ export function getTripReason(params: {
   const isMatch =
     brief.tripKinds.length === 0 ||
     brief.tripKinds.some((kind) => params.kinds.includes(kind));
+  const month = MONTH.format(Date.parse(startDate));
+  const isRough = hasRoughSea(route.destinationIata, startDate);
   const isQuiet = isOutOfSeason(route.destinationIata, startDate, brief.tripKinds);
   const likedStyles = isTooCold
     ? styles.filter((style) => style !== "beach-sun")
@@ -107,17 +109,20 @@ export function getTripReason(params: {
     if (!isMatch) return `Not what you asked for. ${fit}`;
     if (isFar) return `${fit} But ${farText}`;
     if (isTooCold && askedForBeach) return `Too cold to swim. ${fit}`;
+    if (isRough && askedForBeach) return `Rough sea in ${month}. ${fit}`;
     if (isQuiet) return `Outside its good months. ${fit}`;
     return `${match} ${fit}`;
   }
   if (isTooCold && askedForBeach) {
-    return `Has a beach, but it is usually too cold to swim in ${MONTH.format(Date.parse(startDate))}.`;
+    return `Has a beach, but it is usually too cold to swim in ${month}.`;
+  }
+  if (isRough && askedForBeach) {
+    return `Has a beach, but the sea is usually rough in ${month}.`;
   }
   if (!isMatch) return match; // long enough for the two lines on a card
   if (isFar) return `${match} But ${farText}`;
   const flight = `${upperFirst(flightTime)} from ${brief.originCity}.`;
   const goodMonths = destinationByIata(route.destinationIata)?.bestMonths;
-  const month = MONTH.format(Date.parse(startDate));
   const season = !goodMonths
     ? ""
     : goodMonths.includes(Number(startDate.slice(5, 7)))
