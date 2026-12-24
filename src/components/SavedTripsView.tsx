@@ -135,6 +135,15 @@ export function SavedTripsView({
                   <div className="mt-auto flex gap-2 p-3">
                     <button
                       type="button"
+                      onClick={() => onOpenDetails(card)}
+                      aria-label={`Details for ${card.destinationCity}`}
+                      className="apple-btn apple-btn--outline flex-1"
+                      style={{ padding: "0 12px" }}
+                    >
+                      Details
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleCopySummary(card)}
                       className="apple-btn apple-btn--tinted flex-1"
                       style={{ padding: "0 12px" }}
@@ -147,8 +156,8 @@ export function SavedTripsView({
                       {isCopied
                         ? "Copied"
                         : copyFailedId === card.id
-                          ? "Copying is blocked"
-                          : "Copy summary"}
+                          ? "Cannot copy"
+                          : "Copy"}
                     </button>
                     <button
                       type="button"

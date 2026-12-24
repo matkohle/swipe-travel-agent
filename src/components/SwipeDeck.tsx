@@ -140,7 +140,7 @@ export function SwipeDeck({
   if (!topCard) {
     return (
       <DeckMessage
-        title={hasHiddenPlaces ? "No new places left." : "You have seen them all."}
+        title={hasHiddenPlaces ? tasteProfile.excludedDestinations.length > 0 ? "You have seen all the new places." : "No new places here." : "You have seen them all."}
         text={
           hasHiddenPlaces
             ? "Only new places is on, so trips to countries you have been to are left out. Turn it off to see them, or change the search."
@@ -198,6 +198,7 @@ export function SwipeDeck({
       },
       startDate: card.resolvedStartDate,
       nights: card.stay.nights,
+      tagline: card.tagline,
       brief,
       taste: tasteProfile,
     });

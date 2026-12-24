@@ -303,13 +303,18 @@ export function applyDislikeReason(
   };
 }
 
+const MIN_SWIPES_FOR_DISLIKES = 10;
+/** Four passes more than saves, roughly. */
+const CLEAR_DISLIKE = 4.5;
+
 function labelsByScore<K extends string>(
   scores: Record<K, number>,
   labels: Record<K, string>,
-  sign: 1 | -1 = 1
+  sign: 1 | -1 = 1,
+  minimum = 0
 ): string[] {
   return (Object.entries(scores) as Array<[K, number]>)
-    .filter(([, score]) => score * sign > 0)
+    .filter(([, score]) => score * sign > minimum)
     .sort(([, x], [, y]) => (y - x) * sign)
     .map(([key]) => labels[key] ?? key);
 }
@@ -317,7 +322,11 @@ function labelsByScore<K extends string>(
 export function computeTasteInsights(profile: LearnedTasteProfile): TasteInsights {
   return {
     liked: labelsByScore(profile.styleScores, TRAVEL_STYLE_LABELS),
-    avoided: labelsByScore(profile.styleScores, TRAVEL_STYLE_LABELS, -1),
+    // A few passes say little: often it was the price, or just that one place.
+    avoided:
+      profile.totalSwipes < MIN_SWIPES_FOR_DISLIKES
+        ? []
+        : labelsByScore(profile.styleScores, TRAVEL_STYLE_LABELS, -1, CLEAR_DISLIKE),
     climates: labelsByScore(profile.climateScores, CLIMATE_LABELS),
     paces: labelsByScore(profile.paceScores, PACE_LABELS),
     reasons: DislikeReasonSchema.options

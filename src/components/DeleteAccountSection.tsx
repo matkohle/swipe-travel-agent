@@ -45,7 +45,7 @@ export function DeleteAccountSection({
             style={{ color: "var(--red-text)" }}
           >
             <Trash2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            <span>{email ? "Delete Account" : "Delete My Data"}</span>
+            <span>{email ? "Delete account" : "Delete my data"}</span>
           </button>
         ) : (
           <div role="group" aria-labelledby={`${headingId}-confirm`} className="space-y-3">

@@ -244,7 +244,7 @@ export function ProfileView({
                   strokeWidth={2}
                   aria-hidden="true"
                 />
-                <span className="t-subhead font-semibold">Color Mode</span>
+                <span className="t-subhead font-semibold">Colour mode</span>
               </div>
               <div
                 className="apple-segmented w-full"
@@ -289,7 +289,7 @@ export function ProfileView({
                   aria-hidden="true"
                 />
                 <div className="t-subhead font-semibold">
-                  Run Drift as a Home Screen App
+                  Drift on your home screen
                 </div>
               </div>
 

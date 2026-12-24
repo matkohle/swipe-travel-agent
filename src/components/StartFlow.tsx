@@ -8,6 +8,7 @@ import type { AirportOption } from "@/lib/constants/airports";
 import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
 import {
   DEFAULT_WINDOW,
+  describeWhen,
   findDateProblem,
   getTravelWindows,
   isoDateFromToday,
@@ -113,7 +114,9 @@ export function StartFlow({
 
   const people = brief.travelers === 1 ? "1 person" : `${brief.travelers} people`;
   const length =
-    brief.timeframeMode === "exact" ? "" : `, ${brief.flexibleDays} nights`;
+    brief.timeframeMode === "exact"
+      ? `, ${describeWhen(brief)}`
+      : `, ${brief.flexibleDays} nights`;
   const budget =
     brief.totalBudget === undefined
       ? "no budget"
