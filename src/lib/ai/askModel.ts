@@ -17,6 +17,8 @@ export interface ChatTurn {
 }
 
 const TIMEOUT_MS = 30_000;
+/** DeepSeek sometimes sends an empty answer. The next one is usually fine. */
+const MAX_ANSWERS = 2;
 
 export class NoModelKeyError extends Error {
   constructor() {
@@ -102,9 +104,15 @@ export async function askModel<T>(params: {
   const deepseek = keys.deepseekApiKey?.trim() || process.env.DEEPSEEK_API_KEY?.trim();
   if (!gemini && !deepseek) throw new NoModelKeyError();
   const isDeepSeek = deepseek !== undefined && deepseek !== "" && (provider === "deepseek" || !gemini);
-  const text = isDeepSeek
-    ? await askDeepSeek(deepseek, system, turns)
-    : await askGemini(gemini ?? "", keys.geminiModel, system, turns);
-  const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
-  return schema.parse(JSON.parse(json));
+  for (let attempt = 1; ; attempt += 1) {
+    const text = isDeepSeek
+      ? await askDeepSeek(deepseek, system, turns)
+      : await askGemini(gemini ?? "", keys.geminiModel, system, turns);
+    try {
+      const json = text.slice(text.indexOf("{"), text.lastIndexOf("}") + 1);
+      return schema.parse(JSON.parse(json));
+    } catch (error) {
+      if (attempt === MAX_ANSWERS) throw error;
+    }
+  }
 }
