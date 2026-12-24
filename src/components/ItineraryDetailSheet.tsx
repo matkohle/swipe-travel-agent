@@ -403,16 +403,29 @@ export function ItineraryDetailSheet({
             aria-labelledby={`${titleId}-stay`}
             className="apple-card p-4 space-y-3.5"
           >
+            {selectedStay.comfortLevel && (
+              <div>
+                <h3 id={`${titleId}-stay`} className="t-title-3">
+                  Stay
+                </h3>
+                <p className="t-footnote t-secondary">
+                  Around {selectedStay.neighborhood}. Drift suggests a level and an area, not a
+                  specific hotel.
+                </p>
+              </div>
+            )}
             {stayOptions.length > 1 && (
               <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="t-caption-1 font-semibold t-secondary">
-                    Choose a stay
-                  </span>
-                  <span className="t-caption-1 t-secondary tabular-nums">
-                    {ranges.stayRangeLabel}
-                  </span>
-                </div>
+                {!selectedStay.comfortLevel && (
+                  <div className="flex items-center justify-between gap-2">
+                    <span className="t-caption-1 font-semibold t-secondary">
+                      Choose a stay
+                    </span>
+                    <span className="t-caption-1 t-secondary tabular-nums">
+                      {ranges.stayRangeLabel}
+                    </span>
+                  </div>
+                )}
                 <div
                   className="grid grid-cols-1 gap-2"
                   role="radiogroup"
@@ -454,16 +467,18 @@ export function ItineraryDetailSheet({
                       >
                         <div className="min-w-0 flex-1">
                           <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="t-caption-2 font-semibold"
-                              style={{
-                                color: isSelected
-                                  ? "var(--accent-text)"
-                                  : "var(--label-2)",
-                              }}
-                            >
-                              {tierLabel}
-                            </span>
+                            {!option.comfortLevel && (
+                              <span
+                                className="t-caption-2 font-semibold"
+                                style={{
+                                  color: isSelected
+                                    ? "var(--accent-text)"
+                                    : "var(--label-2)",
+                                }}
+                              >
+                                {tierLabel}
+                              </span>
+                            )}
                             {typeof option.rating === "number" &&
                               option.rating > 0 && (
                                 <span className="inline-flex items-center gap-0.5 t-caption-2 font-semibold t-secondary tabular-nums">
@@ -477,12 +492,10 @@ export function ItineraryDetailSheet({
                               )}
                           </div>
                           <div className="t-subhead font-semibold">
-                            {option.comfortLevel
-                              ? option.neighborhood
-                              : option.name}
+                            {option.comfortLevel ? tierLabel : option.name}
                           </div>
                           <div className="t-caption-2 t-secondary">
-                            {describeStay(option)}
+                            {option.comfortLevel ? option.highlights[0] : describeStay(option)}
                           </div>
                         </div>
 
@@ -520,60 +533,62 @@ export function ItineraryDetailSheet({
               </div>
             )}
 
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
-                  style={{
-                    background: "var(--fill-2)",
-                    color: "var(--accent-text)",
-                  }}
-                >
-                  <BedDouble
-                    className="h-4.5 w-4.5"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 id={`${titleId}-stay`} className="t-headline">
-                      {selectedStay.name}
-                    </h3>
-                    {selectedStay.isLivePrice && (
-                      <span
-                        className="rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
-                        style={{
-                          background: "var(--fill-2)",
-                          color: "var(--green-text)",
-                        }}
-                      >
-                        Live rate
-                      </span>
-                    )}
+            {!selectedStay.comfortLevel && (
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  <span
+                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
+                    style={{
+                      background: "var(--fill-2)",
+                      color: "var(--accent-text)",
+                    }}
+                  >
+                    <BedDouble
+                      className="h-4.5 w-4.5"
+                      strokeWidth={2}
+                      aria-hidden="true"
+                    />
+                  </span>
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 id={`${titleId}-stay`} className="t-headline">
+                        {selectedStay.name}
+                      </h3>
+                      {selectedStay.isLivePrice && (
+                        <span
+                          className="rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
+                          style={{
+                            background: "var(--fill-2)",
+                            color: "var(--green-text)",
+                          }}
+                        >
+                          Live rate
+                        </span>
+                      )}
+                    </div>
+                    <p className="t-footnote t-secondary">
+                      {describeStay(selectedStay)}
+                    </p>
                   </div>
-                  <p className="t-footnote t-secondary">
-                    {describeStay(selectedStay)}
-                  </p>
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="t-headline tabular-nums">
+                    {formatPrice(selectedStay.price)}
+                  </div>
+                  <div className="t-caption-2 tabular-nums t-secondary">
+                    {selectedStay.nights}n ·{" "}
+                    {(selectedStay.rooms ?? 1) > 1 &&
+                      `${selectedStay.rooms} rooms · `}
+                    {isEstimatedStay && "about "}
+                    {formatMoney(
+                      selectedStay.nightlyRate,
+                      selectedStay.price.currency
+                    )}
+                    /night
+                  </div>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <div className="t-headline tabular-nums">
-                  {formatPrice(selectedStay.price)}
-                </div>
-                <div className="t-caption-2 tabular-nums t-secondary">
-                  {selectedStay.nights}n ·{" "}
-                  {(selectedStay.rooms ?? 1) > 1 &&
-                    `${selectedStay.rooms} rooms · `}
-                  {isEstimatedStay && "about "}
-                  {formatMoney(
-                    selectedStay.nightlyRate,
-                    selectedStay.price.currency
-                  )}
-                  /night
-                </div>
-              </div>
-            </div>
+            )}
 
             {/* Stay Rating & Badges */}
             {(typeof selectedStay.rating === "number" ||
