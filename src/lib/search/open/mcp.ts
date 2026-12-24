@@ -127,6 +127,10 @@ function refusal(response: Response, host: string): OpenServerError {
   return new OpenServerError("limited", host);
 }
 
+/** Whether a server is given a rest, so that a call would fail without asking it. */
+export const isResting = (url: string): boolean =>
+  (downUntil.get(new URL(url).host) ?? 0) > Date.now();
+
 /** Calls one tool and returns its data. Throws OpenServerError. */
 export async function callOpenTool(
   url: string,
@@ -135,7 +139,7 @@ export async function callOpenTool(
   timeoutMs: number
 ): Promise<unknown> {
   const { host } = new URL(url);
-  if ((downUntil.get(host) ?? 0) > Date.now()) throw new OpenServerError("paused", host);
+  if (isResting(url)) throw new OpenServerError("paused", host);
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     if (!sessionIds.has(url)) await greet(url, signal);

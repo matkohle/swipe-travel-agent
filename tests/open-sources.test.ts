@@ -170,6 +170,16 @@ describe("Kiwi.com", () => {
     assert.equal(calls, 1, "nobody asks while the server rests");
   });
 
+  test("nobody waits in line for a server that is down", async () => {
+    fakeFetch(() => new Error("offline"));
+    retryPace.gapMs = 200;
+    const startedAt = Date.now();
+    const routes = Array.from({ length: 60 }, (_, index) => ({ ...search, travelers: 1 + (index % 9), to: `X${index}` }));
+    const answers = await Promise.allSettled(routes.map(searchKiwi));
+    assert.ok(answers.every(({ status }) => status === "rejected"));
+    assert.ok(Date.now() - startedAt < 4_000, `${Date.now() - startedAt} ms`);
+  });
+
   test("prices in another currency than asked for are not used", async () => {
     fakeServers(() => ({ currency: "USD", itineraries: [nonstop] }));
     await assert.rejects(searchKiwi(search));

@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sanitizeExternalUrl } from "@/lib/booking/links";
 import { createQueue, createSharedCache, pause } from "@/lib/search/open/cache";
-import { callOpenTool, OpenServerError } from "@/lib/search/open/mcp";
+import { callOpenTool, isResting, OpenServerError } from "@/lib/search/open/mcp";
 import type { Currency } from "@/types/travel";
 
 /** Kiwi.com's own public server for assistants: https://www.kiwi.com/en/pages/mcp/ */
@@ -142,7 +142,7 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
           const { firstMs, stepMs, maxMs } = retryPace;
           await pause(Math.min(maxMs, firstMs + attempt * stepMs));
         }
-        await takeTurn();
+        if (!isResting(KIWI_URL)) await takeTurn();
         try {
           const raw = await callOpenTool(KIWI_URL, "search-flight", args, timeoutMs);
           return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
