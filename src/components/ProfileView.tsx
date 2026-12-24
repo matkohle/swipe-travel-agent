@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import React, { useId, useState } from "react";
 import {
   Globe,
@@ -366,6 +367,15 @@ export function ProfileView({
           />
         </div>
       )}
+
+      <p className="flex gap-5 border-t border-[var(--separator)] pt-1 t-subhead">
+        <Link href="/privacy" className="flex min-h-[44px] items-center underline underline-offset-4">
+          Privacy
+        </Link>
+        <Link href="/photos" className="flex min-h-[44px] items-center underline underline-offset-4">
+          Photo credits
+        </Link>
+      </p>
     </section>
   );
 }

@@ -113,6 +113,8 @@ interface PricedTrip {
   cost: TripCost;
   isLongHaul: boolean;
   isDayLongJourney: boolean;
+  /** The plan starts on the second day, if there is a day to spare. */
+  startsLater: boolean;
   /** Too long a flight for the nights there. */
   isFar: boolean;
 }
@@ -180,10 +182,13 @@ function priceTemplate(
   const isDayLongJourney =
     originIata !== "" && routeDistanceKm(route) > DAY_LONG_JOURNEY_KM;
   const month = Number(startDate.slice(5, 7));
+  const startsLater =
+    isDayLongJourney ||
+    (originIata !== "" && losesFirstMorning(template, month, routeDistanceKm(route)));
   const { days: planDays } = schedulePlans(
     template.days.length,
     durationDays,
-    isDayLongJourney,
+    startsLater,
     isLastDayFull(template, month)
   );
   const days = daysIn(template, month);
@@ -224,6 +229,7 @@ function priceTemplate(
     cost: getTripCost({ flight, stay, stayOptions }),
     isLongHaul: routeDistanceKm(route) > LONG_HAUL_KM,
     isDayLongJourney,
+    startsLater,
     isFar: originIata !== "" && isFarForStay(route, durationDays),
   };
 }
@@ -255,7 +261,7 @@ function scoreTrip(
     }
   }
 
-  if (template.bestMonths.includes(Number(startDate.slice(5, 7)))) score += 8;
+  if (template.bestMonths.includes(Number(startDate.slice(5, 7)))) score += 16;
 
   // S1: Fits as shown, or only with the simplest stay
   if (budget === undefined) {
@@ -360,11 +366,12 @@ function selectWildcardCandidate(
 function schedulePlans(
   planCount: number,
   nights: number,
-  isDayLongJourney: boolean,
+  /** Whether the first day goes to the journey, if there is a day to spare. */
+  startsLater: boolean,
   isLastFull: boolean
 ): { days: number[]; free: { from: number; to: number } | null; home: number | null } {
   const lastDay = Math.min(30, nights + 1);
-  const first = isDayLongJourney && lastDay > planCount ? 2 : 1;
+  const first = startsLater && lastDay > planCount ? 2 : 1;
   const days = Array.from({ length: planCount }, (_, index) => first + index).filter(
     (day) => day <= lastDay
   );
@@ -383,10 +390,28 @@ function schedulePlans(
 const isTooMuchForLastDay = ({ time, duration }: { time: string; duration: string }) =>
   time === "Evening" || parseFloat(duration) >= (time === "Afternoon" ? 4 : 5);
 
+/** Hours that do not go together with a flight home, while there are days to spare. */
+const FULL_LAST_DAY_HOURS = 3;
+/** About three hours in the air: the morning in town is then gone. */
+const LONG_MORNING_KM = 2000;
+
 function isLastDayFull(template: Destination, month: number): boolean {
   const last = daysIn(template, month).at(-1);
   return activitiesIn(template, month).some(
-    (activity) => last?.activities.includes(activity.id) && isTooMuchForLastDay(activity)
+    (activity) =>
+      last?.activities.includes(activity.id) &&
+      (isTooMuchForLastDay(activity) || parseFloat(activity.duration) >= FULL_LAST_DAY_HOURS)
+  );
+}
+
+/** Whether the plan's first morning would pass on the plane. */
+function losesFirstMorning(template: Destination, month: number, km: number): boolean {
+  const [first] = daysIn(template, month);
+  return (
+    km > LONG_MORNING_KM &&
+    activitiesIn(template, month).some(
+      (activity) => first.activities.includes(activity.id) && activity.time === "Morning"
+    )
   );
 }
 
@@ -402,7 +427,7 @@ function buildDayByDay(
   const { days, free, home } = schedulePlans(
     dayPlans.length,
     nights,
-    trip.isDayLongJourney,
+    trip.startsLater,
     isLastDayFull(trip.template, month)
   );
   const plans: DayPlan[] = days.map((day, index) => ({
@@ -417,8 +442,10 @@ function buildDayByDay(
   if (days[0] === 2) {
     plans.push({
       day: 1,
-      title: "On the way",
-      summary: "The journey takes about a day, so the plan starts on day 2.",
+      title: trip.isDayLongJourney ? "On the way" : "Arrive and settle in",
+      summary: trip.isDayLongJourney
+        ? "The journey takes about a day, so the plan starts on day 2."
+        : "A good part of the day goes to the flight, so the plan starts on day 2.",
       neighborhoods: [],
       activityIds: [],
     });
@@ -429,7 +456,9 @@ function buildDayByDay(
       day: free.from,
       ...(count > 1 ? { lastDay: free.to } : {}),
       title: count === 1 ? "A free day" : `${count} free days`,
-      summary: "Nothing planned. Go back to what you liked, or do nothing.",
+      summary: trip.template.swimMonths?.includes(month)
+        ? "Time for the beach. Nothing else is planned."
+        : "Nothing planned. Go back to what you liked, or do nothing.",
       neighborhoods: [],
       activityIds: [],
     });

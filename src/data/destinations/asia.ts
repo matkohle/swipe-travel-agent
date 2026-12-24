@@ -98,8 +98,8 @@ export const ASIA: Entry[] = [
     ],
     days: [
       day("Old city", "Grand Palace, Wat Pho and the ferry to Wat Arun.", ["Rattanakosin"], ["grandpalace"]),
-      day("Canals", "Canals by boat, Chinatown after dark.", ["Thonburi", "Yaowarat"], ["klong"]),
-      day("Markets", "Chatuchak at the weekend, a night out after.", ["Chatuchak", "Thonglor"], ["night"]),
+      day("Canals", "Canals by boat, then the riverside after dark.", ["Thonburi"], ["klong"]),
+      day("Markets", "Chatuchak market if it is a weekend, else the stalls of Chinatown. A night out after.", ["Chatuchak", "Yaowarat", "Thonglor"], ["night"]),
       day("Malls", "Siam's malls before you leave.", ["Siam"]),
     ],
     sources: [WK + "Bangkok", WP + "Bangkok"],

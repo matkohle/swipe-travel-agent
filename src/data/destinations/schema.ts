@@ -80,6 +80,8 @@ export const PhotoSchema = z.object({
   width: z.number().int().min(1600),
   height: z.number().int().positive(),
   alt: Text,
+  /** What to keep when a wide screen crops the photo: 0 is its top, 100 its bottom. */
+  focus: z.number().min(0).max(100).optional(),
   /** The colour the place brings to the screen, taken from the photo. */
   color: z.string().regex(/^#[0-9A-F]{6}$/),
 });

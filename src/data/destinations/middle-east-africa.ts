@@ -126,7 +126,7 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
       day("Stone Town", "Lanes and the evening food stalls at Forodhani.", ["Stone Town"], ["stone"]),
       day("Spices north", "A farm on the way to the coast.", ["Nungwi"], ["spice"]),
       day("Reef", "A boat day.", ["Mnemba"], ["mnemba"]),
-      day("Forest", "Jozani's red colobus monkeys before you leave.", ["Jozani"]),
+      day("Last swim", "The beach at Nungwi before you leave.", ["Nungwi"]),
     ],
     sources: [WK + "Zanzibar", WK + "Stone_Town"],
   },

@@ -94,20 +94,23 @@ export const EUROPE: Entry[] = [
     downside: "July and August are crowded, and island ferries fill up.",
     activities: [
       act("palace", "Afternoon", "2h", 15, "Diocletian's Palace", "Walk the cellars and lanes of the Roman emperor's palace."),
-      act("pakleni", "Morning", "5h", 40, "Pakleni Islands by boat", "Small boats from Hvar town to swim off the islets.", {
+      act("pakleni", "Afternoon", "3h", 40, "Pakleni Islands by boat", "Small boats from Hvar town to swim off the islets.", {
         months: [6, 7, 8, 9],
         otherwise: { time: "Morning", duration: "2h", eur: 10, title: "Hvar fortress walk", about: "Climb to the fortress for the view over town and islets." },
       }),
-      act("night", "Evening", "3h", 30, "Evening on the Hvar waterfront", "Bars along the harbour, busiest in high summer.", { night: true }),
+      act("night", "Evening", "3h", 30, "Evening in the palace lanes", "Bars in the old walls and along the Riva, busiest in high summer.", { night: true }),
     ],
     days: [
-      day("Inside the palace", "Wander the palace and climb Marjan hill for sunset.", ["Old Town", "Marjan"], ["palace"]),
-      day("To Hvar", "Ferry to Hvar town and spend the afternoon swimming off the Pakleni Islands.", ["Hvar", "Pakleni Islands"], ["pakleni", "night"], {
+      day("Inside the palace", "Wander the palace and climb Marjan hill for sunset.", ["Old Town", "Marjan"], ["palace", "night"]),
+      day("Hvar for a day", "Take an early ferry to Hvar town, swim off the Pakleni Islands and ferry back in the evening.", ["Hvar", "Pakleni Islands"], ["pakleni"], {
         months: [6, 7, 8, 9],
-        otherwise: { title: "To Hvar", text: "Ferry to Hvar town, walk up to the fortress and stay for the evening.", areas: ["Hvar"] },
+        otherwise: { title: "Hvar for a day", text: "Take an early ferry to Hvar town, walk up to the fortress and ferry back in the evening.", areas: ["Hvar"] },
       }),
-      day("Stari Grad", "See the old lanes of Stari Grad and the ancient field plain next to it.", ["Stari Grad"]),
-      day("Back to Split", "Coffee on the Riva and a last walk before you leave.", ["Riva"]),
+      day("Town beaches", "Swim at sandy Bačvice, then at the pebble coves below Marjan hill.", ["Bačvice", "Marjan"], [], {
+        months: [6, 7, 8, 9],
+        otherwise: { title: "Trogir", text: "Bus along the coast to the old island town of Trogir.", areas: ["Trogir"] },
+      }),
+      day("Market and Riva", "Fruit from the green market and coffee on the Riva before you leave.", ["Old Town", "Riva"]),
     ],
     sources: [WK + "Split", WK + "Hvar"],
   },
@@ -470,11 +473,11 @@ export const EUROPE_SOUTH: Entry[] = [
   },
   {
     slug: "tenerife", city: "Tenerife", country: "Spain", iata: "TFS",
-    kinds: ["beach", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["beach", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 9, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Costa Adeje", roomFactor: 1.02,
     tagline: "Winter sun under a very tall volcano",
     tags: ["Teide", "Winter sun", "Black sand"], contrast: "a volcano above winter beaches",
-    downside: "The resort strip in the south is built up and feels much like any other.",
+    downside: "The resort strip in the south is built up and feels much like any other. The sea is cool from January to April.",
     activities: [
       act("teide", "Morning", "7h", 45, "Teide National Park", "Lava landscape and a cable car toward the summit, weather permitting."),
       act("whale", "Morning", "3h", 35, "Whale watching", "Boat from the south coast to look for pilot whales."),
@@ -482,7 +485,7 @@ export const EUROPE_SOUTH: Entry[] = [
     ],
     days: [
       day("South beaches", "Settle in and swim at Playa del Duque.", ["Costa Adeje"]),
-      day("Teide", "Drive up to the volcano. It is cold up there.", ["Teide"], ["teide"]),
+      day("Teide", "Up the volcano by hire car or tour. It is cold up there.", ["Teide"], ["teide"]),
       day("La Laguna and Anaga", "Old town of La Laguna, then the laurel forest.", ["La Laguna", "Anaga"], ["anaga"]),
       day("Sea morning", "Whales from the boat or one more swim.", ["Los Cristianos"], ["whale"]),
     ],
@@ -490,11 +493,11 @@ export const EUROPE_SOUTH: Entry[] = [
   },
   {
     slug: "gran-canaria", city: "Gran Canaria", country: "Spain", iata: "LPA",
-    kinds: ["beach", "party", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["beach", "party", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 9, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Maspalomas", roomFactor: 0.93,
     tagline: "Dunes, mountain villages and a lively south",
     tags: ["Dunes", "Winter sun", "Las Palmas"], contrast: "sand dunes and green ravines",
-    downside: "The south is often windy and the resorts are large.",
+    downside: "The south is often windy and the resorts are large. The sea is cool from January to April.",
     activities: [
       act("dunes", "Afternoon", "2h", 0, "Maspalomas dunes", "Walk the marked paths through the dune reserve."),
       act("tejeda", "Morning", "7h", 25, "Tejeda and Roque Nublo", "Mountain village and a walk to the rock."),
@@ -502,7 +505,7 @@ export const EUROPE_SOUTH: Entry[] = [
     ],
     days: [
       day("Dunes", "Swim at Maspalomas and walk the dunes to the lighthouse.", ["Maspalomas"], ["dunes"]),
-      day("Mountains", "Drive up to Tejeda and Roque Nublo.", ["Tejeda"], ["tejeda"]),
+      day("Mountains", "Up to Tejeda and Roque Nublo by hire car or tour.", ["Tejeda"], ["tejeda"]),
       day("Las Palmas", "Old quarter of Vegueta and Las Canteras beach.", ["Vegueta", "Las Canteras"]),
       day("South coast", "Harbour of Puerto de Mogán, then a night out in Playa del Inglés.", ["Puerto de Mogán", "Playa del Inglés"], ["night"]),
     ],
@@ -514,7 +517,7 @@ export const EUROPE_SOUTH: Entry[] = [
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Corralejo", roomFactor: 0.9,
     tagline: "Long pale beaches, dunes and a steady wind",
     tags: ["Long beaches", "Dunes", "Surf"], contrast: "empty sand and open sky",
-    downside: "It is windy, sometimes too windy for lying on the sand.",
+    downside: "It is windy, sometimes too windy for lying on the sand. The sea is cool from January to April.",
     activities: [
       act("lobos", "Morning", "5h", 20, "Isla de Lobos", "Short ferry to a small protected island."),
       act("betancuria", "Afternoon", "4h", 10, "Betancuria", "The island's old capital in the hills."),
@@ -523,7 +526,7 @@ export const EUROPE_SOUTH: Entry[] = [
     days: [
       day("Dunes", "Swim at the Corralejo dunes.", ["Corralejo"]),
       day("Lobos", "Walk round Isla de Lobos and swim in its cove.", ["Isla de Lobos"], ["lobos"]),
-      day("Inland", "Drive to Betancuria and Ajuy.", ["Betancuria", "Ajuy"], ["betancuria"]),
+      day("Inland", "To Betancuria and Ajuy by hire car or tour.", ["Betancuria", "Ajuy"], ["betancuria"]),
       day("El Cotillo", "Lagoons at El Cotillo before you leave.", ["El Cotillo"], ["surf"]),
     ],
     sources: [WK + "Fuerteventura", WP + "Fuerteventura"],
@@ -574,7 +577,7 @@ export const EUROPE_SOUTH: Entry[] = [
   {
     slug: "crete", city: "Crete", country: "Greece", aliases: ["Heraklion", "Chania"], iata: "HER",
     kinds: ["beach", "culture", "food", "nature"], bestMonths: [5, 6, 9, 10], swimMonths: [6, 7, 8, 9, 10],
-    climate: "warm", pace: "balanced", stayType: "resort-villa", stayArea: "Heraklion", roomFactor: 0.92,
+    climate: "warm", pace: "balanced", stayType: "resort-villa", stayArea: "Agia Pelagia near Heraklion", roomFactor: 0.92,
     tagline: "Minoan palaces, gorges and clear bays",
     tags: ["Knossos", "Gorges", "Tavernas"], contrast: "ancient palaces and mountain gorges",
     downside: "The island is large, so the far beaches need long drives.",
@@ -587,13 +590,16 @@ export const EUROPE_SOUTH: Entry[] = [
       act("taverna", "Evening", "2h", 30, "Cretan table", "Dakos, greens and local cheese."),
     ],
     days: [
-      day("Knossos", "Palace in the morning, harbour fort later.", ["Knossos", "Heraklion"], ["knossos", "taverna"]),
-      day("Chania", "The Venetian harbour of Chania.", ["Chania"]),
-      day("Gorge", "Walk Samaria and take the boat out.", ["Samaria"], ["gorge"], {
-        months: [5, 6, 7, 8, 9, 10],
-        otherwise: { title: "Rethymno", text: "The fortress and old lanes of Rethymno.", areas: ["Rethymno"] },
+      day("Bay and table", "Settle in and swim in the bay of Agia Pelagia, with Cretan food at night.", ["Agia Pelagia"], ["taverna"], {
+        months: [6, 7, 8, 9, 10],
+        otherwise: { title: "Bay and table", text: "Settle in and walk along the bay of Agia Pelagia, with Cretan food at night.", areas: ["Agia Pelagia"] },
       }),
-      day("Matala", "Caves above the beach at Matala before you leave.", ["Matala"]),
+      day("Knossos", "The palace first, then the harbour fort of Heraklion.", ["Knossos", "Heraklion"], ["knossos"]),
+      day("Gorge", "A long day by tour: walk Samaria and take the boat out.", ["Samaria"], ["gorge"], {
+        months: [5, 6, 7, 8, 9, 10],
+        otherwise: { title: "Heraklion", text: "The museum, then the market street and the harbour.", areas: ["Heraklion"] },
+      }),
+      day("Market street", "Coffee and shops in the centre of Heraklion before you leave.", ["Heraklion"]),
     ],
     sources: [WK + "Crete", WP + "Crete"],
   },

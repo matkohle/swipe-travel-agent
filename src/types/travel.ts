@@ -8,7 +8,7 @@ export const CURRENCY_SYMBOLS: Record<Currency, string> = {
   EUR: "€",
   USD: "$",
   GBP: "£",
-  CNY: "CN¥",
+  CNY: "¥",
 };
 
 export const CURRENCY_RATES_FROM_EUR: Record<Currency, number> = {
@@ -43,7 +43,7 @@ export const TRAVEL_STYLE_LABELS: Record<TravelStyle, string> = {
   "beach-sun": "Beach & Sun",
   "hidden-gems": "Hidden Gems",
   "art-design": "Art & Design",
-  nightlife: "Nightlife",
+  nightlife: "Party & Nightlife",
   "relaxed-pace": "Relaxed Pace",
 };
 

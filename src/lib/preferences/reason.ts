@@ -2,7 +2,6 @@ import { destinationByIata } from "@/data/destinations";
 import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { describeFit, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, isFarForStay, type FlightRoute } from "@/lib/pricing/flight";
-import { formatPriceRange } from "@/lib/pricing/price";
 import {
   TRAVEL_STYLE_LABELS,
   type LearnedTasteProfile,
@@ -16,20 +15,14 @@ import {
  * person's own choices and swipes, the trip's estimated cost, the distance and
  * the good months listed in our catalogue.
  */
-const ASKED_FOR: Record<TripKind, string> = {
-  city: "city trip",
-  beach: "beach",
+const GOOD_FOR: Record<TripKind, string> = {
+  city: "city walks",
+  beach: "the beach",
   party: "nightlife",
   culture: "culture",
   food: "food",
   nature: "nature",
   shopping: "shopping",
-  relaxing: "slow pace",
-};
-const GOOD_FOR: Record<TripKind, string> = {
-  ...ASKED_FOR,
-  city: "city walks",
-  beach: "the beach",
   relaxing: "slowing down",
 };
 
@@ -38,16 +31,8 @@ const MONTH = new Intl.DateTimeFormat("en-US", { month: "long", timeZone: "UTC" 
 /** About what two lines hold on a narrow phone. */
 const CARD_REASON_LENGTH = 95;
 
+const upperFirst = (text: string) => text.charAt(0).toUpperCase() + text.slice(1);
 const joinTwo = (words: string[]) => words.slice(0, 2).join(" and ");
-
-function describeCostProblem(
-  cost: TripCost,
-  { totalBudget, currency }: TripBrief
-): string | null {
-  if (totalBudget === undefined || cost.total <= totalBudget) return null;
-  const range = { low: cost.cheapestLow, high: cost.cheapestHigh };
-  return `${formatPriceRange(range.low, range.high, currency)} with the cheapest stay: ${describeFit(range, totalBudget, currency)}.`;
-}
 
 function describeMatch(
   kinds: TripKind[],
@@ -59,7 +44,7 @@ function describeMatch(
   if (brief.tripKinds.length > 0) {
     const matched = brief.tripKinds.filter((kind) => kinds.includes(kind));
     if (matched.length > 0) {
-      return `The ${joinTwo(matched.map((kind) => ASKED_FOR[kind]))} you asked for.`;
+      return `Good for ${joinTwo(matched.map((kind) => GOOD_FOR[kind]))}, as you asked.`;
     }
     return kinds.length > 0
       ? `Not what you asked for, but g${goodFor}`
@@ -83,13 +68,12 @@ export function getTripReason(params: {
   /** YYYY-MM-DD, to tell whether a beach is in season. */
   startDate: string;
   nights: number;
-  /** Said in place of "you asked for", which would be the same on every card of a deck. */
+  /** Said in place of "as you asked", which would be the same on every card of a deck. */
   tagline?: string;
   brief: TripBrief;
   taste?: LearnedTasteProfile;
 }): string {
   const { styles, cost, route, startDate, nights, brief, taste } = params;
-  const costProblem = describeCostProblem(cost, brief);
   const isTooCold =
     params.kinds.includes("beach") &&
     isBeachSeason(route.destinationIata, startDate) === false;
@@ -103,20 +87,6 @@ export function getTripReason(params: {
     brief.tripKinds.length === 0 ||
     brief.tripKinds.some((kind) => params.kinds.includes(kind));
   const isQuiet = isOutOfSeason(route.destinationIata, startDate, brief.tripKinds);
-  if (costProblem) {
-    // The money comes with whatever else speaks against the trip.
-    const catchFirst = !isMatch
-      ? "Not what you asked for. "
-      : isTooCold && askedForBeach
-        ? "Too cold to swim. "
-        : isQuiet
-          ? "Outside its good months. "
-          : "";
-    return catchFirst + costProblem;
-  }
-  if (isTooCold && askedForBeach) {
-    return `Has a beach, but it is usually too cold to swim in ${MONTH.format(Date.parse(startDate))}.`;
-  }
   const likedStyles = isTooCold
     ? styles.filter((style) => style !== "beach-sun")
     : styles;
@@ -126,20 +96,26 @@ export function getTripReason(params: {
     params.tagline && isAskedFor
       ? `${params.tagline}.`
       : describeMatch(kinds, likedStyles, brief, taste);
-  if (!isMatch) return match; // long enough for the two lines on a card
   const flightTime = estimateFlightTimeText(route);
-  if (isFarForStay(route, nights)) {
-    return `${match} But ${flightTime} each way is a lot for ${nights} nights.`;
-  }
+  const isFar = isFarForStay(route, nights);
+  const farText = `${flightTime} each way is a lot for ${nights} nights.`;
+
   if (brief.totalBudget !== undefined) {
-    const fit = describeFit(
-      { low: cost.shownLow, high: cost.shownHigh },
-      brief.totalBudget,
-      brief.currency
-    );
-    return `${match} ${fit.charAt(0).toUpperCase()}${fit.slice(1)}.`;
+    const range = { low: cost.shownLow, high: cost.shownHigh };
+    const fit = upperFirst(`${describeFit(range, brief.totalBudget, brief.currency)}.`);
+    // One thing beside the money: what speaks against the trip, else what it is.
+    if (!isMatch) return `Not what you asked for. ${fit}`;
+    if (isFar) return `${fit} But ${farText}`;
+    if (isTooCold && askedForBeach) return `Too cold to swim. ${fit}`;
+    if (isQuiet) return `Outside its good months. ${fit}`;
+    return `${match} ${fit}`;
   }
-  const flight = `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`;
+  if (isTooCold && askedForBeach) {
+    return `Has a beach, but it is usually too cold to swim in ${MONTH.format(Date.parse(startDate))}.`;
+  }
+  if (!isMatch) return match; // long enough for the two lines on a card
+  if (isFar) return `${match} But ${farText}`;
+  const flight = `${upperFirst(flightTime)} from ${brief.originCity}.`;
   const goodMonths = destinationByIata(route.destinationIata)?.bestMonths;
   const month = MONTH.format(Date.parse(startDate));
   const season = !goodMonths

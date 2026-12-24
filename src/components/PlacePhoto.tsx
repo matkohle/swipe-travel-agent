@@ -15,7 +15,7 @@ export function PlacePhoto({
   className?: string;
 }) {
   const [failures, setFailures] = useState(0);
-  const { url, alt } = cardPhoto(card);
+  const { url, alt, credit } = cardPhoto(card);
   const sources = url.startsWith("data:") ? [] : [photoAtWidth(url, width), url];
   const source = [...new Set(sources)][failures];
 
@@ -39,6 +39,7 @@ export function PlacePhoto({
       onError={() => setFailures((count) => count + 1)}
       draggable={false}
       className={`object-cover ${className}`}
+      style={{ objectPosition: `50% ${credit?.focus ?? 50}%` }}
     />
   );
 }
