@@ -22,6 +22,8 @@ import {
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
 import { TripPlan } from "@/components/TripPlan";
+import { PartnerNote } from "@/components/PartnerNote";
+import { outgoingLink } from "@/lib/booking/partners";
 import { PlaceName } from "@/components/PlaceName";
 import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
 import { placeColor } from "@/lib/constants/images";
@@ -682,7 +684,7 @@ export function ItineraryDetailSheet({
             {singleStayLink && (
               <div className="flex flex-wrap gap-2 pt-1">
                 <a
-                  href={singleStayLink.url}
+                  href={outgoingLink(singleStayLink.url).url}
                   target="_blank"
                   rel="noopener noreferrer"
                   className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
@@ -695,6 +697,7 @@ export function ItineraryDetailSheet({
                     aria-hidden="true"
                   />
                 </a>
+                <PartnerNote partner={outgoingLink(singleStayLink.url).partner} />
               </div>
             )}
           </section>

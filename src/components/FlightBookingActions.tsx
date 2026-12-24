@@ -2,6 +2,8 @@
 
 import React, { useState } from "react";
 import { ExternalLink, Loader2, TriangleAlert } from "lucide-react";
+import { PartnerNote } from "@/components/PartnerNote";
+import { outgoingLink } from "@/lib/booking/partners";
 import { buildByokHeaders } from "@/lib/api/byokHeaders";
 import {
   FlightBookingResponseSchema,
@@ -110,6 +112,7 @@ export function FlightBookingActions({
     }
   };
 
+  const outgoing = searchLink && outgoingLink(searchLink.url);
   const canLookUp = Boolean(lookup) && state.status !== "ready";
 
   return (
@@ -150,7 +153,7 @@ export function FlightBookingActions({
         )}
         {searchLink && (
           <a
-            href={searchLink.url}
+            href={outgoing?.url}
             target="_blank"
             rel="noopener noreferrer"
             className={`apple-btn ${
@@ -165,6 +168,8 @@ export function FlightBookingActions({
           </a>
         )}
       </div>
+
+      <PartnerNote partner={outgoing?.partner} />
 
       <div aria-live="polite">
         {state.status === "failed" && (
