@@ -4,7 +4,7 @@ import { getBudgetFit, formatItinerarySummaryText } from "@/components/cardHelpe
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
-import { applyDislikeReason, forgetPasses, recordSwipe } from "@/lib/preferences/engine";
+import { applyDislikeReason, computeTasteInsights, forgetPasses, recordSwipe } from "@/lib/preferences/engine";
 import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { getTripReason } from "@/lib/preferences/reason";
@@ -480,7 +480,10 @@ describe("long flights for short trips", () => {
       assert.ok(early.every((card) => hours(card) < 8), early.map((card) => card.destinationCity).join());
     }
     const sydney = from("MUC", "Munich").find((card) => card.destinationIata === "SYD")!;
-    assert.match(sydney.whyThisFits, /each way is a lot for 4 nights/);
+    assert.match(
+      reasonOf(sydney, { originIata: "MUC", originCity: "Munich" }),
+      /each way is a lot for 4 nights/
+    );
     assert.match(sydney.honestTradeOff, /The flight is long for 4 nights/);
     assert.match(sydney.flight.durationText, /plus any stops/);
   });
@@ -515,4 +518,32 @@ test("the day of the flight home has no evening and no long outing", () => {
 
 test("a budget above the shown price is mentioned on the card", () => {
   assert.match(reasonOf(cardFor("PRG"), { totalBudget: 9000 }), /Fits your €9,000\.$/);
+});
+
+test("a few passes are not called a dislike", () => {
+  const { itineraries } = search({ tripKinds: ["beach"] });
+  const passed = (count: number) =>
+    itineraries
+      .slice(0, count)
+      .reduce((taste, card) => recordSwipe(taste, card, "pass"), createInitialTasteProfile());
+  assert.deepEqual(computeTasteInsights(passed(5)).avoided, []);
+  assert.ok(computeTasteInsights(passed(12)).avoided.length > 0);
+});
+
+test("cards of one search do not all start the same", () => {
+  const cards = search({ tripKinds: ["beach"] }).itineraries.slice(0, 8);
+  const reasons = cards.map((card) =>
+    getTripReason({
+      kinds: kindsOf(card),
+      styles: card.styles,
+      cost: getTripCost(card),
+      route: { originIata: "MUC", destinationIata: card.destinationIata },
+      startDate: card.resolvedStartDate,
+      nights: card.stay.nights,
+      tagline: card.tagline,
+      brief: { ...brief, tripKinds: ["beach"] },
+    })
+  );
+  assert.equal(new Set(reasons).size, reasons.length);
+  assert.ok(reasons.every((reason) => !/asked for/.test(reason)));
 });

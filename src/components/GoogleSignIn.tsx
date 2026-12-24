@@ -394,7 +394,7 @@ export function GoogleSignIn({
             aria-expanded={isSetupDrawerOpen}
             className="apple-btn apple-btn--tinted w-full"
           >
-            {isSetupDrawerOpen ? "Close" : "Set Up Sign-In"}
+            {isSetupDrawerOpen ? "Close" : "Set up sign-in"}
           </button>
         </div>
       )}
@@ -408,7 +408,7 @@ export function GoogleSignIn({
           <div className="space-y-1.5">
             <div className="flex items-center justify-between gap-2">
               <span className="t-subhead font-semibold">
-                Set Up Google Sign-In
+                Set up Google sign-in
               </span>
               <a
                 href="https://console.cloud.google.com/apis/credentials"

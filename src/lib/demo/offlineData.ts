@@ -511,7 +511,8 @@ function buildOfflineCard({
       cost,
       route: { ...flight, destinationRegion: template.region },
       startDate,
-      nights: durationDays,
+      // A flight too long for the stay is named in the catch, right below.
+      nights: Number.POSITIVE_INFINITY,
       // The card and the price say what the budget means for this trip.
       brief: { ...brief, totalBudget: undefined },
       taste: tasteProfile,

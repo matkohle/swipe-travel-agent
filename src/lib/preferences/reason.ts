@@ -83,6 +83,8 @@ export function getTripReason(params: {
   /** YYYY-MM-DD, to tell whether a beach is in season. */
   startDate: string;
   nights: number;
+  /** Said in place of "you asked for", which would be the same on every card of a deck. */
+  tagline?: string;
   brief: TripBrief;
   taste?: LearnedTasteProfile;
 }): string {
@@ -119,7 +121,11 @@ export function getTripReason(params: {
     ? styles.filter((style) => style !== "beach-sun")
     : styles;
 
-  const match = describeMatch(kinds, likedStyles, brief, taste);
+  const isAskedFor = brief.tripKinds.length > 0 && isMatch;
+  const match =
+    params.tagline && isAskedFor
+      ? `${params.tagline}.`
+      : describeMatch(kinds, likedStyles, brief, taste);
   if (!isMatch) return match; // long enough for the two lines on a card
   const flightTime = estimateFlightTimeText(route);
   if (isFarForStay(route, nights)) {

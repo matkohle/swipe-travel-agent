@@ -7,7 +7,7 @@ import { rememberSentResult } from "@/lib/together/device";
 import { encodeRound, type SharedRound } from "@/lib/together/link";
 
 const SAID: Record<ShareOutcome, string> = {
-  shared: "Sent on. You can send it again.",
+  shared: "Shared. You can send it again.",
   cancelled: "",
   copied: "Link copied. Paste it into a message.",
   manual: "Copy the link below and paste it into a message.",

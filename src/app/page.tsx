@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useMotionValue } from "framer-motion";
 import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import {
@@ -108,7 +108,14 @@ export default function HomePage() {
   } = useTravelApp();
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
-  const [startStep, setStartStep] = useState<StartStep>(0);
+  const [chosenStep, setStartStep] = useState<StartStep | null>(null);
+  /** Says for a moment that a reason was taken in. */
+  const [noted, setNoted] = useState("");
+  useEffect(() => {
+    if (!noted) return;
+    const timer = window.setTimeout(() => setNoted(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [noted]);
   /** What was chosen in the start flow so far. */
   const [startBrief, setStartBrief] = useState<TripBrief | null>(null);
   const drift = useMotionValue(0);
@@ -121,6 +128,10 @@ export default function HomePage() {
   const [isOfferHidden, setIsOfferHidden] = useState(false);
   const [isSwipingTogether, setIsSwipingTogether] = useState(false);
   // Dates from a shared round wait in the start flow, or in the search for a returning person.
+  // Someone who said their city in a shared round is not asked for it again.
+  const startStep: StartStep =
+    chosenStep ??
+    (suggestedBrief && suggestedBrief.originIata !== brief.originIata ? 2 : 0);
   const editorBrief = startBrief ?? suggestedBrief ?? brief;
   const isEditorOpen = isBriefModalOpen || (suggestedBrief !== null && hasCompletedOnboarding);
 
@@ -234,20 +245,35 @@ export default function HomePage() {
             <div
               role="group"
               aria-label={`Why not ${lastPassPrompt.card.destinationCity}? Optional.`}
-              className="flex w-full justify-between gap-1.5 min-[900px]:w-auto"
+              className="flex w-full min-w-0 items-center gap-4 min-[900px]:w-auto"
             >
+              <p className="truncate t-subhead font-semibold">
+                Why not {lastPassPrompt.card.destinationCity}?
+              </p>
+              {/* On a phone the answers lie over the photo, so that the card does not move. */}
+              <div className="flex justify-between gap-1.5 max-[899px]:absolute max-[899px]:inset-x-0 max-[899px]:top-full max-[899px]:z-20 max-[899px]:px-4 max-[899px]:pt-2">
               {DislikeReasonSchema.options.map((reason) => (
                 <button
                   key={reason}
                   type="button"
-                  onClick={() => attachDislikeReason(reason)}
+                  onClick={() => {
+                    attachDislikeReason(reason);
+                    setNoted(
+                      `Noted. ${lastPassPrompt.card.destinationCity}: ${DISLIKE_REASON_LABELS[reason].toLowerCase()}.`
+                    );
+                  }}
                   className="min-h-[44px] flex-auto whitespace-nowrap rounded-[var(--radius-sm)] px-2 t-footnote font-semibold cursor-pointer min-[900px]:px-3"
-                  style={{ background: "var(--fill-2)" }}
+                  style={{ background: "var(--action)", color: "var(--on-action)" }}
                 >
                   {DISLIKE_REASON_LABELS[reason]}
                 </button>
               ))}
+              </div>
             </div>
+          ) : isDeckTab && noted ? (
+            <p role="status" className="w-full truncate t-subhead font-semibold min-[900px]:w-auto">
+              {noted}
+            </p>
           ) : null
         }
       >
@@ -401,6 +427,11 @@ export default function HomePage() {
           taste={tasteProfile}
           excludeCountries={countriesToSkip(beenThere)}
           onClose={() => setIsSwipingTogether(false)}
+          onChangeSearch={() => {
+            setIsSwipingTogether(false);
+            setActiveTab("deck");
+            if (hasCompletedOnboarding) openBriefEditor();
+          }}
         />
       )}
 
