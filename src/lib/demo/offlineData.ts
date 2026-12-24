@@ -26,7 +26,7 @@ import {
   routeDistanceKm,
 } from "@/lib/pricing/flight";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
-import { isBeachSeason } from "@/lib/preferences/beachSeason";
+import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { leaveOutCountries } from "@/lib/preferences/beenThere";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
@@ -620,7 +620,7 @@ export function generateOfflineBatch(
     },
   });
 
-  /** 2 for a match, 1 for a cold beach or a journey too long for the stay, 0 for no match. */
+  /** 2 for a match, 1 for a cold beach, a resort out of season or a journey too long for the stay, 0 for no match. */
   const kindMatch = ({ template, isDayLongJourney }: PricedTrip) => {
     if (brief.tripKinds.length === 0) return 2;
     const matches = brief.tripKinds.filter((kind) => template.kinds.includes(kind));
@@ -629,7 +629,10 @@ export function generateOfflineBatch(
     const isOnlyColdBeach =
       matches.every((kind) => kind === "beach") &&
       isBeachSeason(template.iata, dates.startDate) === false;
-    return isOnlyColdBeach ? 1 : 2;
+    return isOnlyColdBeach ||
+      isOutOfSeason(template.iata, dates.startDate, brief.tripKinds)
+      ? 1
+      : 2;
   };
   const ranked: RankedTrip[] = findTemplates(
     brief.originIata,

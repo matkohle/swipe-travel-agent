@@ -1,5 +1,5 @@
 import { destinationByIata } from "@/data/destinations";
-import { isBeachSeason } from "@/lib/preferences/beachSeason";
+import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { describeFit, type TripCost } from "@/lib/pricing/budget";
 import { estimateFlightTimeText, type FlightRoute } from "@/lib/pricing/flight";
 import { formatPriceRange } from "@/lib/pricing/price";
@@ -99,13 +99,16 @@ export function getTripReason(params: {
   const isMatch =
     brief.tripKinds.length === 0 ||
     brief.tripKinds.some((kind) => params.kinds.includes(kind));
+  const isQuiet = isOutOfSeason(route.destinationIata, startDate, brief.tripKinds);
   if (costProblem) {
     // The money comes with whatever else speaks against the trip.
     const catchFirst = !isMatch
       ? "Not what you asked for. "
       : isTooCold && askedForBeach
         ? "Too cold to swim. "
-        : "";
+        : isQuiet
+          ? "Outside its good months. "
+          : "";
     return catchFirst + costProblem;
   }
   if (isTooCold && askedForBeach) {
@@ -123,7 +126,9 @@ export function getTripReason(params: {
     Number(startDate.slice(5, 7))
   )
     ? `${MONTH.format(Date.parse(startDate))} is one of its good months.`
-    : "";
+    : isQuiet
+      ? `${MONTH.format(Date.parse(startDate))} is not one of its good months.`
+      : "";
   const full = [match, flight, season].filter(Boolean).join(" ");
   // The card has two lines. The flight time is also in the details, so it gives way.
   return season && full.length > CARD_REASON_LENGTH ? `${match} ${season}` : full;

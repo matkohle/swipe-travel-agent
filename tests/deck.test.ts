@@ -286,6 +286,20 @@ describe("beach season", () => {
     assert.match(barcelona.whyThisFits, /too cold to swim in January/);
   });
 
+  test("a winter party search does not start with summer islands", () => {
+    const party = { ...inMonth("01"), tripKinds: ["party" as const], totalBudget: 350, travelers: 1 };
+    const cards = search(party).itineraries;
+    const split = cards.findIndex((card) => card.destinationIata === "SPU");
+    const berlin = cards.findIndex((card) => card.destinationIata === "BER");
+    assert.ok(berlin < split, `Berlin ${berlin}, Split ${split}`);
+    assert.match(cards[split].whyThisFits, /good months/);
+    const summer = search({ tripKinds: ["party"] }).itineraries;
+    assert.doesNotMatch(
+      summer.find((card) => card.destinationIata === "SPU")!.whyThisFits,
+      /not one of|Outside/
+    );
+  });
+
   test("in summer nothing is called too cold in Europe", () => {
     const barcelona = search(inMonth("07")).itineraries.find(
       (card) => card.destinationIata === "BCN"
