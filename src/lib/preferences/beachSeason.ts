@@ -41,3 +41,7 @@ export function isOutOfSeason(iata: string, date: string, wished: TripKind[]): b
     !place.bestMonths.includes(Number(date.slice(5, 7)))
   );
 }
+
+/** Whether the sea is usually too rough for a beach trip, where the catalogue says so. */
+export const hasRoughSea = (iata: string, date: string): boolean =>
+  destinationByIata(iata)?.roughMonths?.includes(Number(date.slice(5, 7))) ?? false;

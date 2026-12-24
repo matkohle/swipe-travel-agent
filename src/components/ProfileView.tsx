@@ -354,7 +354,7 @@ export function ProfileView({
                     <strong style={{ color: "var(--label)" }}>
                       Add to Home Screen
                     </strong>{" "}
-                    for full-screen standalone mode.
+                    to open Drift like an app.
                   </span>
                 </li>
               </ol>

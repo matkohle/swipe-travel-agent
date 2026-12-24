@@ -6,6 +6,7 @@ import {
   loadOnboarded,
   loadSavedTrips,
   loadTripBrief,
+  removeStoredKey,
   saveSavedTrips,
 } from "@/lib/preferences/storage";
 import { MAX_LINK_LENGTH, encodeRound, type SharedRound } from "@/lib/together/link";
@@ -79,6 +80,8 @@ export function rememberSentResult(round: SharedRound): void {
     // Their own link then reads as if the other person opened it
   }
 }
+
+export const forgetSentResults = () => removeStoredKey(SENT_KEY);
 
 export const isSentFromHere = (round: SharedRound) =>
   loadSentResults().includes(encodeRound(round));

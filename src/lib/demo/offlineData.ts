@@ -27,7 +27,7 @@ import {
   routeDistanceKm,
 } from "@/lib/pricing/flight";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
-import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
+import { hasRoughSea, isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { leaveOutCountries } from "@/lib/preferences/beenThere";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
@@ -456,7 +456,8 @@ function buildDayByDay(
       day: free.from,
       ...(count > 1 ? { lastDay: free.to } : {}),
       title: count === 1 ? "A free day" : `${count} free days`,
-      summary: trip.template.swimMonths?.includes(month)
+      summary: trip.template.swimMonths?.includes(month) &&
+          !trip.template.roughMonths?.includes(month)
         ? "Time for the beach. Nothing else is planned."
         : "Nothing planned. Go back to what you liked, or do nothing.",
       neighborhoods: [],
@@ -478,7 +479,6 @@ function buildDayByDay(
 interface BuildOfflineCardParams {
   trip: PricedTrip;
   brief: TripBrief;
-  tasteProfile?: LearnedTasteProfile;
   dates: TripDates;
   batchIndex: number;
   isWildcard: boolean;
@@ -488,7 +488,6 @@ interface BuildOfflineCardParams {
 function buildOfflineCard({
   trip,
   brief,
-  tasteProfile,
   dates,
   batchIndex,
   isWildcard,
@@ -544,7 +543,6 @@ function buildOfflineCard({
       nights: Number.POSITIVE_INFINITY,
       // The card and the price say what the budget means for this trip.
       brief: { ...brief, totalBudget: undefined },
-      taste: tasteProfile,
     }),
     isWildcard,
     ...(isWildcard && wildcardReason ? { wildcardReason } : {}),
@@ -690,16 +688,17 @@ export function generateOfflineBatch(
     },
   });
 
-  /** 2 for a match, 1 for a cold beach, a resort out of season or a journey too long for the stay, 0 for no match. */
+  /** 2 for a match, 1 for a cold or rough beach, a resort out of season or a journey too long for the stay, 0 for no match. */
   const kindMatch = ({ template, isFar }: PricedTrip) => {
     if (brief.tripKinds.length === 0) return isFar ? 1 : 2;
     const matches = brief.tripKinds.filter((kind) => template.kinds.includes(kind));
     if (matches.length === 0) return 0;
     if (isFar) return 1;
-    const isOnlyColdBeach =
+    const isOnlyBadBeach =
       matches.every((kind) => kind === "beach") &&
-      isBeachSeason(template.iata, dates.startDate) === false;
-    return isOnlyColdBeach ||
+      (isBeachSeason(template.iata, dates.startDate) === false ||
+        hasRoughSea(template.iata, dates.startDate));
+    return isOnlyBadBeach ||
       isOutOfSeason(template.iata, dates.startDate, brief.tripKinds)
       ? 1
       : 2;
@@ -796,7 +795,6 @@ export function generateOfflineBatch(
       buildOfflineCard({
         trip,
         brief,
-        tasteProfile,
         dates,
         batchIndex,
         isWildcard: wildcardReason !== undefined,

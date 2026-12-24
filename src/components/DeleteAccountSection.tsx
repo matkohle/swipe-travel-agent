@@ -34,7 +34,7 @@ export function DeleteAccountSection({
         id={headingId}
         className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
       >
-        Your Data
+        Your data
       </h3>
       <div className="apple-card p-4 space-y-3">
         {stage === "idle" ? (
@@ -59,8 +59,8 @@ export function DeleteAccountSection({
               </p>
               <p className="t-footnote t-secondary break-words">
                 {email
-                  ? `This signs out ${email} and permanently deletes your saved trips, taste profile, search settings, marked countries and API keys from this browser.`
-                  : "This permanently deletes the saved trips, taste profile, search settings and marked countries in this browser. Data of a Drift account is not touched."}{" "}
+                  ? `This signs out ${email} and permanently deletes your saved trips, taste, search, marked countries, colour mode and API keys from this browser.`
+                  : "This permanently deletes the saved trips, taste, search, marked countries and colour mode kept in this browser. If someone also signed in here, what was saved while signed in stays in this browser."}{" "}
                 You can&apos;t undo this.
               </p>
               <p className="t-footnote t-secondary">
