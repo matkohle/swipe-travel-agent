@@ -272,15 +272,6 @@
       radial-gradient(ellipse 70% 55% at 50% 95%, var(--hero-mesh-3), transparent 70%);
   }
 
-  /* A surface that belongs to one place, e.g. a card in Swipe together. */
-  .place {
-    background: var(--bg-cell);
-    color: var(--label);
-  }
-  .place-room {
-    background: var(--bg-grouped);
-  }
-
   /* ---------- Core Apple System Controls ---------- */
   .apple-card {
     background: var(--bg-cell);

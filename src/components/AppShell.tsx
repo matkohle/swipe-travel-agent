@@ -76,14 +76,12 @@ function getUserInitials(user: GoogleUserSession): string {
 
 function formatLiveStatusPill(params: {
   isOfflineDemo: boolean;
-  diagnostics: ItineraryDiagnostics | null;
   hasLiveTravelEngine: boolean;
   hasAnyAiKey: boolean;
   providerLabel: string;
 }): { label: string; isLive: boolean; isWarning: boolean } {
   const {
     isOfflineDemo,
-    diagnostics,
     hasLiveTravelEngine,
     hasAnyAiKey,
     providerLabel,
@@ -166,7 +164,6 @@ export function AppShell({
   const briefPill = formatCompactBriefPill(brief);
   const liveStatus = formatLiveStatusPill({
     isOfflineDemo,
-    diagnostics,
     hasLiveTravelEngine,
     hasAnyAiKey,
     providerLabel,

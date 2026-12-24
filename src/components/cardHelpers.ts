@@ -140,10 +140,8 @@ export function describeCardPrice(card: ItineraryCard): string {
   const isLive =
     card.flight.price.basis === "live" && card.stay.price.basis === "live";
   const people = card.travelers === 1 ? "1 person" : `${card.travelers} people`;
-  const { nights, comfortLevel } = card.stay;
-  return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}${
-    comfortLevel ? `, ${comfortLevel} stay` : ""
-  }`;
+  const { nights } = card.stay;
+  return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}`;
 }
 
 /** Formats an ISO timestamp as "Checked 24 Dec, 14:55". */

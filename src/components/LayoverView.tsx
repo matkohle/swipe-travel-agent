@@ -307,6 +307,11 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
       <div className="flex items-start justify-between gap-3">
         <div className="min-w-0">
           <h3 className="t-title-2">{option.stop.city}</h3>
+          {option.stop.iata === request.wishedStop?.iata && (
+            <p className="t-caption-1 font-semibold" style={{ color: "var(--accent-text)" }}>
+              Your wish
+            </p>
+          )}
           <p className="inline-flex items-center gap-1.5 t-footnote t-secondary">
             <Clock className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
             {showStop(option.hours)} in {option.stop.country}
@@ -350,9 +355,13 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
             strokeWidth={2}
             aria-hidden="true"
           />
-          Two separate tickets: you collect your bags in {option.stop.city}, and if the first
-          flight is cancelled, the second one is not changed for you. Check whether you need a
-          visa.
+          <span>
+            Two separate tickets: you collect your bags in {option.stop.city}, and if the first
+            flight is cancelled, the second one is not changed for you.
+            {flights[0].to !== flights[1].from &&
+              ` You land at ${flights[0].to} and leave from ${flights[1].from}, another airport.`}{" "}
+            Check whether you need a visa.
+          </span>
         </p>
       )}
 
@@ -378,7 +387,9 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
 }
 
 function Results({ result }: { result: LayoverResponse }) {
-  const { baseline, options, request, unpriced } = result;
+  const { baseline, request, unpriced } = result;
+  const isWished = (option: LayoverOption) => option.stop.iata === request.wishedStop?.iata;
+  const options = [...result.options].sort((a, b) => Number(isWished(b)) - Number(isWished(a)));
   const { currency } = request;
   const [flight] = baseline.flights;
   return (

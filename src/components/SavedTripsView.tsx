@@ -61,8 +61,8 @@ export function SavedTripsView({
 
     return {
       count: savedTrips.length,
-      lowestLabel: formatMoney(lowestTrip.estimatedTotal, lowestTrip.currency),
-      avgPerDayLabel: formatMoney(avgPerDay, savedTrips[0].currency),
+      lowestLabel: `${hasEstimates(lowestTrip) ? "~" : ""}${formatMoney(lowestTrip.estimatedTotal, lowestTrip.currency)}`,
+      avgPerDayLabel: `${savedTrips.some(hasEstimates) ? "~" : ""}${formatMoney(avgPerDay, savedTrips[0].currency)}`,
     };
   }, [savedTrips]);
 
@@ -234,7 +234,7 @@ export function SavedTripsView({
                           </p>
                         </div>
 
-                        <div className="text-right shrink-0">
+                        <div className="shrink-0 sm:text-right">
                           <div className="t-title-3 tabular-nums font-bold">
                             {mark}
                             {formatMoney(

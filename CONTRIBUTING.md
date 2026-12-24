@@ -50,6 +50,7 @@ Welcome to the **AI-Native Learning** team repo! We use a clean `main` + `dev` +
 ## Security & Design Rules
 
 - **Never commit secrets**: keep `.env` and `.env.local` untracked. Only `.env.example` belongs in Git.
-- **Keep the poster look**: ink on paper, square edges, no glass, no shadows, no gradients, no pill around every fact. Colour comes only from a place, through the `.place` class and its `--place` colour. Use the tokens in `src/app/globals.css`.
-- **Keep it usable**: touch targets of at least `44×44 px`, contrast of at least `4.5:1` in light and dark, nothing fixed on top of content, and a deck that fits a `375×667` screen without scrolling.
+- **Follow Apple HIG**: keep Liquid Glass (`.glass` / `.glass--clear`) strictly on floating chrome, controls and badges over photos. Use the tokens in `src/app/globals.css`.
+- **Never fake a price or a source**: what nobody looked up is an estimate and is marked with "~". Hotels, flights and prices come from a price source, never from an AI model.
+- **Keep it usable**: touch targets of at least `44×44 px`, contrast of at least `4.5:1` in light and dark.
 - **Respect `AGENTS.md`**: keep Next.js 16 conventions aligned with `node_modules/next/dist/docs/`.

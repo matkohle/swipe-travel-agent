@@ -15,24 +15,19 @@ const IDEAS = 12;
 /** Beyond this share of the budget for the flight alone, little is left for the stay. */
 const MAX_FLIGHT_SHARE = 0.7;
 
-const IdeasSchema = z.object({
-  destinations: z
-    .array(
-      z.object({
-        city: z.string().min(2).max(60),
-        country: z.string().min(2).max(60),
-        iata: z
-          .string()
-          .trim()
-          .regex(/^[A-Za-z]{3}$/)
-          .transform((code) => code.toUpperCase()),
-        /** Typical price of a decent double room, only used to rank the ideas. */
-        roomNight: z.number().positive().max(5000).optional().catch(undefined),
-      })
-    )
-    .min(1),
+const IdeaSchema = z.object({
+  city: z.string().min(2).max(60),
+  country: z.string().min(2).max(60),
+  iata: z
+    .string()
+    .trim()
+    .regex(/^[A-Za-z]{3}$/)
+    .transform((code) => code.toUpperCase()),
+  /** Typical price of a decent double room, only used to rank the ideas. */
+  roomNight: z.number().positive().max(100_000).optional().catch(undefined),
 });
-export type DestinationIdea = z.infer<typeof IdeasSchema>["destinations"][number];
+export type DestinationIdea = z.infer<typeof IdeaSchema>;
+const IdeasSchema = z.object({ destinations: z.array(z.unknown()).min(1) });
 
 function buildPrompt(req: GenerateItinerariesRequest): string {
   const { brief, tasteProfile, excludeDestinations } = req;
@@ -71,12 +66,17 @@ export async function exploreDestinations(
   wanted: number
 ): Promise<DestinationIdea[]> {
   const { brief } = req;
-  const { destinations } = await askModel({
+  const answer = await askModel({
     keys,
     provider: req.preferredProvider,
     system: SYSTEM,
     turns: [{ role: "user", text: buildPrompt(req) }],
     schema: IdeasSchema,
+  });
+  // One idea without a usable airport must not cost the others.
+  const destinations = answer.destinations.flatMap((raw): DestinationIdea[] => {
+    const idea = IdeaSchema.safeParse(raw);
+    return idea.success ? [idea.data] : [];
   });
   const ideas = destinations.filter(
     (idea, index) =>

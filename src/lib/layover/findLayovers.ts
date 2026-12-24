@@ -69,7 +69,7 @@ function splitLongStop(flight: KiwiFlight, maxHours: number) {
   const stops = layoversOf(flight.outbound).filter(
     ({ hours }) => hours >= MIN_STOP_HOURS && hours <= maxHours
   );
-  return stops.length === 1 ? stops[0] : null;
+  return stops.length === 1 && stops[0].country ? stops[0] : null;
 }
 
 /**
@@ -104,7 +104,7 @@ export async function findLayovers(
   const changes = new Map<string, { place: Place; waitHours: number }>();
   for (const flight of usable) {
     for (const stop of layoversOf(flight.outbound)) {
-      if (!changes.has(stop.iata) && stop.hours < MIN_STOP_HOURS) {
+      if (!changes.has(stop.iata) && stop.country && stop.hours < MIN_STOP_HOURS) {
         changes.set(stop.iata, {
           place: findPlace(stop.iata, stop.city, stop.country),
           waitHours: stop.hours,

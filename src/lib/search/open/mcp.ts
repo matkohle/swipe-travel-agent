@@ -25,11 +25,16 @@ interface RpcReply {
   error?: unknown;
 }
 
+/** After a server could not be reached, nobody waits for it again for a while. */
+const PAUSE_AFTER_FAILURE_MS = 20_000;
+const downUntil = new Map<string, number>();
+
 const sessionIds = new Map<string, string>();
 let nextId = 0;
 
 export function forgetOpenSessions(): void {
   sessionIds.clear();
+  downUntil.clear();
 }
 
 /** An answer is plain JSON or a short event stream. */
@@ -100,6 +105,7 @@ export async function callOpenTool(
   timeoutMs: number
 ): Promise<unknown> {
   const { host } = new URL(url);
+  if ((downUntil.get(host) ?? 0) > Date.now()) throw new OpenServerError("unreachable", host);
   const signal = AbortSignal.timeout(timeoutMs);
   try {
     if (!sessionIds.has(url)) await open(url, signal);
@@ -124,6 +130,7 @@ export async function callOpenTool(
     if (error instanceof SyntaxError) throw new OpenServerError("unreadable", host);
     const isTimeout =
       error instanceof Error && /Timeout|Abort/.test(error.name);
+    downUntil.set(host, Date.now() + PAUSE_AFTER_FAILURE_MS);
     throw new OpenServerError(isTimeout ? "timeout" : "unreachable", host);
   }
 }

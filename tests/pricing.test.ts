@@ -5,16 +5,14 @@ import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts
 import { generateItineraries, rankByBudget } from "@/lib/ai/providerRouter";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
 import { loadSavedTrips, DEFAULT_TRIP_BRIEF } from "@/lib/preferences/storage";
-import { getBudgetFit } from "@/components/cardHelpers";
+import { getBudgetStatus } from "@/components/cardHelpers";
 import { getTripCost } from "@/lib/pricing/budget";
 import { estimateFlight } from "@/lib/pricing/flight";
 import { AI_PRICE_LABEL } from "@/lib/pricing/price";
 import { estimateStay } from "@/lib/pricing/stay";
-import { generateDemoStopovers } from "@/lib/stopover/demoPrices";
 import {
   ItineraryCardSchema,
   PriceSchema,
-  StopoverRequestSchema,
   type GenerateItinerariesRequest,
   type ItineraryCard,
   type Price,
@@ -27,6 +25,7 @@ const EVERY_TRIP = 100;
 
 const brief: TripBrief = {
   ...DEFAULT_TRIP_BRIEF,
+  totalBudget: undefined,
   originCity: "Frankfurt",
   originIata: "FRA",
   travelers: 1,
@@ -55,7 +54,12 @@ const pricesByCity = (cards: ItineraryCard[]) =>
     cards
       .map((card) => [
         card.destinationIata,
-        { total: card.estimatedTotal, prices: pricesOf(card) },
+        // Which stay a trip starts with follows the budget. What it costs does not.
+        [
+          card.flight.price,
+          ...(card.stayOptions ?? []).map((stay) => stay.price),
+          ...card.activities.map((activity) => activity.price),
+        ],
       ])
       .sort()
   );
@@ -104,34 +108,6 @@ describe("budget never sets a price", () => {
     } finally {
       globalThis.fetch = realFetch;
     }
-  });
-
-  test("demo stopovers ignore the budget too", async () => {
-    const run = async (totalBudget: number | undefined, travelers: number) =>
-      generateDemoStopovers(
-        StopoverRequestSchema.parse({
-          origin: { iata: "ZRH", city: "Zurich", country: "Switzerland" },
-          destination: { iata: "SIN", city: "Singapore", country: "Singapore" },
-          startDate: "2027-03-01",
-          totalNights: 14,
-          travelers,
-          totalBudget,
-          currency: "EUR",
-        })
-      );
-    const low = await run(undefined, 1);
-    const high = await run(20_000, 1);
-    assert.deepEqual(low.options, high.options);
-    assert.deepEqual(low.baseline, high.baseline);
-    assert.equal(low.checkedAt, undefined);
-    assert.equal(low.baseline?.destinationStay?.name, "Comfortable stay in Singapore");
-    // Two people share one room, so only the flights double.
-    const pair = await run(300, 2);
-    assert.equal(
-      pair.baseline?.destinationStay?.totalPrice,
-      low.baseline?.destinationStay?.totalPrice
-    );
-    assert.equal(pair.baseline?.flightPrice, (low.baseline?.flightPrice ?? 0) * 2);
   });
 });
 
@@ -224,21 +200,30 @@ describe("when little fits the budget", () => {
     assert.match(notice ?? "", /Offline demo mode\./);
     for (const card of itineraries) {
       assert.equal(card.budgetDelta, 300 - card.estimatedTotal);
-      assert.match(getBudgetFit(card) ?? "", /over your €300$/);
+      assert.equal(card.stay.comfortLevel, "simple");
+      const status = getBudgetStatus(card);
+      assert.ok(status?.isOver);
+      assert.match(status.label, /^About €[\d,]+ over budget$/);
     }
   });
 
-  test("trips that only fit with a simple stay say so", () => {
-    // Just below the cheapest trip as shown, so only the simplest stay can fit.
-    const shown = generateOfflineBatch(requestFor()).itineraries.map((card) => getTripCost(card).total);
-    const totalBudget = Math.min(...shown) - 1;
-    const { itineraries, notice } = generateOfflineBatch(
-      requestFor({ totalBudget }, 4)
-    );
-    assert.doesNotMatch(notice ?? "", new RegExp(`€${totalBudget}`)); // each card says it instead
-    for (const card of itineraries) {
-      const cost = getTripCost(card);
-      assert.ok(cost.cheapestTotal <= totalBudget && cost.total > totalBudget);
+  test("a trip starts with the best stay that keeps it near the budget", () => {
+    const levels = ["simple", "comfortable", "special"];
+    const levelAt = (totalBudget: number) =>
+      new Map(
+        generateOfflineBatch(requestFor({ totalBudget })).itineraries.map((card) => [
+          card.destinationIata,
+          levels.indexOf(card.stay.comfortLevel ?? ""),
+        ])
+      );
+    const steps = [500, 1000, 2000, 6000].map(levelAt);
+    for (const [index, step] of steps.slice(1).entries()) {
+      for (const [iata, level] of step) assert.ok(level >= steps[index].get(iata)!, iata);
+    }
+    assert.ok([...steps[3].values()].filter((level) => level === 2).length > 60);
+    // A little over is fine, as a budget is rarely exact. Much more is not.
+    for (const card of generateOfflineBatch(requestFor({ totalBudget: 1500 })).itineraries) {
+      if (card.stay.comfortLevel !== "simple") assert.ok(card.estimatedTotal <= 1650);
     }
   });
 

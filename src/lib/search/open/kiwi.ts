@@ -116,7 +116,8 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
         } catch (error) {
           if (!(error instanceof OpenServerError)) throw error;
           failure = error;
-          if (error.reason === "timeout") break;
+          // Only the hiccup it answers with itself is worth another try.
+          if (error.reason !== "refused") break;
         }
       }
       throw failure;

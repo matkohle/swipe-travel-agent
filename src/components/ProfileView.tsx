@@ -196,7 +196,8 @@ export function ProfileView({
             <h2 className="t-headline truncate">{user.name}</h2>
             <p className="t-footnote t-secondary truncate">{user.email}</p>
             <p className="t-caption-1 t-secondary mt-0.5 tabular-nums">
-              {tasteProfile.totalSwipes} swipes · {savedCount} saved trips
+              {tasteProfile.totalSwipes} {tasteProfile.totalSwipes === 1 ? "swipe" : "swipes"} ·{" "}
+              {savedCount} saved {savedCount === 1 ? "trip" : "trips"}
             </p>
           </div>
         </div>
@@ -251,7 +252,7 @@ export function ProfileView({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectSection(item.id)}
-              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5 max-[520px]:px-1"
+              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5 whitespace-nowrap max-[520px]:px-1 max-[520px]:text-[0.8125rem]"
             >
               <Icon className="h-4 w-4 shrink-0 max-[520px]:hidden" strokeWidth={2} aria-hidden="true" />
               <span>{item.label}</span>

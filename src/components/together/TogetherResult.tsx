@@ -9,7 +9,6 @@ import { DepartureQuestion } from "@/components/together/DepartureQuestion";
 import { SendLink } from "@/components/together/SendLink";
 import { StepHeading } from "@/components/together/TogetherScreen";
 import { formatPrice } from "@/lib/pricing/price";
-import { placeColor } from "@/lib/constants/images";
 import { loadSavedTrips } from "@/lib/preferences/storage";
 import { isKept, keepTrip, rememberStart } from "@/lib/together/device";
 import { matchAnswers, type SharedRound } from "@/lib/together/link";
@@ -143,7 +142,6 @@ export function TogetherResult({
             <li
               key={place.card.id}
               className="apple-card flex min-w-0 flex-col overflow-hidden"
-              style={{ "--place": placeColor(place.card) } as React.CSSProperties}
             >
               <PlacePhoto card={place.card} width={1280} className="aspect-[4/3] w-full" />
               <div className="px-4 pt-2">
@@ -179,7 +177,6 @@ export function TogetherResult({
               <li
                 key={place.card.id}
                 className="apple-card flex min-w-0 items-center gap-2 overflow-hidden pr-2"
-                style={{ "--place": placeColor(place.card) } as React.CSSProperties}
               >
                 <button
                   type="button"

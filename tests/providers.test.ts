@@ -30,6 +30,10 @@ import {
 import type { FlightSearchSpec } from "@/types/travel";
 import { fakeFetch, fixture } from "./helpers/fakeProviders";
 
+/** Calls that use up someone's searches. Kiwi.com, asked afterwards, is free. */
+const paid = (calls: Array<{ url: URL }>) =>
+  calls.filter(({ url }) => url.host !== "mcp.kiwi.com").length;
+
 const leg = (originIata: string, destinationIata: string, date: string) => ({
   originIata,
   destinationIata,
@@ -96,11 +100,11 @@ describe("provider errors", () => {
     const session = new SearchSession();
     const keys = resolveEffectiveTravelKeys({ serpApiKey: "k" });
     assert.equal(await findLiveFlight(session, keys, roundTrip), null);
-    assert.equal(calls.length, 1);
+    assert.equal(paid(calls), 1);
     assert.match(session.issues[0], /SerpApi did not accept the API key/);
     // Later lookups in the same search do not call the provider again.
     await findLiveFlight(session, keys, oneWay);
-    assert.equal(calls.length, 1);
+    assert.equal(paid(calls), 1);
   });
 
   test("temporary failures are retried once; timeouts are not", async () => {
@@ -127,7 +131,7 @@ describe("provider errors", () => {
       searchApiKey: "k2",
     });
     assert.equal(await findLiveFlight(session, keys, roundTrip), null);
-    assert.equal(calls.length, 1);
+    assert.equal(paid(calls), 1);
     assert.match(session.issues[0], /found no suitable flights/);
   });
 
