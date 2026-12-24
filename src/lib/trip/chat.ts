@@ -71,6 +71,8 @@ const SYSTEM = `You help with one planned trip in the travel app Drift. Answer i
 Rules:
 - Hotels, flights and their prices come only from the lists Drift gives you. Never name a hotel, airline or price that is not in them. If you need hotels or a nonstop flight that are not listed yet, set "lookUp" and leave "change" empty: Drift searches and asks you again.
 - "hotel" and "showHotels" use the numbers of the hotel list. Use "showHotels" to compare and "change.hotel" only if the traveller chose one.
+- If the traveller wants more, other, better, cheaper or closer hotels, always set "lookUp.hotels", even if some hotels are listed already.
+- Write every price with its currency.
 - Change only what was asked for. With "nights" or "startDate" Drift looks up all prices again. If you change the length or the plan, give all days in "days".
 - For another destination, say that a new search finds it, and do not change this trip.
 - You may answer general questions about the place from your own knowledge. Say when you are not sure, and never present opening hours or prices of sights as checked.
@@ -103,8 +105,8 @@ const describeHotels = (hotels: StaySummary[]) =>
     name: hotel.name,
     ...(hotel.rating ? { rating: `${hotel.rating}/${hotel.ratingOutOf ?? 5}` } : {}),
     where: hotel.neighborhood,
-    priceForStay: hotel.price.amount,
-    perNight: hotel.nightlyRate,
+    priceForStay: `${hotel.price.amount} ${hotel.price.currency}`,
+    perNight: `${hotel.nightlyRate} ${hotel.price.currency}`,
     seller: hotel.seller,
     notes: hotel.badges,
   }));
@@ -221,6 +223,17 @@ export function withPlan(card: ItineraryCard, days: DayPlan[] | null): Itinerary
   return withNewTotals({ ...card, dayByDay: plan, activities }, card);
 }
 
+const HOTEL_WORDS = /hotel|hostel|airbnb|apartment|stay|accommodation|unterkunft|wohnung/i;
+const MORE_WORDS =
+  /more|other|another|better|cheap|compar|search|find|closer|near|alternativ|mehr|ander|besser|günstig|billig|vergleich|such|näher/i;
+
+/** Some models answer from the short list although the traveller asked for others. */
+export const asksForOtherHotels = (text: string): boolean =>
+  HOTEL_WORDS.test(text) && MORE_WORDS.test(text);
+
+/** Hotels to show when the model looked some up and then forgot to name them. */
+const HOTELS_TO_SHOW = 4;
+
 /** Answers one message about a trip and changes the trip if that was asked for. */
 export async function chatAboutTrip(params: {
   card: ItineraryCard;
@@ -232,6 +245,7 @@ export async function chatAboutTrip(params: {
   let hotels = listed(card);
   let nonstop: FlightSummary | null | undefined;
 
+  let isLookedUp = false;
   const ask = () =>
     askModel({
       keys,
@@ -245,20 +259,32 @@ export async function chatAboutTrip(params: {
           : nonstop
             ? `Nonstop flight: ${nonstop.airline}, ${nonstop.price.amount} ${card.currency}`
             : "Nonstop flight: none found for these dates",
+        isLookedUp
+          ? 'Drift has just searched for the last message. The lists above are the result. Give the final answer now: name what was found, use "showHotels" for hotels to compare, set "takeNonstopFlight" if the traveller wants a nonstop flight and one was found, say so if nothing was found, and do not set "lookUp".'
+          : "",
       ].join("\n\n"),
       turns,
       schema: TripAnswerSchema,
     });
 
   let answer = await ask();
-  const { lookUp } = answer;
-  if (lookUp?.hotels || lookUp?.nonstopFlight) {
+  const question = turns.at(-1)?.text ?? "";
+  const lookUp =
+    answer.lookUp?.hotels || answer.lookUp?.nonstopFlight
+      ? answer.lookUp
+      : !answer.change?.hotel && !answer.change?.nights && asksForOtherHotels(question)
+        ? { hotels: {} }
+        : null;
+  if (lookUp) {
     try {
       const [foundHotels, foundFlight] = await Promise.all([
         lookUp.hotels ? lookUpHotels(card, lookUp.hotels) : hotels,
         lookUp.nonstopFlight ? lookUpNonstop(card) : undefined,
       ]);
-      hotels = foundHotels;
+      hotels = [
+        ...foundHotels,
+        ...hotels.filter(({ name }) => !foundHotels.some((hotel) => hotel.name === name)),
+      ];
       nonstop = foundFlight;
     } catch (error) {
       if (!(error instanceof OpenServerError)) throw error;
@@ -267,7 +293,11 @@ export async function chatAboutTrip(params: {
         hotels: [],
       };
     }
+    isLookedUp = true;
     answer = await ask();
+    if (lookUp.hotels && !answer.showHotels?.length && !answer.change?.hotel) {
+      answer.showHotels = hotels.slice(0, HOTELS_TO_SHOW).map((_, index) => index + 1);
+    }
   }
 
   const hotelAt = (number: number | null | undefined) =>

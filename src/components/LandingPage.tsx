@@ -55,7 +55,7 @@ export function LandingPage(signIn: GoogleSignInProps) {
         className="sticky top-0 z-30 px-3"
         style={{ paddingTop: "max(10px, env(safe-area-inset-top))" }}
       >
-        <div className="glass-bar mx-auto flex min-h-[60px] w-full max-w-[1060px] items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2">
+        <div className="glass-bar mx-auto flex min-h-[60px] w-full max-w-[1060px] min-[1280px]:max-w-[1240px] items-center justify-between gap-3 rounded-full py-2 pl-4 pr-2">
           <DriftLogo size="sm" />
           <button
             type="button"
@@ -68,7 +68,7 @@ export function LandingPage(signIn: GoogleSignInProps) {
         </div>
       </header>
 
-      <main className="mx-auto w-full max-w-[1060px] px-4 pb-12">
+      <main className="mx-auto w-full max-w-[1060px] min-[1280px]:max-w-[1272px] px-4 pb-12">
         <section className="pt-12 text-center sm:pt-16">
           <h1
             className="mx-auto max-w-[14ch] font-bold tracking-tight"

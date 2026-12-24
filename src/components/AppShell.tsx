@@ -248,7 +248,7 @@ export function AppShell({
       >
         {/* Desktop Floating Glass Bar (>= 900px) */}
         <header
-          className="glass-bar mx-auto hidden min-[900px]:flex max-w-[1060px] items-center justify-between gap-3 rounded-full px-3 py-1.5"
+          className="glass-bar mx-auto hidden min-[900px]:flex max-w-[1060px] min-[1080px]:max-w-[1320px] min-[1700px]:max-w-[1560px] items-center justify-between gap-3 rounded-full px-3 py-1.5"
           aria-label="Primary navigation"
         >
           {/* Left: DriftLogo */}
@@ -528,7 +528,7 @@ export function AppShell({
 
       {/* Main Content Layer */}
       <main
-        className="flex-1 w-full max-w-[820px] mx-auto px-4 pt-4 sm:px-6 min-[900px]:py-6"
+        className="flex-1 w-full max-w-[820px] min-[900px]:max-w-[1108px] min-[1080px]:max-w-[1368px] min-[1700px]:max-w-[1608px] mx-auto px-4 pt-4 sm:px-6 min-[900px]:py-6"
         style={{
           paddingBottom: "calc(env(safe-area-inset-bottom) + 104px)",
         }}

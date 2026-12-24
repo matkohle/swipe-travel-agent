@@ -3,7 +3,7 @@
 import React, { useEffect, useState } from "react";
 import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { X } from "lucide-react";
-import { PlacePhoto } from "@/components/PlacePhoto";
+import { cardPhoto, photoAtWidth } from "@/lib/constants/images";
 import {
   formatDateRange,
   getActivitiesTotal,
@@ -16,20 +16,22 @@ import { formatMoney, type ItineraryCard } from "@/types/travel";
 
 const SLIDE_MS = 3800;
 
-interface Slide {
+export interface RevealSlide {
   eyebrow: string;
   title: string;
   detail: string;
+  /** Behind the text. Without one the slide has a plain colour. */
+  photoUrl?: string;
 }
 
-function slidesOf(card: ItineraryCard): Slide[] {
+export function slidesOfTrip(card: ItineraryCard): RevealSlide[] {
   const { flight, stay } = card;
   const total = Math.round(
     flight.price.amount + stay.price.amount + getActivitiesTotal(card)
   );
   const people = card.travelers === 1 ? "1 traveler" : `${card.travelers} travelers`;
   const highlight = card.dayByDay.find((day) => day.activityIds.length > 0) ?? card.dayByDay[0];
-  return [
+  const slides: RevealSlide[] = [
     { eyebrow: "Your next trip is…", title: card.destinationCity, detail: card.destinationCountry },
     {
       eyebrow: "The mood",
@@ -59,12 +61,22 @@ function slidesOf(card: ItineraryCard): Slide[] {
     },
     { eyebrow: `Day ${highlight.day}`, title: highlight.title, detail: highlight.summary },
   ];
+  return slides.map((slide) => ({ ...slide, photoUrl: cardPhoto(card).url }));
 }
 
-/** A trip told in a few full-screen slides. Tap right or left to move, or let it play. */
-export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: () => void }) {
+/** Something told in a few full-screen slides. Tap right or left to move, or let it play. */
+export function Reveal({
+  label,
+  slides,
+  lastButton = "See the full plan",
+  onClose,
+}: {
+  label: string;
+  slides: RevealSlide[];
+  lastButton?: string;
+  onClose: () => void;
+}) {
   const isCalm = Boolean(useReducedMotion());
-  const slides = slidesOf(card);
   const [index, setIndex] = useState(0);
   const isLast = index === slides.length - 1;
   const slide = slides[index];
@@ -93,18 +105,39 @@ export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: ()
     <div
       role="dialog"
       aria-modal="true"
-      aria-label={`${card.destinationCity}, your trip in a few pictures`}
+      aria-label={label}
       className="fixed inset-0 z-[70] overflow-hidden text-white"
       style={{ background: "#000000" }}
     >
-      <motion.div
-        className="absolute inset-0"
-        initial={false}
-        animate={isCalm ? {} : { scale: 1 + index * 0.05 }}
-        transition={{ duration: SLIDE_MS / 1000, ease: "linear" }}
-      >
-        <PlacePhoto card={card} width={1280} className="h-full w-full" />
-      </motion.div>
+      <AnimatePresence>
+        <motion.div
+          key={slide.photoUrl ?? "plain"}
+          className="absolute inset-0"
+          initial={{ opacity: 0 }}
+          animate={{ opacity: 1 }}
+          exit={{ opacity: 0 }}
+          transition={{ duration: isCalm ? 0 : 0.6 }}
+          style={{ background: "linear-gradient(150deg, #0a84ff, #0b2a5b)" }}
+        >
+          {slide.photoUrl && (
+            <motion.img
+              src={photoAtWidth(slide.photoUrl, 1280)}
+              alt=""
+              onError={(event) => {
+                // The size may not exist. The original always does.
+                const image = event.currentTarget;
+                if (slide.photoUrl && image.src !== slide.photoUrl) image.src = slide.photoUrl;
+                else image.style.visibility = "hidden";
+              }}
+              draggable={false}
+              className="h-full w-full object-cover"
+              initial={false}
+              animate={isCalm ? {} : { scale: 1 + (index % 6) * 0.05 }}
+              transition={{ duration: SLIDE_MS / 1000, ease: "linear" }}
+            />
+          )}
+        </motion.div>
+      </AnimatePresence>
       <div
         aria-hidden="true"
         className="absolute inset-0"
@@ -133,9 +166,9 @@ export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: ()
         style={{ paddingTop: "max(12px, env(safe-area-inset-top))" }}
       >
         <div className="flex gap-1.5" aria-hidden="true">
-          {slides.map(({ eyebrow }, i) => (
+          {slides.map((_, i) => (
             <span
-              key={eyebrow}
+              key={i}
               className="h-[3px] flex-1 overflow-hidden rounded-full"
               style={{ background: "rgba(255,255,255,0.35)" }}
             >
@@ -198,12 +231,22 @@ export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: ()
                 className="pointer-events-auto apple-btn mt-4"
                 style={{ background: "#ffffff", color: "#000000" }}
               >
-                See the full plan
+                {lastButton}
               </button>
             )}
           </motion.div>
         </AnimatePresence>
       </div>
     </div>
+  );
+}
+
+export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: () => void }) {
+  return (
+    <Reveal
+      label={`${card.destinationCity}, your trip in a few pictures`}
+      slides={slidesOfTrip(card)}
+      onClose={onClose}
+    />
   );
 }

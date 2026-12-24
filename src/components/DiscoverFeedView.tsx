@@ -45,6 +45,12 @@ const DISCOVER_FILTERS: Array<{ id: DiscoverFilter; label: string }> = [
   { id: "hidden-gems", label: "Hidden Gems" },
 ];
 
+/**
+ * On wide screens a page of eight fills three rows of three, as one card takes two places:
+ * first on the left, on the next page on the right.
+ */
+const isLead = (index: number) => index % 16 === 0 || index % 16 === 9;
+
 export function DiscoverFeedView({
   cards,
   activeFilter,
@@ -102,7 +108,7 @@ export function DiscoverFeedView({
 
       {/* Quick Filter Chips */}
       <div
-        className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1"
+        className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 min-[1080px]:flex-wrap"
         role="tablist"
         aria-label="Filter discover feed"
       >
@@ -170,15 +176,17 @@ export function DiscoverFeedView({
         </div>
       ) : (
         <div className="space-y-4">
-          {cards.map((card) => {
+          <div className="grid grid-cols-1 gap-4 min-[760px]:grid-cols-2 min-[1080px]:grid-cols-3 min-[1080px]:gap-5">
+          {cards.map((card, index) => {
             const isSaved = savedCityKeys.has(
               card.destinationCity.trim().toLowerCase()
             );
 
             return (
+              <div key={card.id} className={isLead(index) ? "min-[1080px]:col-span-2" : ""}>
               <ItineraryCardView
-                key={card.id}
                 card={card}
+                layout={isLead(index) ? "lead" : "tile"}
                 onOpenDetails={() => onOpenDetails(card)}
                 showTapHint={false}
                 footerSlot={
@@ -238,8 +246,10 @@ export function DiscoverFeedView({
                   </div>
                 }
               />
+              </div>
             );
           })}
+          </div>
 
           {hasMore && (
             <div className="pt-1 flex justify-center">
