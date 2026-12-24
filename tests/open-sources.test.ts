@@ -310,19 +310,38 @@ describe("a stop on the way", () => {
     assert.deepEqual(muscat.choices.map(({ price }) => price), [250, 290, 330]);
   });
 
-  test("looks closer when the cheapest flights do not go together", async () => {
+  test("asks for onward flights on the days that go with the first flight", async () => {
     const asked: string[] = [];
-    const late = flight(90, ["MCT", "MUC"], ["2027-03-18T09:00:00", "2027-03-18T14:00:00"]);
-    const next = flight(140, ["MCT", "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"]);
     const result = await findLayovers(request, perPair(async ({ from, to, departure, latestDeparture }) => {
       if (from === "SIN" && to === "MUC") return [through];
       if (to === "MCT") return [flight(150, ["SIN", "MCT"], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"])];
       if (from !== "MCT") return [];
       asked.push(`${departure}..${latestDeparture}`);
-      return latestDeparture === "2027-03-18" ? [late] : [next];
+      return [flight(140, ["MCT", "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"])];
     }));
-    assert.ok(asked.includes("2027-03-10..2027-03-12"), asked.join(" "));
+    // Landing on 9 March at 9:00, a visit ends between 10 March, 3:00, and 12 March, 9:00.
+    assert.deepEqual(asked, ["2027-03-10..2027-03-12"]);
     assert.equal(result!.options.find(({ stop }) => stop.iata === "MCT")?.choices[0].price, 290);
+  });
+
+  test("finds one ticket that waits long enough on the way", async () => {
+    const waits: Array<KiwiSearch["waitHours"]> = [];
+    const long = flight(340, ["SIN", "AUH", "MUC"], [
+      "2027-03-10T10:00:00", "2027-03-10T14:00:00", "2027-03-11T09:00:00", "2027-03-11T14:00:00",
+    ]);
+    const short = flight(320, ["SIN", "AUH", "MUC"], [
+      "2027-03-10T10:00:00", "2027-03-10T14:00:00", "2027-03-10T19:00:00", "2027-03-10T23:00:00",
+    ]);
+    const result = await findLayovers(request, async ({ from, to, waitHours }) => {
+      if (waitHours) waits.push(waitHours);
+      if (from !== "SIN" || to !== "MUC") return [];
+      return waitHours ? [short, long] : [through];
+    });
+    assert.deepEqual(waits, [[18, 72]]);
+    assert.equal(result!.options.length, 1);
+    const [{ stop, choices }] = result!.options;
+    assert.equal(stop.iata, "AUH");
+    assert.deepEqual(choices.map(({ hours, tickets, extraCost }) => [hours, tickets.length, extraCost]), [[19, 1, 23]]);
   });
 
   test("tells about each city as soon as it is known", async () => {
@@ -360,23 +379,47 @@ describe("a stop on the way", () => {
     assert.ok(asked.has("PVG"));
   });
 
-  test("many cities share a search, so that few answers are enough", async () => {
-    let searches = 0;
-    const result = await findLayovers(request, async (search) => {
-      searches += 1;
-      if (search.from === "SIN" && search.to === "MUC") return [through];
-      const codes = (search.from === "SIN" ? search.to : search.from).split(",");
-      return codes.flatMap((code) =>
-        search.from === "SIN"
-          ? [flight(150, ["SIN", code], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"])]
-          : [
-              flight(180, [code, "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"]),
-              flight(190, [code, "MUC"], ["2027-03-11T12:00:00", "2027-03-11T17:00:00"]),
-            ]
-      );
+  test("after two answers, every further one brings another city", async () => {
+    let answers = 0;
+    const citiesAfter: number[] = [];
+    await findLayovers(
+      request,
+      async (search) => {
+        await new Promise((resolve) => setTimeout(resolve, 1));
+        answers += 1;
+        if (search.waitHours) return [];
+        if (search.from === "SIN" && search.to === "MUC") return [through];
+        if (search.from === "SIN") {
+          return search.to.split(",").map((code) =>
+            flight(150, ["SIN", code], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"])
+          );
+        }
+        // Kiwi.com returns only the cheapest flights, which can all be on the last days.
+        const day = search.latestDeparture!;
+        return [flight(180, [search.from, "MUC"], [`${day}T06:00:00`, `${day}T11:00:00`])];
+      },
+      ({ options }) => (citiesAfter[answers] = options.length)
+    );
+    const needed = citiesAfter.findIndex((count) => count >= 8);
+    // The way without a stop, first flights to all cities, long waits, then one per city. The
+    // cities where flights change planes need one more answer for their own first flights.
+    assert.ok(needed > 0 && needed <= 13, `${needed} answers for 8 cities`);
+  });
+
+  test("a phone that stops the page for minutes does not end the search", async (context) => {
+    context.mock.timers.enable({ apis: ["setTimeout", "setInterval", "Date"] });
+    let wakeUp = () => {};
+    const isAwake = new Promise<void>((resolve) => (wakeUp = resolve));
+    const running = findLayovers(request, async (search) => {
+      // Only the way without a stop is known when the screen goes dark.
+      if (search.from !== "SIN" || search.to !== "MUC") await isAwake;
+      return fake(search);
     });
-    assert.ok(result!.options.length >= 8, `${result!.options.length} cities`);
-    assert.ok(searches <= 14, `${searches} searches`);
+    await new Promise((resolve) => setImmediate(resolve));
+    // On waking up the clock jumps, and every timer that is overdue runs at once.
+    context.mock.timers.tick(10 * 60_000);
+    wakeUp();
+    assert.equal((await running)!.options[0]?.stop.iata, "MCT");
   });
 
   test("a flight to another airport of the city counts for that city", async () => {

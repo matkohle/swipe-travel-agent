@@ -18,6 +18,7 @@ import { StepperRow } from "@/components/StepperRow";
 import { RouteMap, type MapStop } from "@/components/RouteMap";
 import { Reveal, type RevealSlide } from "@/components/TripReveal";
 import { useIsWide } from "@/lib/browser/useIsWide";
+import { useScreenAwake } from "@/lib/browser/useScreenAwake";
 import { destinationByIata, destinationByName } from "@/data/destinations";
 import { buildGoogleFlightsTfsUrl } from "@/lib/booking/googleFlightsTfs";
 import { photoAtWidth } from "@/lib/constants/images";
@@ -728,6 +729,7 @@ export function LayoverView({
     [last]
   );
   const abortRef = useRef<AbortController | null>(null);
+  useScreenAwake(state.status === "loading" || (state.status === "ready" && !state.isDone));
 
   useEffect(() => () => abortRef.current?.abort(), []);
   useEffect(() => {
@@ -834,7 +836,8 @@ export function LayoverView({
           <p className="t-subhead font-semibold">Looking at every day in your window…</p>
           <p className="t-footnote t-secondary max-w-[36ch]">
             Drift checks up to twelve cities on the way and shows each as soon as it has a price.
-            Kiwi.com often needs several tries, so this can take a minute or more.
+            Kiwi.com often needs several tries, so this can take a minute or more. If you open
+            another app, the search goes on when you come back.
           </p>
         </div>
       )}

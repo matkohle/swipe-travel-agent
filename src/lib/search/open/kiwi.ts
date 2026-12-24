@@ -1,6 +1,7 @@
 import { z } from "zod";
 import { sanitizeExternalUrl } from "@/lib/booking/links";
 import { createQueue, createSharedCache, pause } from "@/lib/search/open/cache";
+import { startRunningClock } from "@/lib/search/open/clock";
 import { callOpenTool, isResting, OpenServerError } from "@/lib/search/open/mcp";
 import type { Currency } from "@/types/travel";
 
@@ -10,11 +11,10 @@ const TIMEOUT_MS = 15_000;
 /** Slow answers are common on busy days, and cutting them off means asking again. */
 const PATIENT_TIMEOUT_MS = 30_000;
 /**
- * The server often answers "Something went wrong" within half a second and succeeds a
- * moment later. Measured on 24 December 2026: for minutes every try succeeds, then only one
- * every five to seven seconds, whatever is asked. Asking 86 times in 27 seconds brought four
- * answers, asking 18 times brought four as well. So Drift asks calmly, and a good result
- * must need few answers.
+ * The server lets only some requests through and answers "Something went wrong" to the
+ * others within half a second. Measured on 24 and 25 December 2026: at best one answer every
+ * two seconds, often one every four to seven, however often it is asked and also after a
+ * rest. So Drift asks calmly, and a good result must need few answers.
  */
 const TRIES = 60;
 /** Wait before the next try, and between any two requests. Tests set it to nothing. */
@@ -76,8 +76,15 @@ export interface KiwiSearch {
   nonstopOnly?: boolean;
   /** Only the cheapest flight to each destination, instead of the cheapest of all. */
   onePerCity?: boolean;
+  /**
+   * One ticket that waits this many hours on the way, at least and at most. Flights that
+   * do not wait at all may come back as well.
+   */
+  waitHours?: [number, number];
   /** How long to keep trying, even while the server is given a rest. */
   patienceMs?: number;
+  /** Goes ahead of searches that wait in line, because others depend on its answer. */
+  isUrgent?: boolean;
   /** Stops trying once nobody wants the answer any more. */
   signal?: AbortSignal;
 }
@@ -89,7 +96,8 @@ export const clearKiwiCache = () => cache.clear();
 let nextTurnAt = 0;
 /** Keeps a distance between requests, whoever makes them. */
 async function takeTurn(): Promise<void> {
-  const now = Date.now();
+  // Unlike the time of day, this never jumps back.
+  const now = performance.now();
   const turnAt = Math.max(now, nextTurnAt);
   nextTurnAt = turnAt + retryPace.gapMs;
   if (turnAt > now) await pause(turnAt - now);
@@ -127,6 +135,9 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
     ...(search.returnDate ? { returnDate: toKiwiDate(search.returnDate) } : {}),
     ...(search.nonstopOnly ? { max_sector_stopovers: 0 } : {}),
     ...(search.onePerCity ? { one_for_city: true } : {}),
+    ...(search.waitHours
+      ? { stopover_from: search.waitHours[0], stopover_to: search.waitHours[1] }
+      : {}),
     adults: search.travelers,
     currency: search.currency,
     // Connections the traveller would have to manage alone are never suggested silently.
@@ -138,35 +149,40 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
       let failure: unknown;
       const reasons: string[] = [];
       const timeoutMs = search.patienceMs ? PATIENT_TIMEOUT_MS : TIMEOUT_MS;
-      const giveUpAt = Date.now() + (search.patienceMs ?? PATIENCE_MS);
-      for (let attempt = 0; attempt < TRIES && Date.now() < giveUpAt; attempt += 1) {
-        if (attempt > 0) {
-          const { firstMs, stepMs, maxMs } = retryPace;
-          await pause(Math.min(maxMs, firstMs + attempt * stepMs));
-        }
-        if (!isResting(KIWI_URL)) await takeTurn();
-        if (search.signal?.aborted) throw new OpenServerError("stopped", "mcp.kiwi.com");
-        try {
-          const raw = await callOpenTool(KIWI_URL, "search-flight", args, timeoutMs);
-          return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
-        } catch (error) {
-          if (!(error instanceof OpenServerError)) throw error;
-          // A limit explains the rest that follows it, so it is what the caller hears about.
-          if (!(failure instanceof OpenServerError && failure.reason === "limited")) failure = error;
-          reasons.push(error.reason);
-          if (error.reason === "paused") {
-            // Someone looking at one price should not wait for a server that is down.
-            if (!search.patienceMs) break;
-            await pause(retryPace.pausedMs);
+      const patienceMs = search.patienceMs ?? PATIENCE_MS;
+      const clock = startRunningClock();
+      try {
+        for (let attempt = 0; attempt < TRIES && clock.elapsedMs() < patienceMs; attempt += 1) {
+          if (attempt > 0) {
+            const { firstMs, stepMs, maxMs } = retryPace;
+            await pause(Math.min(maxMs, firstMs + attempt * stepMs));
+          }
+          if (!isResting(KIWI_URL)) await takeTurn();
+          if (search.signal?.aborted) throw new OpenServerError("stopped", "mcp.kiwi.com");
+          try {
+            const raw = await callOpenTool(KIWI_URL, "search-flight", args, timeoutMs);
+            return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
+          } catch (error) {
+            if (!(error instanceof OpenServerError)) throw error;
+            // A limit explains the rest that follows it, so it is what the caller hears about.
+            if (!(failure instanceof OpenServerError && failure.reason === "limited")) failure = error;
+            reasons.push(error.reason);
+            if (error.reason === "paused") {
+              // Someone looking at one price should not wait for a server that is down.
+              if (!search.patienceMs) break;
+              await pause(retryPace.pausedMs);
+            }
           }
         }
+      } finally {
+        clock.stop();
       }
       const counts = [...new Set(reasons)].map(
         (reason) => `${reasons.filter((other) => other === reason).length}x ${reason}`
       );
       console.warn(`[kiwi] ${search.from}-${search.to} gave up: ${counts.join(", ")}`);
       throw failure;
-    })
+    }, search.isUrgent)
   );
 }
 

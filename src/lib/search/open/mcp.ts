@@ -3,6 +3,8 @@
  * like Drift. No key and no account. Only the figures are read: texts in an answer
  * that tell an assistant how to behave are never used.
  */
+import { pause } from "@/lib/search/open/cache";
+
 const PROTOCOL_VERSION = "2025-06-18";
 const IS_BROWSER = typeof window !== "undefined";
 
@@ -140,16 +142,23 @@ function refusal(response: Response, host: string): OpenServerError {
 }
 
 const GREETING_TIMEOUT_MS = 10_000;
+/** A phone loses its connection for a moment now and then. */
+const GREETING_TRIES = 3;
+const GREETING_PAUSE_MS = 300;
 
 /** False if nothing gets through to a server from here. A slow or unwilling one counts as reached. */
 export async function canReach(url: string): Promise<boolean> {
   if (sessionIds.has(url)) return true;
-  try {
-    await greet(url, AbortSignal.timeout(GREETING_TIMEOUT_MS));
-    return true;
-  } catch (error) {
-    return !(error instanceof TypeError);
+  for (let attempt = 1; attempt <= GREETING_TRIES; attempt += 1) {
+    try {
+      await greet(url, AbortSignal.timeout(GREETING_TIMEOUT_MS));
+      return true;
+    } catch (error) {
+      if (!(error instanceof TypeError)) return true;
+      if (attempt < GREETING_TRIES) await pause(attempt * GREETING_PAUSE_MS);
+    }
   }
+  return false;
 }
 
 /** Whether a server is given a rest, so that a call would fail without asking it. */

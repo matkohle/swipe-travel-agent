@@ -6,6 +6,7 @@ import {
   type LayoverResponse,
 } from "@/lib/layover/types";
 import { KIWI_URL, searchKiwi } from "@/lib/search/open/kiwi";
+import { pause } from "@/lib/search/open/cache";
 import { canReach, OpenServerError } from "@/lib/search/open/mcp";
 
 /** Its message can be shown as it is. */
@@ -29,41 +30,66 @@ async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<stri
   if (rest.trim()) yield rest;
 }
 
-async function searchThroughDrift(
+const CONNECTION_TRIES = 3;
+const CONNECTION_PAUSE_MS = 500;
+
+/** Reads one streamed answer. False if the connection ended before the search did. */
+async function readFromDrift(
   request: LayoverRequest,
   signal: AbortSignal,
   onUpdate: OnUpdate
-): Promise<void> {
-  const response = await fetch("/api/layovers", {
-    method: "POST",
-    headers: { "Content-Type": "application/json" },
-    body: JSON.stringify(request),
-    signal,
-  }).catch(() => {
-    throw new LayoverSearchError("Could not reach Drift. Check your connection.");
-  });
+): Promise<boolean> {
+  let response: Response;
+  try {
+    response = await fetch("/api/layovers", {
+      method: "POST",
+      headers: { "Content-Type": "application/json" },
+      body: JSON.stringify(request),
+      signal,
+    });
+  } catch {
+    return false;
+  }
   if (!response.ok || !response.body) {
     const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
     throw new LayoverSearchError(
       typeof body?.error === "string" ? body.error : "That did not work. Please try again."
     );
   }
-  let last: LayoverResponse | undefined;
   try {
     for await (const line of readLines(response.body)) {
       const update = LayoverUpdateSchema.safeParse(JSON.parse(line));
       if (!update.success) continue;
       if ("error" in update.data) throw new LayoverSearchError(update.data.error);
-      last = update.data.result;
-      onUpdate(last, update.data.isDone);
-      if (update.data.isDone) return;
+      onUpdate(update.data.result, update.data.isDone);
+      if (update.data.isDone) return true;
     }
   } catch (error) {
     if (error instanceof LayoverSearchError) throw error;
   }
-  // The connection ended early. What was found so far is still right.
-  if (!last) throw new LayoverSearchError("That did not work. Please try again.");
-  onUpdate(last, true);
+  return false;
+}
+
+async function searchThroughDrift(
+  request: LayoverRequest,
+  signal: AbortSignal,
+  onUpdate: OnUpdate
+): Promise<void> {
+  let best: LayoverResponse | undefined;
+  // A phone that locks itself cuts the connection. The server remembers the answers it got,
+  // so asking again goes on from there.
+  for (let attempt = 1; attempt <= CONNECTION_TRIES && !signal.aborted; attempt += 1) {
+    if (attempt > 1) await pause(CONNECTION_PAUSE_MS);
+    const isDone = await readFromDrift(request, signal, (result, isLast) => {
+      // A new connection starts from the beginning and must not take cities away.
+      if (!best || result.options.length >= best.options.length) best = result;
+      onUpdate(best, isLast);
+    });
+    if (isDone) return;
+  }
+  if (!best) throw new LayoverSearchError("Could not reach Drift. Check your connection.");
+  // What was found so far is still right.
+  onUpdate(best, true);
 }
 
 /**
