@@ -31,8 +31,8 @@ export function TasteProfileView({
   const [isConfirming, setIsConfirming] = useState(false);
   const { totalSwipes, rightSwipes, leftSwipes } = tasteProfile;
   const rows = [
-    { label: "You save", words: tasteInsights.liked.slice(0, 4) },
-    { label: "You pass on", words: tasteInsights.avoided.slice(0, 4) },
+    { label: "You like more", words: tasteInsights.liked.slice(0, 4) },
+    { label: "You like less", words: tasteInsights.avoided.slice(0, 4) },
     { label: "Climate", words: tasteInsights.climates.slice(0, 2) },
     { label: "Pace", words: tasteInsights.paces.slice(0, 1) },
     {

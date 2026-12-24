@@ -129,7 +129,7 @@ const SIGN_IN_STARTED_KEY = "drift:sign-in-started";
 /** Drift opens for a visitor when the session check takes longer than this. */
 const SESSION_CHECK_TIMEOUT_MS = 8000;
 
-const PASS_PROMPT_DURATION_MS = 5000;
+const PASS_PROMPT_DURATION_MS = 15_000;
 const PREFETCH_THRESHOLD = 2;
 const BATCH_SIZE = 4;
 

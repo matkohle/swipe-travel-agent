@@ -8,7 +8,7 @@ import {
   describeCardPrice,
   formatDateRange,
   formatItinerarySummaryText,
-  getBudgetFit,
+  describeBudgetFit,
   getPriceRanges,
 } from "@/components/cardHelpers";
 import { placeColor } from "@/lib/constants/images";
@@ -94,7 +94,7 @@ export function SavedTripsView({
       ) : (
         <ul className="grid gap-4 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3">
           {savedTrips.map((card) => {
-            const budgetFit = getBudgetFit(card);
+            const budgetFit = describeBudgetFit(card);
             const isCopied = copiedId === card.id;
             return (
               <li key={card.id} className="min-w-0">
