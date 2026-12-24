@@ -42,6 +42,8 @@ export interface StaySearch {
   country: string;
   /** Helps to tell places with the same name apart. */
   iata?: string;
+  /** The part of an island or region to stay in. */
+  area?: string;
   checkIn: string;
   checkOut: string;
   nights: number;

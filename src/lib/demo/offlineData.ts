@@ -136,11 +136,14 @@ function withStayFor(trip: PricedTrip, budget?: number): PricedTrip {
   };
 }
 
+/** Strong enough that a larger budget leads to other places, not only to better hotels. */
+const BUDGET_USE_WEIGHT = 40;
+
 /** Best for trips that use most of the budget, falling off towards very cheap or too expensive. */
 function scoreBudgetUse(total: number, budget: number): number {
   const share = total / budget;
   if (share > BUDGET_FLEXIBILITY) return 0;
-  return share >= 0.7 ? 18 : (share / 0.7) * 18;
+  return Math.min(1, share / 0.7) * BUDGET_USE_WEIGHT;
 }
 
 interface RankedTrip extends PricedTrip {
@@ -850,6 +853,38 @@ function shuffleScore(slug: string, seed: number): number {
   return ((hash >>> 0) / 0xffffffff - 0.5) * 16;
 }
 
+/** Trips that do not fit come last, the cheapest of them first. */
+const overBudgetMalus = (cost: TripCost, budget?: number): number =>
+  budget === undefined || fitsBudget(cost, budget)
+    ? 0
+    : 60 + (cost.cheapestTotal / budget) * 60;
+
+/** How much two places close together in the feed cost, by what they have in common. */
+const SAME_COUNTRY = 26;
+const SAME_FIRST_KIND = 9;
+const NEIGHBOURS = 3;
+
+/** Keeps the best first, but does not show places of one sort in a row. */
+function mixPlaces<T extends { trip: PricedTrip; score: number }>(ranked: T[]): T[] {
+  const left = [...ranked];
+  const mixed: T[] = [];
+  while (left.length > 0) {
+    const before = mixed.slice(-NEIGHBOURS).map(({ trip }) => trip.template);
+    const worth = ({ trip: { template }, score }: T) =>
+      before.reduce(
+        (sum, other) =>
+          sum -
+          (other.country === template.country ? SAME_COUNTRY : 0) -
+          (other.kinds[0] === template.kinds[0] ? SAME_FIRST_KIND : 0),
+        score
+      );
+    const best = left.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    left.splice(left.indexOf(best), 1);
+    mixed.push(best);
+  }
+  return mixed;
+}
+
 /** Trips to scroll through, instantly and without a request. Prices are estimates. */
 export function generateDiscoverFeed(params: {
   brief: TripBrief;
@@ -878,7 +913,7 @@ export function generateDiscoverFeed(params: {
     durationDays: Math.min(30, resolved.durationDays),
   };
 
-  return findTemplates(
+  const ranked = findTemplates(
     brief.originIata,
     params.excludeDestinations ?? [],
     params.excludeCountries ?? []
@@ -902,8 +937,8 @@ export function generateDiscoverFeed(params: {
         score:
           scoreTrip(trip, brief, dates, tasteProfile) +
           shuffleScore(template.slug, seed) -
-          (isBadFit ? 30 : 0) -
-          (fitsBudget(trip.cost, brief.totalBudget) ? 0 : 40),
+          (isBadFit ? 50 : 0) -
+          overBudgetMalus(trip.cost, brief.totalBudget),
       };
     })
     .filter(
@@ -911,8 +946,9 @@ export function generateDiscoverFeed(params: {
         filter !== "under-budget" ||
         trip.cost.total <= (brief.totalBudget ?? Number.POSITIVE_INFINITY)
     )
-    .sort((a, b) => b.score - a.score)
-    .map(({ trip }) => ({
+    .sort((a, b) => b.score - a.score);
+
+  return mixPlaces(ranked).map(({ trip }) => ({
       ...buildOfflineCard({ trip, brief, dates, batchIndex: seed, isWildcard: false }),
       id: `discover-${trip.template.slug}-${brief.originIata}-${dates.startDate}-${dates.durationDays}`,
     }));

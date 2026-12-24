@@ -107,7 +107,12 @@ export async function searchTrivago(
   search: StaySearch,
   filters: TrivagoFilters = {}
 ): Promise<StayOffer[]> {
-  const place = await locateCity(search.city, search.country, search.iata);
+  const place = await locateCity(
+    search.city,
+    search.country,
+    search.iata,
+    search.area
+  );
   if (!place) return [];
   const args = {
     latitude: place.lat,

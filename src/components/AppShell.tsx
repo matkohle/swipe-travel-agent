@@ -90,22 +90,12 @@ function formatLiveStatusPill(params: {
   } = params;
 
   if (isOfflineDemo) {
-    return { label: "Offline Demo", isLive: false, isWarning: true };
-  }
-
-  const engine = diagnostics?.travelDataEngine?.trim();
-  if (engine && engine.toLowerCase() !== "none" && engine.toLowerCase() !== "demo") {
-    return { label: `Live · ${engine}`, isLive: true, isWarning: false };
-  }
-
-  const ai = diagnostics?.aiProvider?.trim();
-  if (ai && !ai.toLowerCase().includes("demo")) {
-    return { label: `Live · ${ai}`, isLive: true, isWarning: false };
+    return { label: "Own list", isLive: false, isWarning: true };
   }
 
   if (hasLiveTravelEngine || hasAnyAiKey) {
     return {
-      label: providerLabel === "Demo Mode" ? "Live Ready" : `Live · ${providerLabel}`,
+      label: hasAnyAiKey ? `Live · ${providerLabel}` : "Live prices",
       isLive: true,
       isWarning: false,
     };
@@ -232,52 +222,18 @@ export function AppShell({
 
   if (isOfflineDemo) {
     bannerText =
-      "Offline Demo Mode active — instant curated itineraries with partner booking links.";
+      "You see only Drift's own list with estimated prices.";
     bannerActionTab = "settings";
     bannerActionLabel = "Settings";
   } else if (diagnostics?.warningDetail) {
     bannerText = diagnostics.warningDetail;
     bannerActionTab = "keys";
     bannerActionLabel = "Open Keys";
-  } else if (diagnostics) {
-    const parts: string[] = [];
-    // Demo trips must never appear in a line that starts with "Live".
-    if (
-      diagnostics.aiProvider &&
-      !diagnostics.aiProvider.toLowerCase().includes("demo")
-    ) {
-      parts.push(diagnostics.aiProvider);
-    }
-    if (
-      diagnostics.travelDataEngine &&
-      diagnostics.travelDataEngine.toLowerCase() !== "none"
-    ) {
-      parts.push(diagnostics.travelDataEngine);
-    }
-    const counts: string[] = [];
-    if (diagnostics.livePriceCount > 0) {
-      counts.push(
-        `${diagnostics.livePriceCount} live ${
-          diagnostics.livePriceCount === 1 ? "fare" : "fares"
-        }`
-      );
-    }
-    if (diagnostics.directListingCount > 0) {
-      counts.push(
-        `${diagnostics.directListingCount} direct ${
-          diagnostics.directListingCount === 1 ? "listing" : "listings"
-        }`
-      );
-    }
-    bannerText =
-      parts.length > 0
-        ? `Live ${parts.join(" + ")}${
-            counts.length > 0 ? ` · ${counts.join(" · ")}` : ""
-          }`
-        : apiNotice;
+  } else if (diagnostics && diagnostics.livePriceCount === 0 && apiNotice) {
+    bannerText = apiNotice;
     bannerActionTab = "keys";
     bannerActionLabel = "Keys";
-  } else if (apiNotice) {
+  } else if (apiNotice && !diagnostics) {
     bannerText = apiNotice;
     bannerActionTab = "keys";
     bannerActionLabel = "Open Keys";
@@ -395,7 +351,7 @@ export function AppShell({
                 background: "var(--fill-2)",
                 color: "var(--label)",
               }}
-              aria-label={`API status: ${liveStatus.label}. Open Keys Vault`}
+              aria-label={`Prices: ${liveStatus.label}. Open Keys`}
             >
               <span
                 className="h-2 w-2 rounded-full shrink-0"
@@ -464,7 +420,7 @@ export function AppShell({
                         strokeWidth={2}
                         aria-hidden="true"
                       />
-                      <span>BYOK Keys Vault</span>
+                      <span>Keys</span>
                     </span>
                     <ChevronRight
                       className="h-4 w-4 t-secondary"

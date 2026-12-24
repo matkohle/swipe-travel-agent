@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { destinationByIata } from "@/data/destinations";
 import { askModel, type ChatTurn } from "@/lib/ai/askModel";
 import { getTripCost, getFullTotal } from "@/lib/pricing/budget";
 import { OpenServerError } from "@/lib/search/open/mcp";
@@ -119,6 +120,7 @@ async function lookUpHotels(
     city: card.destinationCity,
     country: card.destinationCountry,
     iata: card.destinationIata,
+    area: destinationByIata(card.destinationIata)?.stayArea,
     checkIn: card.resolvedStartDate,
     checkOut: card.resolvedEndDate,
     nights: card.durationDays,

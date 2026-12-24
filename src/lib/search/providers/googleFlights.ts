@@ -212,7 +212,7 @@ function parseOption(
 }
 
 /** Trades price against stops and travel time, so a few euros never buys a much worse flight. */
-export function scoreOffer(offer: FlightOffer): number {
+function scoreOffer(offer: FlightOffer): number {
   return (
     offer.price + offer.stops * 45 + Math.round((offer.totalMinutes ?? 240) * 0.15)
   );

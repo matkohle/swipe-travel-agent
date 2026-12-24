@@ -1,3 +1,4 @@
+import { destinationByIata } from "@/data/destinations";
 import { BUDGET_FLEXIBILITY, pickStayForBudget } from "@/lib/pricing/budget";
 import { livePrice } from "@/lib/pricing/price";
 import {
@@ -9,7 +10,7 @@ import {
   resolveDestinationHeroImage,
 } from "@/lib/constants/images";
 import { fetchVerifiedCityPhoto } from "@/lib/search/destinationMedia";
-import { maxReasonableFlightMinutes } from "@/lib/search/geo";
+import { airportDistanceKm, maxReasonableFlightMinutes } from "@/lib/search/geo";
 import {
   airlinesOf,
   layoversOf,
@@ -24,7 +25,6 @@ import { TravelProviderError } from "@/lib/search/providers/errors";
 import {
   formatDuration,
   isReasonableFlight,
-  scoreOffer,
   searchFlight,
   type FlightEngine,
   type FlightOffer,
@@ -36,6 +36,7 @@ import {
   type StayOffer,
   type StaySearch,
 } from "@/lib/search/providers/stays";
+import { CURRENCY_RATES_FROM_EUR } from "@/types/travel";
 import type {
   Currency,
   FlightSearchSpec,
@@ -142,6 +143,11 @@ function toKiwiOffer(flight: KiwiFlight): FlightOffer {
   };
 }
 
+const SHORT_ROUTE_KM = 3500;
+/** What an hour less in transit and one change less are worth to one person. Our own guess. */
+const HOUR_EUR = 15;
+const STOP_EUR = 20;
+
 /** Real fares without a key. Null when the server does not answer, so the estimate stays. */
 export async function findKiwiFlight(
   search: FlightSearchSpec,
@@ -149,25 +155,38 @@ export async function findKiwiFlight(
 ): Promise<FlightOffer | null> {
   const [first, second] = search.legs;
   if (search.tripType === "multi-city") return null;
-  try {
-    const flights = await searchKiwi({
+  const ask = (nonstopOnly: boolean) =>
+    searchKiwi({
       from: first.originIata,
       to: first.destinationIata,
       departure: first.date,
       ...(second ? { returnDate: second.date } : {}),
       travelers: search.travelers,
       currency: search.currency,
-      ...options,
+      ...(nonstopOnly ? { nonstopOnly } : {}),
     });
+  try {
+    let flights = await ask(options.nonstopOnly ?? false);
+    const km = airportDistanceKm(first.originIata, first.destinationIata);
+    const hasNonstop = flights.some(({ outbound }) => outbound.stops === 0);
+    // Only the cheapest flights come back, and on short routes those are often detours.
+    if (!hasNonstop && !options.nonstopOnly && km !== undefined && km < SHORT_ROUTE_KM) {
+      const nonstop = await ask(true).catch((): KiwiFlight[] => []);
+      flights = [...flights, ...nonstop];
+    }
     const maxTotalMinutes = maxReasonableFlightMinutes(
       first.originIata,
       first.destinationIata
     );
     const offers = flights
       .map(toKiwiOffer)
-      .filter((offer) => isReasonableFlight({ ...offer, maxTotalMinutes }))
-      .sort((a, b) => scoreOffer(a) - scoreOffer(b));
-    return offers[0] ?? null;
+      .filter((offer) => isReasonableFlight({ ...offer, maxTotalMinutes }));
+    const rate = CURRENCY_RATES_FROM_EUR[search.currency];
+    const effort = ({ stops, totalMinutes = 0 }: FlightOffer) =>
+      search.travelers * rate * (stops * STOP_EUR + (totalMinutes / 60) * HOUR_EUR);
+    return (
+      offers.sort((a, b) => a.price + effort(a) - (b.price + effort(b)))[0] ?? null
+    );
   } catch (error) {
     if (!(error instanceof OpenServerError)) throw error;
     return null;
@@ -294,6 +313,9 @@ export function liveStayToSummary(
   };
 }
 
+/** Below this hardly any hotel is found, so the cheapest ones are shown instead. */
+const MIN_NIGHTLY_LIMIT = 60;
+
 function mergeWeatherVibeTag(
   vibeTags: string[],
   weatherHint: string | null
@@ -325,10 +347,18 @@ export async function enrichItineraryWithLiveTravelData(
   const destinationIata = card.destinationIata.trim().toUpperCase();
   // Narrows the search to stays worth showing; prices come from the provider.
   const budget = brief.totalBudget;
-  const maxNightlyPrice =
+  const leftForStay =
     budget === undefined
       ? undefined
-      : Math.max(25, Math.round(Math.max(50, budget * 0.5) / nights));
+      : budget * BUDGET_FLEXIBILITY -
+        card.activities.reduce(
+          (sum, item) => sum + item.price.amount,
+          card.flight.price.amount
+        );
+  const maxNightlyPrice =
+    leftForStay === undefined
+      ? undefined
+      : Math.round(Math.max(MIN_NIGHTLY_LIMIT, leftForStay / nights));
 
   const [cityPhotoUrl, weatherHint, liveFlight, liveStays] = await Promise.all([
     fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
@@ -354,6 +384,7 @@ export async function enrichItineraryWithLiveTravelData(
       city: card.destinationCity,
       country: card.destinationCountry,
       iata: destinationIata,
+      area: destinationByIata(destinationIata)?.stayArea ?? card.stay.neighborhood,
       checkIn: resolvedDates.startDate,
       checkOut: resolvedDates.endDate,
       nights,
@@ -446,6 +477,21 @@ export async function enrichItineraryWithLiveTravelData(
       ...updatedCard,
       stay: pickStayForBudget(finalStayOptions, otherCosts, budget),
       stayOptions: finalStayOptions,
+    };
+  }
+
+  // With the real fare, another level may suit the budget better.
+  if (liveStays.length === 0 && updatedCard.stay.comfortLevel && updatedCard.stayOptions) {
+    updatedCard = {
+      ...updatedCard,
+      stay: pickStayForBudget(
+        updatedCard.stayOptions,
+        updatedCard.activities.reduce(
+          (sum, item) => sum + item.price.amount,
+          updatedCard.flight.price.amount
+        ),
+        budget
+      ),
     };
   }
 

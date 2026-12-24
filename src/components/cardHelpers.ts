@@ -47,18 +47,21 @@ export const showUsualRange = (price: Price): string | null =>
 export function getPriceRanges(card: ItineraryCard): CardPriceRanges {
   const stays = getStayOptions(card).map((stay) => stay.price.amount);
   const activitiesTotal = Math.round(getActivitiesTotal(card));
-  const mark = hasEstimates(card) ? "~" : "";
-  const range = (extra: number) =>
-    mark +
+  const mark = (prices: Price[]) =>
+    prices.some(({ basis }) => basis === "estimate") ? "~" : "";
+  const trip = mark([card.flight.price, card.stay.price]);
+  const all = trip || mark(card.activities.map(({ price }) => price));
+  const range = (extra: number, sign: string) =>
+    sign +
     formatPriceRange(
       Math.min(...stays) + extra,
       Math.max(...stays) + extra,
       card.currency
     );
   return {
-    exclRangeLabel: range(card.flight.price.amount),
-    inclRangeLabel: range(card.flight.price.amount + activitiesTotal),
-    stayRangeLabel: range(0),
+    exclRangeLabel: range(card.flight.price.amount, trip),
+    inclRangeLabel: range(card.flight.price.amount + activitiesTotal, all),
+    stayRangeLabel: range(0, mark([card.stay.price])),
     activitiesTotal,
   };
 }
@@ -166,7 +169,9 @@ export function formatFlightStopsLabel(stops: number | undefined): string {
 
 /** "Airline · 2h 35m · Nonstop" for a live fare, else only the time in the air. */
 export function describeFlight(flight: FlightSummary): string {
-  if (flight.price.basis === "estimate") return flight.durationText;
+  if (flight.price.basis === "estimate") {
+    return flight.durationText[0].toUpperCase() + flight.durationText.slice(1);
+  }
   return [
     flight.airline,
     flight.departureTime && flight.arrivalTime

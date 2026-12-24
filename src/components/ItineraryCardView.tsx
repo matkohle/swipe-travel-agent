@@ -288,7 +288,7 @@ export function ItineraryCardView({
               />
               <span className="t-caption-1 font-medium truncate">
                 {stayPreviewLine}
-                {stayOptions.length > 1 ? ` (+${stayOptions.length - 1} options)` : ""}
+                {stayOptions.length > 1 ? ` (+${stayOptions.length - 1} ${stayOptions.length === 2 ? "option" : "options"})` : ""}
               </span>
             </div>
             {typeof card.stay.rating === "number" && card.stay.rating > 0 && (

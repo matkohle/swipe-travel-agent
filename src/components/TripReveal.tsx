@@ -11,7 +11,6 @@ import {
   hasEstimates,
   showPrice,
 } from "@/components/cardHelpers";
-import { useBackToClose } from "@/components/useBackToClose";
 import { useSheetFocus } from "@/components/useSheetFocus";
 import { formatMoney, type ItineraryCard } from "@/types/travel";
 
@@ -70,7 +69,6 @@ export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: ()
   const isLast = index === slides.length - 1;
   const slide = slides[index];
   const closeRef = useSheetFocus<HTMLButtonElement>();
-  useBackToClose(true, onClose);
 
   useEffect(() => {
     if (isLast || isCalm) return;
@@ -105,14 +103,14 @@ export function TripReveal({ card, onClose }: { card: ItineraryCard; onClose: ()
         animate={isCalm ? {} : { scale: 1 + index * 0.05 }}
         transition={{ duration: SLIDE_MS / 1000, ease: "linear" }}
       >
-        <PlacePhoto card={card} width={1920} className="h-full w-full" />
+        <PlacePhoto card={card} width={1280} className="h-full w-full" />
       </motion.div>
       <div
         aria-hidden="true"
         className="absolute inset-0"
         style={{
           background:
-            "linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.5) 55%, rgba(0,0,0,0.6) 100%)",
+            "linear-gradient(to top, rgba(0,0,0,0.8) 0%, rgba(0,0,0,0.42) 55%, rgba(0,0,0,0.5) 100%)",
         }}
       />
 

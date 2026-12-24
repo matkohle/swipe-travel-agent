@@ -93,8 +93,8 @@ export async function fetchDestinationWeatherHint(
 
     const label =
       typeof wmo === "number"
-        ? `${Math.round(temp)}°C · ${describeWmoWeatherCode(wmo)}`
-        : `${Math.round(temp)}°C`;
+        ? `Now ${Math.round(temp)}°C, ${describeWmoWeatherCode(wmo).toLowerCase()}`
+        : `Now ${Math.round(temp)}°C`;
 
     weatherCache.set(cacheKey, label);
     return label;

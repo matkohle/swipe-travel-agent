@@ -713,9 +713,8 @@ export function TripBriefForm({
               Swipe into your next trip.
             </h1>
             <p className="t-subhead t-secondary max-w-[52ch]">
-              Set your departure, real budget, and dates once. Drift curates
-              grounded flight, stay, and activity itineraries that adapt with
-              every swipe.
+              Say where you start, when and for how much. Drift finds trips near
+              your budget, checks the real prices and learns from every swipe.
             </p>
           </header>
 

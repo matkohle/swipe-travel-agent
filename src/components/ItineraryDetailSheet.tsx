@@ -108,6 +108,7 @@ export function ItineraryDetailSheet({
   const priceCheck = useLivePrices(card, apiKeys, canCheckPrices, onUpdate);
   const closeRef = useSheetFocus<HTMLButtonElement>(card !== null);
   useBackToClose(card !== null, onClose);
+  useBackToClose(card !== null && isRevealing, () => setIsRevealing(false));
 
   useEffect(() => {
     if (!card) return;
@@ -239,17 +240,6 @@ export function ItineraryDetailSheet({
                 {card.durationDays}d · {guestLabel}
               </p>
             </div>
-            {!hideFlight && (
-            <button
-              type="button"
-              onClick={() => setIsRevealing(true)}
-              className="apple-btn apple-btn--tinted shrink-0"
-              style={{ padding: "0 14px", fontSize: "0.9375rem", borderRadius: 999 }}
-            >
-              <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
-              Reveal
-            </button>
-            )}
             <button
               ref={closeRef}
               type="button"
@@ -272,6 +262,16 @@ export function ItineraryDetailSheet({
               style={{ background: card.heroAccentColor || "#1c1c1e" }}
             >
               <PlacePhoto card={card} width={1280} className="h-full w-full" />
+              {!hideFlight && (
+                <button
+                  type="button"
+                  onClick={() => setIsRevealing(true)}
+                  className="glass--clear absolute right-3 top-3 z-10 inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead font-semibold cursor-pointer"
+                >
+                  <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
+                  Play reveal
+                </button>
+              )}
               <div
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-32"
                 style={{
@@ -378,7 +378,7 @@ export function ItineraryDetailSheet({
               </span>
               )}
               <div className="basis-full space-y-1">
-                <p role="status" className="inline-flex items-center gap-2 t-caption-1 t-secondary">
+                <p role="status" className="flex items-center gap-2 t-caption-1 t-secondary">
                   {priceCheck === "checking" && (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
@@ -514,14 +514,11 @@ export function ItineraryDetailSheet({
                   {card.flight.originIata} → {card.flight.arrivalTime || "—"}{" "}
                   {card.flight.destinationIata}
                 </span>
-                <span className="t-caption-1 font-normal t-secondary">
-                  {card.flight.departureDate} – {card.flight.returnDate}
-                </span>
               </div>
             )}
 
             <div className="t-caption-1 t-secondary">
-              {card.flight.departureDate} → {card.flight.returnDate} ·{" "}
+              {formatDateRange(card.flight.departureDate, card.flight.returnDate)} ·{" "}
               {formatPriceSource(card.flight.price)}
             </div>
 
@@ -803,8 +800,7 @@ export function ItineraryDetailSheet({
             )}
 
             <div className="t-caption-1 t-secondary">
-              Check-in {selectedStay.checkIn} · Check-out {selectedStay.checkOut}{" "}
-              · {formatPriceSource(selectedStay.price)}
+              {formatDateRange(selectedStay.checkIn, selectedStay.checkOut)} · {formatPriceSource(selectedStay.price)}
               {showUsualRange(selectedStay.price)
                 ? `, ${showUsualRange(selectedStay.price)}`
                 : ""}
