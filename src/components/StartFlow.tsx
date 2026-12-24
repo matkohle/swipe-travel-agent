@@ -209,12 +209,17 @@ export function StartFlow({
           </div>
         ) : (
           <div>
-            {getTravelWindows().map((option) => (
-              <Choice key={option} onClick={() => chooseWindow(option)}>
-                {option === DEFAULT_WINDOW ? "In the next 3 months" : option}
-              </Choice>
-            ))}
-            <Choice onClick={openExactDates}>Exact dates</Choice>
+            <Choice onClick={() => chooseWindow(DEFAULT_WINDOW)}>In the next 3 months</Choice>
+            <div className="grid grid-cols-2 gap-x-5">
+              {getTravelWindows()
+                .filter((option) => option !== DEFAULT_WINDOW)
+                .map((option) => (
+                  <Choice key={option} onClick={() => chooseWindow(option)}>
+                    {option}
+                  </Choice>
+                ))}
+              <Choice onClick={openExactDates}>Exact dates</Choice>
+            </div>
           </div>
         ))}
 

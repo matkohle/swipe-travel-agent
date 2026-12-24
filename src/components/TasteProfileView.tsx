@@ -49,9 +49,11 @@ export function TasteProfileView({
           {totalSwipes === 0
             ? "Nothing yet. Swipe a few trips, and what you save comes up more often."
             : `From ${count(totalSwipes, "swipe", "swipes")}: ${rightSwipes} saved, ${leftSwipes} passed. ${
-                totalSwipes < 10
-                  ? "That is only a first idea."
-                  : "Trips like the ones you save come first."
+                rightSwipes === 0
+                  ? "Save one you like, so Drift has something to go by."
+                  : totalSwipes < 10
+                    ? "That is only a first idea."
+                    : "Trips like the ones you save come first."
               }`}
         </p>
       </div>
