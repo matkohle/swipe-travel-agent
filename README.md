@@ -17,9 +17,10 @@
 - **Discover, Search, Saved, Profile**: a feed with filters, a swipe deck, saved trips with a day plan and a calendar file, and what Drift has learned.
 - **AI with your own Gemini or DeepSeek key**:
   - *Search*: the AI proposes places for dates, budget and taste. Real fares then decide which of them are shown (`src/lib/ai/exploreDestinations.ts`).
-  - *Trip chat*: ask about a trip or change it. The AI can only choose among hotels and flights Drift has looked up (`src/lib/trip/chat.ts`).
-- **Layover**: "I fly from A to B anyway, where could I stop?" Looks at every day in a window, at the cities where the cheapest flights change planes and at large airports on the way, and compares each stop with simply flying (`src/lib/layover/`). Two separate tickets are marked as such.
-- **Reveal**: a trip as a few full-screen slides.
+  - *Trip chat*: ask about a trip or change it, next to its details, from a search card or a saved trip. The AI can only choose among hotels and flights Drift has looked up (`src/lib/trip/chat.ts`).
+- **Layover**: "I fly from A to B anyway, where could I stop?" Looks at every day in a window, at the cities where the cheapest flights change planes and at large airports on the way, and compares each stop with simply flying (`src/lib/layover/`). Several cities appear one after the other, each with different lengths of stay. Two separate tickets are marked as such.
+- **Reveal**: a trip as a few full-screen slides. With the *Reveal* switch in Search on, it plays before the details of each suggestion and before the layover results.
+- **Wide screens**: from 1080 px on, Discover is a photo grid, Search shows the inputs, the card and its details side by side, layovers get a route map drawn from airport coordinates, and Saved compares what each trip costs. Phones keep their own layout.
 - **Been there and Swipe together**: hide countries you know, or let a friend swipe the same places through a link.
 - **Destination catalogue**: 73 built-in places in `src/data/destinations/`, each with a day plan, good months, a downside and a credited Wikimedia Commons photo. Months, typical prices and downsides are our own assumptions.
 

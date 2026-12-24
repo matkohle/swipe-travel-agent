@@ -32,7 +32,7 @@ function CountryList({
   onToggle: (code: string) => void;
 }) {
   return (
-    <ul className="grid gap-x-5 sm:grid-cols-2">
+    <ul className="grid gap-x-5 min-[640px]:grid-cols-2 min-[1080px]:grid-cols-3">
       {codes.map((code) => (
         <li key={code} className="border-b border-[var(--separator)]">
           <label className="flex min-h-[44px] cursor-pointer items-center gap-3 py-2">
@@ -95,6 +95,7 @@ export function BeenThereView({ beenThere, onToggle, onSetOnlyNew }: BeenThereVi
         markWhere="below"
       />
 
+      <div className="space-y-5 min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:items-start min-[1080px]:gap-4 min-[1080px]:space-y-0">
       <div>
         <button
           type="button"
@@ -117,6 +118,7 @@ export function BeenThereView({ beenThere, onToggle, onSetOnlyNew }: BeenThereVi
       </div>
 
       <ImportTrips marked={marked} onMark={(codes) => codes.forEach(onToggle)} />
+      </div>
 
       <div className="space-y-2">
         <input

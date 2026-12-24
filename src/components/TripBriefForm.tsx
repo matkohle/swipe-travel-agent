@@ -201,6 +201,8 @@ export function TripBriefForm({
 
   const formContent = (
     <form onSubmit={handleSubmit} className="space-y-5" noValidate>
+      <div className={embedded ? "space-y-5 min-[1080px]:grid min-[1080px]:grid-cols-3 min-[1080px]:items-start min-[1080px]:gap-5 min-[1080px]:space-y-0" : "space-y-5"}>
+      <div className="space-y-5">
       {/* Departure City */}
       <section aria-labelledby={`${titleId}-origin`}>
         <div className="px-4 pb-1.5 flex items-center justify-between">
@@ -355,6 +357,8 @@ export function TripBriefForm({
         </div>
       </section>
 
+      </div>
+      <div className="space-y-5">
       {/* Timeframe & Travelers */}
       <section aria-labelledby={`${titleId}-dates`}>
         <h2
@@ -525,6 +529,8 @@ export function TripBriefForm({
         </div>
       </section>
 
+      </div>
+      <div className="space-y-5">
       {/* Preferred Region (Optional) */}
       <section aria-labelledby={`${titleId}-region`}>
         <h2
@@ -669,8 +675,11 @@ export function TripBriefForm({
         </div>
       </section>
 
+      </div>
+      </div>
+
       {/* Footer Actions */}
-      <div className="pt-2 flex flex-col sm:flex-row gap-3">
+      <div className={`pt-2 flex flex-col sm:flex-row gap-3 ${embedded ? "min-[1080px]:mx-auto min-[1080px]:max-w-[420px]" : ""}`}>
         <button
           type="submit"
           disabled={Boolean(dateValidationError) || isSubmitting}
@@ -690,7 +699,7 @@ export function TripBriefForm({
       <div
         className={
           embedded
-            ? "mx-auto w-full max-w-[640px] py-2"
+            ? "mx-auto w-full max-w-[640px] py-2 min-[1080px]:max-w-none min-[1080px]:py-0"
             : "min-h-dvh w-full px-4 py-8 sm:py-12"
         }
         style={
@@ -704,7 +713,7 @@ export function TripBriefForm({
               }
         }
       >
-        <div className="mx-auto max-w-[640px]">
+        <div className={`mx-auto max-w-[640px] ${embedded ? "min-[1080px]:max-w-none" : ""}`}>
           {/* Editorial Apple-style Onboarding Header */}
           <header className="mb-7 px-2 flex flex-col items-start gap-3">
             {!embedded && <DriftLogo size="md" animated showWordmark />}

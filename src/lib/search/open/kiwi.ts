@@ -7,10 +7,16 @@ import type { Currency } from "@/types/travel";
 /** Kiwi.com's own public server for assistants: https://www.kiwi.com/en/pages/mcp/ */
 export const KIWI_URL = "https://mcp.kiwi.com";
 const TIMEOUT_MS = 15_000;
-/** The server often answers "Something went wrong" and succeeds a moment later. */
-const TRIES = 4;
-const RETRY_DELAY_MS = 700;
-const PARALLEL_SEARCHES = 4;
+/**
+ * The server often answers "Something went wrong" within half a second and succeeds a
+ * moment later. Measured on 24 December 2026: 18 of 18 searches succeeded, after 1 to 14 tries
+ * and up to 29 seconds.
+ */
+const TRIES = 30;
+/** Wait before the next try. Tests set it to nothing. */
+export const retryPace = { firstMs: 450, stepMs: 60, maxMs: 900 };
+const PATIENCE_MS = 24_000;
+const PARALLEL_SEARCHES = 7;
 
 const SegmentSchema = z.object({
   from: z.string(),
@@ -62,6 +68,8 @@ export interface KiwiSearch {
   travelers: number;
   currency: Currency;
   nonstopOnly?: boolean;
+  /** How long to keep trying. */
+  patienceMs?: number;
 }
 
 const cache = createSharedCache<KiwiFlight[]>();
@@ -108,16 +116,18 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
   return cache.get(JSON.stringify(args), () =>
     queue(async () => {
       let failure: unknown;
-      for (let attempt = 0; attempt < TRIES; attempt += 1) {
-        if (attempt > 0) await pause(RETRY_DELAY_MS * attempt);
+      const giveUpAt = Date.now() + (search.patienceMs ?? PATIENCE_MS);
+      for (let attempt = 0; attempt < TRIES && Date.now() < giveUpAt; attempt += 1) {
+        if (attempt > 0) {
+          await pause(Math.min(retryPace.maxMs, retryPace.firstMs + attempt * retryPace.stepMs));
+        }
         try {
           const raw = await callOpenTool(KIWI_URL, "search-flight", args, TIMEOUT_MS);
           return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
         } catch (error) {
           if (!(error instanceof OpenServerError)) throw error;
           failure = error;
-          // Only the hiccup it answers with itself is worth another try.
-          if (error.reason !== "refused") break;
+          if (error.reason === "timeout" || error.reason === "paused") break;
         }
       }
       throw failure;

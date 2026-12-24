@@ -13,6 +13,10 @@ import { DiscoverFeedView } from "@/components/DiscoverFeedView";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { LayoverView } from "@/components/LayoverView";
+import { RevealSwitch } from "@/components/RevealSwitch";
+import { SearchSummary, TripPreview, TripPreviewSkeleton } from "@/components/SearchDesk";
+import { useIsWide } from "@/lib/browser/useIsWide";
+import { useRevealChoice } from "@/lib/preferences/revealChoice";
 import { VisitorDataOffer } from "@/components/VisitorDataOffer";
 import { useBackToClose } from "@/components/useBackToClose";
 import { FirstRound } from "@/components/together/FirstRound";
@@ -118,10 +122,41 @@ export default function HomePage() {
     setIsSwipingTogether(false);
     closeEditor();
   });
-  const [detailTarget, setDetailTarget] = useState<{
+  const [openedTrip, setDetailTarget] = useState<{
     card: ItineraryCard;
     source: "discover" | "search" | "saved";
+    withChat?: boolean;
+    withReveal?: boolean;
   } | null>(null);
+  const [isRevealOn, setIsRevealOn] = useRevealChoice();
+  /** Suggestions whose reveal was already played or skipped. */
+  const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(new Set());
+
+  // With the switch on, each suggestion in the search opens by itself: reveal, then details.
+  const suggestion = deck[0];
+  const isWide = useIsWide();
+  const isWaitingForReveal =
+    isRevealOn &&
+    user !== null &&
+    activeTab === "search" &&
+    searchMode === "discover" &&
+    hasCompletedOnboarding &&
+    !isEditingSearch &&
+    !isLoading &&
+    !isEditorOpen &&
+    !isSwipingTogether &&
+    suggestion !== undefined &&
+    !revealedIds.has(suggestion.id);
+  const detailTarget =
+    openedTrip ??
+    (isWaitingForReveal
+      ? { card: suggestion, source: "search" as const, withReveal: true, withChat: false }
+      : null);
+  const endReveal = () => {
+    if (!detailTarget) return;
+    setRevealedIds((ids) => new Set([...ids, detailTarget.card.id]));
+    setDetailTarget({ ...detailTarget, withReveal: false });
+  };
 
   const providerLabel = useMemo(() => {
     if (offlineDemo) return "Own list";
@@ -188,10 +223,11 @@ export default function HomePage() {
 
   const openDetail = (
     card: ItineraryCard,
-    source: "discover" | "search" | "saved"
+    source: "discover" | "search" | "saved",
+    withChat = false
   ) => {
     setIsBriefModalOpen(false);
-    setDetailTarget({ card, source });
+    setDetailTarget({ card, source, withChat });
   };
 
   const handleModalBriefSubmit = async (nextBrief: TripBrief) => {
@@ -289,8 +325,8 @@ export default function HomePage() {
         )}
 
         {activeTab === "search" && (
-          <div className="space-y-5">
-            <div className="flex justify-center">
+          <div className="relative space-y-5">
+            <div className="flex flex-wrap items-center justify-center gap-2.5 min-[1080px]:absolute min-[1080px]:right-0 min-[1080px]:top-0 min-[1080px]:z-20">
               <div
                 className="apple-segmented"
                 role="group"
@@ -313,12 +349,14 @@ export default function HomePage() {
                   Layover
                 </button>
               </div>
+              <RevealSwitch isOn={isRevealOn} onChange={setIsRevealOn} />
             </div>
 
             {searchMode === "stopover" ? (
               <LayoverView
                 brief={brief}
                 isOffline={offlineDemo}
+                isRevealOn={isRevealOn}
                 onRemember={rememberLayover}
               />
             ) : !hasCompletedOnboarding || isEditingSearch ? (
@@ -346,7 +384,7 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setIsEditingSearch(true)}
-                  className="apple-btn apple-btn--tinted text-[0.9375rem]"
+                  className="apple-btn apple-btn--tinted text-[0.9375rem] min-[1080px]:!hidden"
                   style={{ padding: "0 14px" }}
                 >
                   <SlidersHorizontal
@@ -358,7 +396,21 @@ export default function HomePage() {
                 </button>
               </header>
 
+              <div className="min-[1080px]:grid min-[1080px]:grid-cols-[minmax(230px,280px)_minmax(400px,540px)_minmax(320px,1fr)] min-[1080px]:items-start min-[1080px]:gap-5">
+              {isWide && (
+                <div className="sticky top-[88px]">
+                  <SearchSummary
+                    brief={brief}
+                    upNext={isRevealOn ? [] : deck.slice(1, 4)}
+                    onEdit={() => setIsEditingSearch(true)}
+                    onOpenDetails={(card) => openDetail(card, "search")}
+                  />
+                </div>
+              )}
+              {/* Above its neighbours, as the card is dragged over them. */}
+              <div className="relative z-10 min-[1080px]:sticky min-[1080px]:top-[88px]">
               <SwipeDeck
+                hasDetailsBeside={isWide}
                 deck={deck}
                 isLoadingInitial={isLoading}
                 isPrefetching={isPrefetching}
@@ -373,12 +425,24 @@ export default function HomePage() {
                 onSelectDislikeReason={attachDislikeReason}
                 onDismissPassPrompt={dismissPassPrompt}
                 onOpenDetails={(card) => openDetail(card, "search")}
+                onAsk={(card) => openDetail(card, "search", true)}
                 onRetry={retryFetch}
                 onClearError={clearError}
                 onOpenBriefEditor={() => setIsEditingSearch(true)}
                 onOpenKeys={openKeys}
                 onEnableOfflineDemo={() => setOfflineDemo(true)}
               />
+              </div>
+              {isWide && isLoading && !suggestion && <TripPreviewSkeleton />}
+              {isWide && suggestion && (
+                <TripPreview
+                  key={suggestion.id}
+                  card={suggestion}
+                  onOpenDetails={() => openDetail(suggestion, "search")}
+                  onAsk={() => openDetail(suggestion, "search", true)}
+                />
+              )}
+              </div>
             </div>
           )}
           </div>
@@ -388,6 +452,7 @@ export default function HomePage() {
           <SavedTripsView
             savedTrips={savedTrips}
             onOpenDetails={(card) => openDetail(card, "saved")}
+            onAsk={(card) => openDetail(card, "saved", true)}
             onRemoveTrip={removeSavedTrip}
             onGoToDiscover={() => setActiveTab("discover")}
             onGoToSearch={() => setActiveTab("search")}
@@ -471,10 +536,13 @@ export default function HomePage() {
         hasAiKey={hasAnyAiKey}
         canCheckPrices={hasSession && !offlineDemo}
         onUpdate={(card) => {
-          setDetailTarget((now) => now && { ...now, card });
+          if (detailTarget) setDetailTarget({ ...detailTarget, card });
           if (detailTarget?.source === "saved") keepTrip(card);
         }}
         onOpenKeys={openKeys}
+        startsWithChat={detailTarget?.withChat}
+        startsWithReveal={detailTarget?.withReveal}
+        onRevealEnd={endReveal}
         onClose={() => setDetailTarget(null)}
         onPass={(card) => {
           if (detailTarget?.source === "discover") {

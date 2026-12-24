@@ -5,6 +5,7 @@ import { CheckCircle2, ChevronLeft, ExternalLink, Lock } from "lucide-react";
 import { DriftLogo } from "@/components/DriftLogo";
 import {
   AI_KEY_FIELDS,
+  guessAiProvider,
 } from "@/lib/constants/keyFields";
 import type {
   KeyTestProvider,
@@ -143,7 +144,11 @@ function KeyPage({
           value={value}
           disabled={isChecking}
           onChange={(e) => {
-            setValue(e.target.value);
+            const next = e.target.value;
+            const guess = guessAiProvider(next);
+            const own = fields.find(({ provider }) => provider === guess);
+            if (own) setField(own);
+            setValue(next);
             setError(null);
           }}
           placeholder={field.placeholder}

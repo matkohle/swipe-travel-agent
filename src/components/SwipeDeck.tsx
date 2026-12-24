@@ -29,6 +29,8 @@ import {
 import { ItineraryCardView } from "@/components/ItineraryCardView";
 
 interface SwipeDeckProps {
+  /** A panel next to the deck shows the details, so the card leaves them out. */
+  hasDetailsBeside?: boolean;
   deck: ItineraryCard[];
   isLoadingInitial: boolean;
   isPrefetching: boolean;
@@ -43,6 +45,7 @@ interface SwipeDeckProps {
   onSelectDislikeReason: (reason: DislikeReason) => void;
   onDismissPassPrompt: () => void;
   onOpenDetails: (card: ItineraryCard) => void;
+  onAsk: (card: ItineraryCard) => void;
   onRetry: () => void;
   onClearError: () => void;
   onOpenBriefEditor: () => void;
@@ -70,12 +73,14 @@ const AI_LOADING_STAGES = [
 ];
 
 interface DraggableTopCardProps {
+  hasDetailsBeside: boolean;
   card: ItineraryCard;
   custom?: "left" | "right" | null;
   prefersReducedMotion: boolean;
   onSwipeRight: (card: ItineraryCard) => void;
   onSwipeLeft: (card: ItineraryCard) => void;
   onOpenDetails: (card: ItineraryCard) => void;
+  onAsk: (card: ItineraryCard) => void;
   onPrepareExit: (dir: "left" | "right") => void;
 }
 
@@ -105,12 +110,14 @@ const cardVariants = {
 };
 
 function DraggableTopCard({
+  hasDetailsBeside,
   card,
   custom,
   prefersReducedMotion,
   onSwipeRight,
   onSwipeLeft,
   onOpenDetails,
+  onAsk,
   onPrepareExit,
 }: DraggableTopCardProps) {
   const x = useMotionValue(0);
@@ -203,17 +210,27 @@ function DraggableTopCard({
 
       <ItineraryCardView
         card={card}
+        layout={hasDetailsBeside ? "beside" : "stack"}
+        showTapHint={!hasDetailsBeside}
         onOpenDetails={() => {
           if (!isDraggingRef.current) {
             onOpenDetails(card);
           }
         }}
+        onAsk={
+          hasDetailsBeside
+            ? undefined
+            : () => {
+                if (!isDraggingRef.current) onAsk(card);
+              }
+        }
       />
     </motion.div>
   );
 }
 
 export function SwipeDeck({
+  hasDetailsBeside = false,
   deck,
   isLoadingInitial,
   isPrefetching,
@@ -228,6 +245,7 @@ export function SwipeDeck({
   onSelectDislikeReason,
   onDismissPassPrompt,
   onOpenDetails,
+  onAsk,
   onRetry,
   onClearError,
   onOpenBriefEditor,
@@ -511,21 +529,27 @@ export function SwipeDeck({
           >
             <ItineraryCardView
               card={nextCard}
+              layout={hasDetailsBeside ? "beside" : "stack"}
               onOpenDetails={() => {}}
               showTapHint={false}
             />
           </div>
         )}
 
-        <AnimatePresence mode="popLayout" custom={exitDirection}>
+        <AnimatePresence
+          mode="popLayout"
+          custom={{ dir: exitDirection, prefersReducedMotion }}
+        >
           <DraggableTopCard
             key={topCard.id}
+            hasDetailsBeside={hasDetailsBeside}
             card={topCard}
             custom={exitDirection}
             prefersReducedMotion={prefersReducedMotion}
             onSwipeRight={onSwipeRight}
             onSwipeLeft={onSwipeLeft}
             onOpenDetails={onOpenDetails}
+            onAsk={onAsk}
             onPrepareExit={setExitDirection}
           />
         </AnimatePresence>
@@ -644,7 +668,7 @@ export function SwipeDeck({
             animate={{ opacity: 1, y: 0 }}
             exit={prefersReducedMotion ? { opacity: 0 } : { opacity: 0, y: 10 }}
             transition={{ duration: 0.2 }}
-            className="glass fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+88px)] min-[900px]:bottom-6 z-[25] w-[min(92vw,460px)] rounded-[22px] px-3.5 py-2.5 shadow-xl"
+            className="glass fixed left-1/2 -translate-x-1/2 bottom-[calc(env(safe-area-inset-bottom)+88px)] min-[900px]:bottom-6 min-[1080px]:left-auto min-[1080px]:right-6 min-[1080px]:translate-x-0 z-[25] w-[min(92vw,460px)] rounded-[22px] px-3.5 py-2.5 shadow-xl"
             role="region"
             aria-label={`Optional pass reason for ${lastPassPrompt.card.destinationCity}`}
           >

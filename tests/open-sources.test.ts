@@ -1,11 +1,12 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
 import { exploreDestinations } from "@/lib/ai/exploreDestinations";
+import { guessAiProvider, moveAiKey } from "@/lib/constants/keyFields";
 import { buildPlaceCards, generateDiscoverFeed } from "@/lib/demo/offlineData";
 import { findLayovers } from "@/lib/layover/findLayovers";
 import { LayoverRequestSchema, LayoverResponseSchema } from "@/lib/layover/types";
 import { DEFAULT_TRIP_BRIEF } from "@/lib/preferences/storage";
-import { clearKiwiCache, searchKiwi, type KiwiFlight, type KiwiSearch } from "@/lib/search/open/kiwi";
+import { clearKiwiCache, retryPace, searchKiwi, type KiwiFlight, type KiwiSearch } from "@/lib/search/open/kiwi";
 import { forgetOpenSessions } from "@/lib/search/open/mcp";
 import { clearTrivagoCache, readTrivagoHotels, readTrivagoPrice } from "@/lib/search/open/trivago";
 import { findKiwiFlight } from "@/lib/search/travelEngines";
@@ -16,6 +17,7 @@ import { fakeFetch } from "./helpers/fakeProviders";
 
 const realFetch = globalThis.fetch;
 beforeEach(() => {
+  retryPace.maxMs = 0;
   clearKiwiCache();
   clearTrivagoCache();
   forgetOpenSessions();
@@ -216,12 +218,67 @@ describe("a stop on the way", () => {
     const [muscat] = result!.options;
     assert.equal(muscat.stop.iata, "MCT");
     assert.equal(muscat.usualWaitHours, 15);
-    assert.equal(muscat.tickets.length, 2);
+    const [best] = muscat.choices;
+    assert.equal(best.tickets.length, 2);
     // 14 March out, 17 March on. The other pairs are too short, too long or arrive too late.
-    assert.equal(muscat.price, 350);
-    assert.equal(muscat.extraCost, 33);
-    assert.ok(muscat.hours >= 20 && muscat.hours <= 72);
+    assert.equal(best.price, 350);
+    assert.equal(best.extraCost, 33);
+    assert.ok(muscat.choices.every(({ hours }) => hours >= 20 && hours <= 72));
     assert.ok(result!.unpriced.length > 0, "cities without an answer are named");
+  });
+
+  test("offers different lengths of stay, each at its cheapest", async () => {
+    const day = (n: number) => `2027-03-${String(n).padStart(2, "0")}`;
+    const onward = [10, 11, 12].flatMap((n, index) => [
+      flight(100 + index * 40, ["MCT", "MUC"], [`${day(n)}T09:00:00`, `${day(n)}T14:00:00`]),
+      flight(300, ["MCT", "MUC"], [`${day(n)}T11:00:00`, `${day(n)}T16:00:00`]),
+    ]);
+    const result = await findLayovers(request, async ({ from, to }) => {
+      if (from === "SIN" && to === "MUC") return [through];
+      if (to === "MCT") return [flight(150, ["SIN", "MCT"], [`${day(9)}T01:00:00`, `${day(9)}T09:00:00`])];
+      return from === "MCT" ? onward : [];
+    });
+    const muscat = result!.options.find(({ stop }) => stop.iata === "MCT")!;
+    assert.deepEqual(muscat.choices.map(({ hours }) => Math.round(hours / 24)), [1, 2, 3]);
+    assert.deepEqual(muscat.choices.map(({ price }) => price), [250, 290, 330]);
+  });
+
+  test("looks closer when the cheapest flights do not go together", async () => {
+    const asked: string[] = [];
+    const late = flight(90, ["MCT", "MUC"], ["2027-03-18T09:00:00", "2027-03-18T14:00:00"]);
+    const next = flight(140, ["MCT", "MUC"], ["2027-03-10T12:00:00", "2027-03-10T17:00:00"]);
+    const result = await findLayovers(request, async ({ from, to, departure, latestDeparture }) => {
+      if (from === "SIN" && to === "MUC") return [through];
+      if (to === "MCT") return [flight(150, ["SIN", "MCT"], ["2027-03-09T01:00:00", "2027-03-09T09:00:00"])];
+      if (from !== "MCT") return [];
+      asked.push(`${departure}..${latestDeparture}`);
+      return latestDeparture === "2027-03-18" ? [late] : [next];
+    });
+    assert.ok(asked.includes("2027-03-10..2027-03-12"), asked.join(" "));
+    assert.equal(result!.options.find(({ stop }) => stop.iata === "MCT")?.choices[0].price, 290);
+  });
+
+  test("tells about each city as soon as it is known", async () => {
+    const seen: number[] = [];
+    const result = await findLayovers(request, fake, (soFar) => {
+      assert.ok(LayoverResponseSchema.safeParse(soFar).success);
+      seen.push(soFar.options.length + soFar.unpriced.length);
+    });
+    assert.ok(seen.length > 3);
+    assert.deepEqual(seen, [...seen].sort((a, b) => a - b));
+    assert.equal(seen.at(-1), result!.options.length + result!.unpriced.length);
+  });
+
+  test("names a city with two airports only once", async () => {
+    const viaBoth = [
+      flight(317, ["SIN", "DXB", "MUC"], ["2027-03-10T10:00:00", "2027-03-10T12:00:00", "2027-03-10T14:00:00", "2027-03-10T18:00:00"]),
+      flight(320, ["SIN", "SHJ", "MUC"], ["2027-03-10T10:00:00", "2027-03-10T12:00:00", "2027-03-10T14:00:00", "2027-03-10T18:00:00"]),
+    ];
+    const result = await findLayovers(request, async ({ from, to }) =>
+      from === "SIN" && to === "MUC" ? viaBoth : []
+    );
+    const cities = result!.unpriced.map(({ city }) => city);
+    assert.deepEqual(cities, [...new Set(cities)]);
   });
 
   test("a city the person wishes for is always looked at", async () => {
@@ -333,6 +390,24 @@ describe("AI", () => {
     assert.equal(answer.card, undefined);
   });
 
+  test("other hotels are looked up even if the model only offers the short list", async () => {
+    const prompts = fakeAi(
+      [{ reply: "I can only show what is listed.", showHotels: [1] }, { reply: "One moment." }],
+      () => ({ accommodations: [hotel("New", "€500", "9.0"), hotel("Newer", "€400", "8.0")] })
+    );
+    const answer = await chatAboutTrip({ card, keys, turns: [{ role: "user", text: "Zeig mir bessere Hotels" }] });
+    assert.equal(prompts.length, 2);
+    assert.match(prompts[1], /Drift has just searched/);
+    assert.deepEqual(answer.hotels.map(({ name }) => name), ["New", "Newer"]);
+  });
+
+  test("a question about the place needs no search", async () => {
+    const prompts = fakeAi([{ reply: "About 15 degrees." }]);
+    const answer = await chatAboutTrip({ card, keys, turns: [{ role: "user", text: "How warm is it in March?" }] });
+    assert.equal(prompts.length, 1);
+    assert.deepEqual(answer.hotels, []);
+  });
+
   test("a chosen hotel gets its real price, and the budget stays what it was", async () => {
     fakeAi(
       [{ lookUp: { hotels: {} } }, { reply: "Done.", change: { hotel: 1 } }],
@@ -383,4 +458,21 @@ describe("AI", () => {
     const changed = withPickedHotel(card, stay);
     assert.deepEqual(changed.stayOptions?.map(({ name }) => name), ["Real"]);
   });
+});
+
+test("an AI key in the wrong field is recognised by how it begins", () => {
+  assert.equal(guessAiProvider(" sk-0123456789abcdef"), "deepseek");
+  assert.equal(guessAiProvider("AIzaFakeFakeFake"), "gemini");
+  assert.equal(guessAiProvider("something else"), null);
+});
+
+test("a whole AI key moves to its own field and leaves the other key alone", () => {
+  const deepseek = "sk-localtest-not-a-real-key";
+  assert.deepEqual(
+    moveAiKey({ geminiApiKey: deepseek }, "geminiApiKey", "AIzaOldKeyOldKeyOldKey"),
+    { keys: { geminiApiKey: "AIzaOldKeyOldKeyOldKey", deepseekApiKey: deepseek }, provider: "deepseek" }
+  );
+  assert.equal(moveAiKey({ geminiApiKey: "sk-" }, "geminiApiKey"), null, "still being typed");
+  assert.equal(moveAiKey({ deepseekApiKey: deepseek }, "deepseekApiKey"), null);
+  assert.equal(moveAiKey({ serpApiKey: deepseek }, "serpApiKey"), null);
 });

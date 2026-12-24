@@ -64,3 +64,33 @@ export const TRAVEL_KEY_FIELDS: KeyFieldConfig[] = [
     docsLabel: "Get Apify token",
   },
 ];
+
+/** Tells the two AI keys apart by how they begin, so that one in the wrong field still works. */
+export function guessAiProvider(key: string): "gemini" | "deepseek" | null {
+  const start = key.trim();
+  if (/^sk-/.test(start)) return "deepseek";
+  if (/^(AIza|AQ\.)/.test(start)) return "gemini";
+  return null;
+}
+
+/** Shorter than any real key, longer than what someone types while looking for it. */
+export const WHOLE_KEY_LENGTH = 20;
+
+const FIELD_OF = { gemini: "geminiApiKey", deepseek: "deepseekApiKey" } as const;
+
+/**
+ * Puts a whole AI key into the field it belongs to. `before` is what the other field held,
+ * so that a key pasted over it does not remove it. Returns null if it is in the right place.
+ */
+export function moveAiKey(
+  keys: UserApiKeys,
+  field: keyof UserApiKeys,
+  before?: string
+): { keys: UserApiKeys; provider: "gemini" | "deepseek" } | null {
+  const value = keys[field] ?? "";
+  const provider = guessAiProvider(value);
+  if (!provider || value.trim().length < WHOLE_KEY_LENGTH) return null;
+  if (field !== FIELD_OF.gemini && field !== FIELD_OF.deepseek) return null;
+  if (FIELD_OF[provider] === field) return null;
+  return { keys: { ...keys, [field]: before, [FIELD_OF[provider]]: value }, provider };
+}

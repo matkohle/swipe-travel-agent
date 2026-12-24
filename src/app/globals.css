@@ -45,6 +45,11 @@
   --orange-text: #9e5600;   /* amber text on light surfaces (>= 4.5:1) */
   --gray: #8e8e93;
 
+  /* Parts of a trip's cost. Checked for colour blindness in both modes. */
+  --cost-flight: #0071ec;
+  --cost-stay: #d9480f;
+  --cost-activities: #0f9f8f;
+
   /* Main button */
   --action: var(--accent-fill);
   --on-action: #ffffff;
@@ -105,6 +110,9 @@
     --bg-2: #1c1c1e;
     --bg-grouped: #000000;
     --bg-cell: #1c1c1e;
+    --cost-flight: #3b8cff;
+    --cost-stay: #e0602a;
+    --cost-activities: #1fa392;
     --bg-elevated: #1c1c1e;
     --label: #ffffff;
     --label-2: rgba(235, 235, 245, 0.6);
@@ -150,6 +158,9 @@
   --bg-2: #1c1c1e;
   --bg-grouped: #000000;
   --bg-cell: #1c1c1e;
+  --cost-flight: #3b8cff;
+  --cost-stay: #e0602a;
+  --cost-activities: #1fa392;
   --bg-elevated: #1c1c1e;
   --label: #ffffff;
   --label-2: rgba(235, 235, 245, 0.6);
@@ -277,6 +288,23 @@
     background: var(--bg-cell);
     border-radius: var(--radius-lg);
     border: 0.5px solid var(--separator);
+  }
+
+  /* Cards that open something answer the mouse. Touch screens have no hover. */
+  @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
+    .card-lift {
+      transition: transform 0.28s var(--ease-sheet), box-shadow 0.28s ease-out;
+    }
+    .card-lift .card-photo > img {
+      transition: transform 0.6s var(--ease-sheet);
+    }
+    .card-lift:hover {
+      transform: translateY(-3px);
+      box-shadow: 0 14px 34px rgba(0, 0, 0, 0.13);
+    }
+    .card-lift:hover .card-photo > img {
+      transform: scale(1.035);
+    }
   }
 
   .apple-btn {

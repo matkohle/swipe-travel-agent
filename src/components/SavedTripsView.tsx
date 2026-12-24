@@ -10,12 +10,15 @@ import {
   Compass,
   Copy,
   ExternalLink,
+  MessageCircle,
   Plane,
   Search,
   Trash2,
   Users,
 } from "lucide-react";
 import { PlacePhoto } from "@/components/PlacePhoto";
+import { TripCosts } from "@/components/TripCosts";
+import { useIsWide } from "@/lib/browser/useIsWide";
 import { ItineraryCard, formatMoney } from "@/types/travel";
 import {
   formatDateRange,
@@ -29,6 +32,7 @@ import {
 interface SavedTripsViewProps {
   savedTrips: ItineraryCard[];
   onOpenDetails: (card: ItineraryCard) => void;
+  onAsk: (card: ItineraryCard) => void;
   onRemoveTrip: (cardId: string) => void;
   onGoToDiscover: () => void;
   onGoToSearch?: () => void;
@@ -40,6 +44,7 @@ interface SavedTripsViewProps {
 export function SavedTripsView({
   savedTrips,
   onOpenDetails,
+  onAsk,
   onRemoveTrip,
   onGoToDiscover,
   onGoToSearch,
@@ -47,6 +52,9 @@ export function SavedTripsView({
   notice,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
+  const isWide = useIsWide();
+  /** One trip alone looks better as a wide row. */
+  const isGrid = savedTrips.length > 1;
 
   const stats = useMemo(() => {
     if (savedTrips.length === 0) return null;
@@ -92,6 +100,8 @@ export function SavedTripsView({
 
       {notice}
 
+      <div className="space-y-5 min-[1080px]:grid min-[1080px]:grid-cols-[minmax(0,1fr)_330px] min-[1080px]:items-start min-[1080px]:gap-5 min-[1080px]:space-y-0">
+      <div className="space-y-5 min-[1080px]:sticky min-[1080px]:top-[88px] min-[1080px]:order-last min-[1080px]:space-y-4">
       <div className="apple-card p-4 flex flex-wrap items-center justify-between gap-3">
         <div className="flex min-w-0 flex-1 items-center gap-3">
           <Users
@@ -115,6 +125,40 @@ export function SavedTripsView({
         >
           Start
         </button>
+      </div>
+
+          {/* Comparison Strip */}
+          {stats && (
+            <div
+              className="grid grid-cols-3 gap-2.5 min-[1080px]:grid-cols-1"
+              role="region"
+              aria-label="Saved trips comparison summary"
+            >
+              <div className="apple-card p-3.5 min-w-0 min-[1080px]:flex min-[1080px]:items-center min-[1080px]:justify-between">
+                <div className="t-caption-1 font-medium t-secondary">Saved</div>
+                <div className="t-title-2 tabular-nums font-bold mt-0.5">
+                  {stats.count}
+                </div>
+              </div>
+              <div className="apple-card p-3.5 min-w-0 min-[1080px]:flex min-[1080px]:items-center min-[1080px]:justify-between">
+                <div className="t-caption-1 font-medium t-secondary">
+                  Lowest Cost
+                </div>
+                <div className="t-title-2 max-[430px]:!text-[1.125rem] tabular-nums font-bold mt-0.5 truncate">
+                  {stats.lowestLabel}
+                </div>
+              </div>
+              <div className="apple-card p-3.5 min-w-0 min-[1080px]:flex min-[1080px]:items-center min-[1080px]:justify-between">
+                <div className="t-caption-1 font-medium t-secondary">
+                  Avg / Day
+                </div>
+                <div className="t-title-2 max-[430px]:!text-[1.125rem] tabular-nums font-bold mt-0.5 truncate">
+                  {stats.avgPerDayLabel}
+                </div>
+              </div>
+            </div>
+          )}
+          {isWide && savedTrips.length > 0 && <TripCosts trips={savedTrips} />}
       </div>
 
       {savedTrips.length === 0 ? (
@@ -157,41 +201,11 @@ export function SavedTripsView({
           </div>
         </div>
       ) : (
-        <>
-          {/* Comparison Strip */}
-          {stats && (
-            <div
-              className="grid grid-cols-3 gap-2.5"
-              role="region"
-              aria-label="Saved trips comparison summary"
-            >
-              <div className="apple-card p-3.5 min-w-0">
-                <div className="t-caption-1 font-medium t-secondary">Saved</div>
-                <div className="t-title-2 tabular-nums font-bold mt-0.5">
-                  {stats.count}
-                </div>
-              </div>
-              <div className="apple-card p-3.5 min-w-0">
-                <div className="t-caption-1 font-medium t-secondary">
-                  Lowest Cost
-                </div>
-                <div className="t-title-2 tabular-nums font-bold mt-0.5 truncate">
-                  {stats.lowestLabel}
-                </div>
-              </div>
-              <div className="apple-card p-3.5 min-w-0">
-                <div className="t-caption-1 font-medium t-secondary">
-                  Avg / Day
-                </div>
-                <div className="t-title-2 tabular-nums font-bold mt-0.5 truncate">
-                  {stats.avgPerDayLabel}
-                </div>
-              </div>
-            </div>
-          )}
-
-          {/* Saved Trip Cards */}
-          <div className="space-y-3.5">
+          <div
+            className={`space-y-3.5 ${
+              isGrid ? "min-[1080px]:grid min-[1080px]:grid-cols-2 min-[1080px]:gap-5 min-[1080px]:space-y-0" : ""
+            }`}
+          >
             {savedTrips.map((card) => {
               const budgetStatus = getBudgetStatus(card);
               const isCopied = copiedId === card.id;
@@ -200,19 +214,23 @@ export function SavedTripsView({
               return (
                 <article
                   key={card.id}
-                  className="apple-card overflow-hidden"
+                  className={`apple-card overflow-hidden ${isGrid ? "card-lift" : ""}`}
                   aria-label={`${card.destinationCity}, ${card.destinationCountry}`}
                 >
-                  <div className="flex flex-col sm:flex-row">
+                  <div
+                    className={`flex flex-col min-[640px]:flex-row ${isGrid ? "min-[1080px]:h-full min-[1080px]:flex-col" : ""}`}
+                  >
                     {/* Thumbnail */}
                     <button
                       type="button"
                       onClick={() => onOpenDetails(card)}
-                      className="relative h-44 sm:h-auto sm:w-48 shrink-0 overflow-hidden text-left cursor-pointer"
+                      className={`card-photo relative h-44 min-[640px]:h-auto min-[640px]:w-48 shrink-0 overflow-hidden text-left cursor-pointer ${
+                        isGrid ? "min-[1080px]:h-52 min-[1080px]:w-full" : "min-[1080px]:w-72"
+                      }`}
                       style={{ background: card.heroAccentColor || "#1c1c1e" }}
                       aria-label={`Inspect ${card.destinationCity} details`}
                     >
-                      <PlacePhoto card={card} width={500} className="h-full w-full" />
+                      <PlacePhoto card={card} width={isWide ? 1280 : 500} className="h-full w-full" />
                     </button>
 
                     {/* Details */}
@@ -322,6 +340,17 @@ export function SavedTripsView({
 
                         <button
                           type="button"
+                          onClick={() => onAsk(card)}
+                          aria-label={`Ask about ${card.destinationCity}`}
+                          className="apple-btn apple-btn--tinted text-[0.9375rem]"
+                          style={{ padding: "0 14px" }}
+                        >
+                          <MessageCircle className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                          <span>Ask</span>
+                        </button>
+
+                        <button
+                          type="button"
                           onClick={() => handleCopySummary(card)}
                           className="apple-btn apple-btn--tinted text-[0.9375rem]"
                           style={{
@@ -376,8 +405,8 @@ export function SavedTripsView({
               );
             })}
           </div>
-        </>
       )}
+      </div>
     </section>
   );
 }
