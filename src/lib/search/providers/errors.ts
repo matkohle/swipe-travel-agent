@@ -15,6 +15,8 @@ export type ProviderErrorKind =
 export type TravelDataKind = "flights" | "stays";
 
 const PROVIDER_LABELS: Record<LiveTravelEngine, string> = {
+  kiwi: "Kiwi.com",
+  trivago: "trivago",
   serpapi: "SerpApi",
   searchapi: "SearchApi",
   apify: "Apify",

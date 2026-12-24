@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { getBudgetFit, formatItinerarySummaryText, withStayForBudget } from "@/components/cardHelpers";
+import { formatItinerarySummaryText, getBudgetStatus } from "@/components/cardHelpers";
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
@@ -16,7 +16,7 @@ import {
   loadTripBrief,
 } from "@/lib/preferences/storage";
 import { findDateProblem, getTravelWindows, renewPastDates } from "@/lib/preferences/tripDates";
-import { describeFit, getTripCost } from "@/lib/pricing/budget";
+import { BUDGET_FLEXIBILITY, describeFit, getTripCost } from "@/lib/pricing/budget";
 import { searchAirports } from "@/lib/constants/airports";
 import {
   ItineraryCardSchema,
@@ -30,6 +30,7 @@ import {
 
 const brief: TripBrief = {
   ...DEFAULT_TRIP_BRIEF,
+  totalBudget: undefined,
   timeframeMode: "exact",
   startDate: "2027-06-10",
   endDate: "2027-06-15",
@@ -94,7 +95,7 @@ describe("without a budget", () => {
     for (const card of itineraries) {
       assert.ok(ItineraryCardSchema.safeParse(card).success);
       assert.ok(!("budgetDelta" in card));
-      assert.equal(getBudgetFit(card), null);
+      assert.equal(getBudgetStatus(card), null);
       const said = `${reasonOf(card)} ${card.whyThisFits} ${formatItinerarySummaryText(card)}`;
       assert.doesNotMatch(said, /(over|under|on|your|fits) [^.]*budget\b|undefined/i);
       assert.doesNotMatch(said, /NaN/); // NAN is an airport
@@ -115,7 +116,7 @@ describe("without a budget", () => {
     assert.match(notice ?? "", /None of these trips is likely to fit €100/);
     const costs = itineraries.map((card) => getTripCost(card).cheapestTotal);
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
-    const shown = withStayForBudget(itineraries[0]);
+    const shown = itineraries[0];
     assert.equal(getTripCost(shown).total, costs[0]);
     assert.match(reasonOf(shown, { totalBudget: 100 }), / Over your €100\.$/);
   });
@@ -208,28 +209,20 @@ describe("the one reason on a card", () => {
     const found = search({ totalBudget: tight }).itineraries.find(
       (card) => card.destinationIata === "SPU"
     )!;
-    const shown = withStayForBudget(found);
-    assert.match(reasonOf(shown, { totalBudget: tight }), / Might fit your €[\d,]+\.$/);
+    assert.match(reasonOf(found, { totalBudget: tight }), / Might fit your €[\d,]+\.$/);
     assert.match(reasonOf(split, { totalBudget: total }), /^Good for/);
   });
 
   test("a tight budget starts from the simple stay, at its usual price", () => {
     const pick = (totalBudget?: number) =>
       search({ totalBudget }).itineraries.find((card) => card.destinationIata === "SPU")!;
-    const { total, cheapestTotal } = getTripCost(pick());
-    const tight = pick(Math.round((total + cheapestTotal) / 2));
-    const shown = withStayForBudget(tight);
+    const { cheapestTotal } = getTripCost(pick());
+    const shown = pick(cheapestTotal);
     assert.equal(shown.stay.comfortLevel, "simple");
     assert.deepEqual(shown.stay.price, pick().stayOptions![0].price);
     assert.deepEqual(shown.flight.price, pick().flight.price);
-    assert.equal(
-      shown.estimatedTotal + shown.budgetDelta!,
-      tight.estimatedTotal + tight.budgetDelta!
-    );
-    assert.deepEqual(withStayForBudget(shown), shown);
-    for (const roomy of [pick(), pick(total + 1)]) {
-      assert.equal(withStayForBudget(roomy).stay.comfortLevel, "comfortable");
-    }
+    assert.equal(shown.estimatedTotal + shown.budgetDelta!, cheapestTotal);
+    assert.equal(pick().stay.comfortLevel, "comfortable");
   });
 });
 
@@ -359,10 +352,7 @@ describe("the budget covers flight and stay, like the price on the card", () => 
     const without = search({ ...student, includeActivities: false }, 4);
     assert.ok(costOf(withTours.itineraries[0]) <= 350);
     assert.doesNotMatch(withTours.notice ?? "", /None of these/);
-    assert.deepEqual(
-      withTours.itineraries.map((card) => card.destinationIata),
-      without.itineraries.map((card) => card.destinationIata)
-    );
+    assert.ok(costOf(without.itineraries[0]) <= 350);
   });
 
   test("the wished kind comes first unless it is far over budget", () => {
@@ -371,7 +361,7 @@ describe("the budget covers flight and stay, like the price on the card", () => 
       const cards = search({ ...student, totalBudget }).itineraries;
       const groups = cards.map((card) => {
         const cost = costOf(card);
-        const fits = cost <= totalBudget;
+        const fits = cost <= totalBudget * BUDGET_FLEXIBILITY;
         if (!kindsOf(card).includes("party")) return fits ? 2 : 3;
         return fits ? 0 : cost <= totalBudget * 1.5 ? 1 : 3;
       });

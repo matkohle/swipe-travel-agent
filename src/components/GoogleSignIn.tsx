@@ -16,7 +16,6 @@ import {
   ExternalLink,
   X,
 } from "lucide-react";
-import { rememberSignInStarted } from "@/lib/preferences/useTravelApp";
 
 interface GoogleAccountsIdCredentialResponse {
   credential?: string;
@@ -292,8 +291,8 @@ export function GoogleSignIn({
         Sign in with Google
       </h2>
       <p className="t-footnote t-secondary mt-0.5 mb-4">
-        Only needed for live prices, AI trip ideas and live stopover search. Your
-        trips stay in this browser either way.
+        Drift only reads your name and email address. Your trips and keys stay in
+        this browser.
       </p>
 
       {authError && (
@@ -329,7 +328,6 @@ export function GoogleSignIn({
         <div className="space-y-3">
           <a
             href="/api/auth/google"
-            onClick={rememberSignInStarted}
             className="apple-btn apple-btn--prominent w-full no-underline"
           >
             <GoogleColorG />

@@ -20,14 +20,15 @@ export default function PrivacyPage() {
   return (
     <TextPage title="Privacy">
       <p className="mt-3 max-w-[50ch] t-body">
-        Drift works without an account. It has no database, no ads and no tracking.
+        You sign in with Google, but Drift has no database. Your trips stay in your browser.
+        There are no ads and no tracking.
       </p>
 
       <Part title="In your browser">
         <p className="t-body">
           Your search, swipes, saved trips, countries, colour mode, the shared results you sent
-          and any keys you add are stored in this browser. Built-in trips are put together here too, so that search is not
-          sent anywhere. Only your own keys change that, see the last part.
+          and any keys you add are stored in this browser. The feed and the quick look without
+          signing in are put together here too, so they are not sent anywhere.
         </p>
         <p className="t-body">
           Booking texts and calendar files you use to fill in Been there are read here as well.
@@ -65,17 +66,29 @@ export default function PrivacyPage() {
         </ul>
       </Part>
 
-      <Part title="Only if you sign in and add keys">
+      <Part title="Signing in">
         <p className="t-body">
-          Under Profile, Advanced you can sign in with Google. Google then tells Drift your
-          name, email address and picture. They are kept in a signed cookie for up to seven
-          days, and in this browser.
+          Google tells Drift your name, email address and picture. They are kept in a signed
+          cookie for up to seven days, and in this browser.
         </p>
+      </Part>
+
+      <Part title="When you look up real prices">
         <p className="t-body">
-          If you add your own keys, a live search sends your search, a summary of your taste and
-          the countries to leave out through the Drift server to the services those keys belong
-          to, for example Gemini, DeepSeek or SerpApi. Your keys go along with each request.
-          Drift does not store them on its server.
+          Opening a trip, searching and comparing layovers sends places, dates, the number of
+          people, the currency and a price limit through the Drift server to Kiwi.com and
+          trivago. Open-Meteo gets the name of the place. None of them gets your name, your
+          email address or your IP address from Drift. Hotel photos come from trivago, which
+          then receives your IP address like any site that delivers a picture.
+        </p>
+      </Part>
+
+      <Part title="Only if you add your own keys">
+        <p className="t-body">
+          An AI search sends your search, a summary of your taste and the countries to leave out
+          through the Drift server to Gemini or DeepSeek. The trip chat sends the trip and your
+          messages. With a SerpApi, SearchApi or Apify key, price searches go there as well.
+          Your keys go along with each request. Drift does not store them on its server.
         </p>
       </Part>
     </TextPage>

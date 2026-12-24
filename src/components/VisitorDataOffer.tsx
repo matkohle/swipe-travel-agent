@@ -7,7 +7,7 @@ interface VisitorDataOfferProps {
   hasCountries?: boolean;
   /** Returns false if the browser refused to store the data. */
   onAdd: () => boolean;
-  /** Offers to hide the question. It stays available in Profile → Advanced. */
+  /** Offers to hide the question until the next visit. */
   onLater?: () => void;
 }
 

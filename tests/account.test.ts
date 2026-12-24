@@ -294,15 +294,7 @@ test("joining two taste profiles counts every swipe once", () => {
   assert.ok(Math.abs(flightWeight + stayWeight + activitiesWeight - 1) < 0.001);
 });
 
-test("the server is only asked with a session and at least one key", () => {
-  const none = { configured: [], liveTravelEngines: [] };
-  const server = { configured: ["gemini" as const], liveTravelEngines: [] };
-  const own = { searchApiKey: "fake-key" };
-
-  assert.equal(canSearchLive(false, own, server), false);
-  assert.equal(canSearchLive(true, {}, none), false);
-  assert.equal(canSearchLive(true, { geminiModel: "x" }, none), false);
-  assert.equal(canSearchLive(true, {}, null), false);
-  assert.equal(canSearchLive(true, own, null), true);
-  assert.equal(canSearchLive(true, {}, server), true);
+test("the server is only asked with a session, a key is not needed", () => {
+  assert.equal(canSearchLive(false), false);
+  assert.equal(canSearchLive(true), true);
 });

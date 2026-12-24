@@ -24,7 +24,7 @@ export function PlacePhoto({
       <div
         className={`flex items-center justify-center ${className}`}
         style={{
-          background: "color-mix(in oklab, var(--place-fill), var(--label) 16%)",
+          background: "#3a3a3c", color: "#ffffff",
         }}
       >
         <span className="t-footnote">No photo right now</span>
@@ -49,7 +49,7 @@ export function PhotoCredit({ card }: { card: ItineraryCard }) {
   const { credit } = cardPhoto(card);
   if (!credit) return null;
   return (
-    <p className="t-caption-1 t-secondary break-words px-4 pt-2">
+    <p className="t-caption-1 t-secondary break-words pt-1">
       Photo:{" "}
       <a className="underline" href={credit.page} target="_blank" rel="noopener noreferrer">
         {credit.author}, Wikimedia Commons

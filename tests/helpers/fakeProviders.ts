@@ -22,7 +22,10 @@ export function fakeFetch(answer: (url: URL, init?: RequestInit) => Reply) {
     calls.push({ url, init });
     const reply = answer(url, init);
     if (reply instanceof Error) throw reply;
-    return new Response(JSON.stringify(reply.body), { status: reply.status });
+    return new Response(JSON.stringify(reply.body), {
+      status: reply.status,
+      headers: { "Content-Type": "application/json" },
+    });
   }) as typeof fetch;
   return calls;
 }

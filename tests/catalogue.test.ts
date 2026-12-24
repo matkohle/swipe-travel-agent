@@ -117,7 +117,7 @@ test("prices do not depend on the budget", () => {
   const priced = (totalBudget: number) =>
     Object.fromEntries(
       search({ ...january, totalBudget })
-        .map((card) => [card.destinationIata, [card.flight.price, card.stay.price, ...card.activities.map((a) => a.price)]])
+        .map((card) => [card.destinationIata, [card.flight.price, ...card.stayOptions!.map((stay) => stay.price), ...card.activities.map((a) => a.price)]])
         .sort()
     );
   assert.deepEqual(priced(100), priced(20_000));

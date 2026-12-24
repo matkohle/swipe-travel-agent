@@ -14,10 +14,12 @@ import { regionOfAirport } from "@/lib/constants/airports";
 import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import { estimateActivity } from "@/lib/pricing/activity";
 import {
+  BUDGET_FLEXIBILITY,
   describeBudgetGap,
   fitsBudget,
   getFullTotal,
   getTripCost,
+  pickStayForBudget,
   type TripCost,
 } from "@/lib/pricing/budget";
 import {
@@ -117,6 +119,31 @@ interface PricedTrip {
   startsLater: boolean;
   /** Too long a flight for the nights there. */
   isFar: boolean;
+}
+
+/** Starts the trip with the stay that suits the budget. No price changes. */
+function withStayFor(trip: PricedTrip, budget?: number): PricedTrip {
+  if (budget === undefined) return trip;
+  const otherCosts = trip.activities.reduce(
+    (sum, activity) => sum + activity.price.amount,
+    trip.flight.price.amount
+  );
+  const stay = pickStayForBudget(trip.stayOptions, otherCosts, budget);
+  return {
+    ...trip,
+    stay,
+    cost: getTripCost({ flight: trip.flight, stay, stayOptions: trip.stayOptions }),
+  };
+}
+
+/** Strong enough that a larger budget leads to other places, not only to better hotels. */
+const BUDGET_USE_WEIGHT = 40;
+
+/** Best for trips that use most of the budget, falling off towards very cheap or too expensive. */
+function scoreBudgetUse(total: number, budget: number): number {
+  const share = total / budget;
+  if (share > BUDGET_FLEXIBILITY) return 0;
+  return Math.min(1, share / 0.7) * BUDGET_USE_WEIGHT;
 }
 
 interface RankedTrip extends PricedTrip {
@@ -266,10 +293,8 @@ function scoreTrip(
   // S1: Fits as shown, or only with the simplest stay
   if (budget === undefined) {
     // Nothing to compare with
-  } else if (cost.total <= budget) {
-    score += 8;
-  } else if (fitsBudget(cost, budget)) {
-    score += 4;
+  } else {
+    score += scoreBudgetUse(cost.total, budget);
   }
 
   // S1/S2: Distance & price sensitivity from dislike counts
@@ -608,7 +633,7 @@ export function buildPlaceCards(iatas: string[], brief: TripBrief): ItineraryCar
     if (!template) return [];
     const own = template.iata === brief.originIata ? { ...brief, originIata: "" } : brief;
     return buildOfflineCard({
-      trip: priceTemplate(template, own, dates),
+      trip: withStayFor(priceTemplate(template, own, dates), own.totalBudget),
       brief: own,
       dates,
       batchIndex: 0,
@@ -709,7 +734,7 @@ export function generateOfflineBatch(
     excludeCountries
   )
     .map((template) => {
-      const trip = priceTemplate(template, brief, dates);
+      const trip = withStayFor(priceTemplate(template, brief, dates), brief.totalBudget);
       return {
         ...trip,
         score: scoreTrip(trip, brief, dates, tasteProfile),
@@ -803,4 +828,128 @@ export function generateOfflineBatch(
     ),
     notice
   );
+}
+
+export type DiscoverFilter =
+  | "for-you"
+  | "weekend"
+  | "under-budget"
+  | "hidden-gems"
+  | TripKind;
+
+/** Places many travellers have on their list anyway. The others count as hidden gems. */
+const WELL_KNOWN = new Set(
+  ("AMS ATH BCN BER BKK CPH CPT CUN DPS DUB DXB EDI FCO HKG HKT HNL IST JFK KIX LAS " +
+    "LAX LIS LON LHR MAD MIA MLE MXP NCE NRT HND CDG PRG RAK SFO ICN SIN SYD VCE VIE").split(" ")
+);
+const WEEKEND_NIGHTS = 3;
+
+/** A steady small shuffle, so that the same seed gives the same feed. */
+function shuffleScore(slug: string, seed: number): number {
+  let hash = 2166136261 ^ (seed * 16777619);
+  for (const letter of slug) {
+    hash = Math.imul(hash ^ letter.charCodeAt(0), 16777619);
+  }
+  return ((hash >>> 0) / 0xffffffff - 0.5) * 16;
+}
+
+/** Trips that do not fit come last, the cheapest of them first. */
+const overBudgetMalus = (cost: TripCost, budget?: number): number =>
+  budget === undefined || fitsBudget(cost, budget)
+    ? 0
+    : 60 + (cost.cheapestTotal / budget) * 60;
+
+/** How much two places close together in the feed cost, by what they have in common. */
+const SAME_COUNTRY = 26;
+const SAME_FIRST_KIND = 9;
+const NEIGHBOURS = 3;
+
+/** Keeps the best first, but does not show places of one sort in a row. */
+function mixPlaces<T extends { trip: PricedTrip; score: number }>(ranked: T[]): T[] {
+  const left = [...ranked];
+  const mixed: T[] = [];
+  while (left.length > 0) {
+    const before = mixed.slice(-NEIGHBOURS).map(({ trip }) => trip.template);
+    const worth = ({ trip: { template }, score }: T) =>
+      before.reduce(
+        (sum, other) =>
+          sum -
+          (other.country === template.country ? SAME_COUNTRY : 0) -
+          (other.kinds[0] === template.kinds[0] ? SAME_FIRST_KIND : 0),
+        score
+      );
+    const best = left.reduce((a, b) => (worth(b) > worth(a) ? b : a));
+    left.splice(left.indexOf(best), 1);
+    mixed.push(best);
+  }
+  return mixed;
+}
+
+/** Trips to scroll through, instantly and without a request. Prices are estimates. */
+export function generateDiscoverFeed(params: {
+  brief: TripBrief;
+  tasteProfile?: LearnedTasteProfile;
+  excludeDestinations?: string[];
+  excludeCountries?: string[];
+  filter?: DiscoverFilter;
+  seed?: number;
+}): ItineraryCard[] {
+  const { tasteProfile, filter = "for-you", seed = 0 } = params;
+  const planned = resolveTripDates(params.brief);
+  const brief: TripBrief =
+    filter === "weekend"
+      ? {
+          ...params.brief,
+          timeframeMode: "flexible",
+          flexibleDays: WEEKEND_NIGHTS,
+          ...(params.brief.timeframeMode === "exact"
+            ? { flexibleWindow: "Next 3 months" }
+            : {}),
+        }
+      : params.brief;
+  const resolved = filter === "weekend" ? resolveTripDates(brief) : planned;
+  const dates: TripDates = {
+    ...resolved,
+    durationDays: Math.min(30, resolved.durationDays),
+  };
+
+  const ranked = findTemplates(
+    brief.originIata,
+    params.excludeDestinations ?? [],
+    params.excludeCountries ?? []
+  )
+    .filter((template) => {
+      if (filter === "hidden-gems") return !WELL_KNOWN.has(template.iata);
+      if (filter === "for-you" || filter === "weekend" || filter === "under-budget") {
+        return true;
+      }
+      return template.kinds.includes(filter);
+    })
+    .map((template) => {
+      const trip = withStayFor(priceTemplate(template, brief, dates), brief.totalBudget);
+      const isBadFit =
+        trip.isFar ||
+        (filter === "beach" &&
+          (isBeachSeason(template.iata, dates.startDate) === false ||
+            hasRoughSea(template.iata, dates.startDate)));
+      return {
+        trip,
+        score:
+          scoreTrip(trip, brief, dates, tasteProfile) +
+          shuffleScore(template.slug, seed) -
+          (isBadFit ? 50 : 0) -
+          overBudgetMalus(trip.cost, brief.totalBudget),
+      };
+    })
+    .filter(
+      ({ trip }) =>
+        filter !== "under-budget" ||
+        trip.cost.total <= (brief.totalBudget ?? Number.POSITIVE_INFINITY)
+    )
+    .sort((a, b) => b.score - a.score);
+
+  return mixPlaces(ranked).map(({ trip }) => ({
+      ...buildOfflineCard({ trip, brief, dates, batchIndex: seed, isWildcard: false }),
+      id: `discover-${trip.template.slug}-${brief.originIata}-${dates.startDate}-${dates.durationDays}`,
+    }));
 }

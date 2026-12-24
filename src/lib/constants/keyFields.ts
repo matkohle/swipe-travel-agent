@@ -39,7 +39,7 @@ export const TRAVEL_KEY_FIELDS: KeyFieldConfig[] = [
     field: "serpApiKey",
     title: "SerpApi Key",
     subtitle:
-      "Looks up flights and stays. Free plan: 250 searches a month. One stopover comparison uses up to 14",
+      "Optional. Adds Google Flights and Google Hotels. Free plan: 250 searches a month",
     placeholder: "SerpApi private key…",
     docsUrl: "https://serpapi.com/manage-api-key",
     docsLabel: "Get SerpApi key",
@@ -49,7 +49,7 @@ export const TRAVEL_KEY_FIELDS: KeyFieldConfig[] = [
     field: "searchApiKey",
     title: "SearchApi Key",
     subtitle:
-      "Looks up flights and stays. 100 free searches, no card needed. Test uses one search",
+      "Optional. Adds Google Flights and Google Hotels. 100 free searches, test uses one",
     placeholder: "SearchApi key…",
     docsUrl: "https://www.searchapi.io/",
     docsLabel: "Get SearchApi key",

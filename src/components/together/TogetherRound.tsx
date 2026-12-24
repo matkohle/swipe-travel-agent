@@ -5,7 +5,6 @@ import { useMotionValue } from "framer-motion";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { SwipeStage, useSwipe } from "@/components/SwipeStage";
 import { CloseButton, TogetherScreen } from "@/components/together/TogetherScreen";
-import { placeColor } from "@/lib/constants/images";
 import type { SharedPlace } from "@/lib/together/places";
 
 const LABELS = { left: "No", right: "Yes" };
@@ -25,7 +24,7 @@ export function TogetherRound({
   const [isDetailOpen, setIsDetailOpen] = useState(false);
   const drift = useMotionValue(0);
   const sectionRef = useRef<HTMLElement>(null);
-  const [current, next] = places.slice(answers.length);
+  const [current] = places.slice(answers.length);
 
   const answer = useCallback(
     (yes: boolean) => {
@@ -52,12 +51,11 @@ export function TogetherRound({
   useEffect(() => sectionRef.current?.focus({ preventScroll: true }), []);
 
   if (!current) return null;
-  const place = placeColor(current.card);
 
   return (
     <>
       <TogetherScreen
-        room={{ place, next: next ? placeColor(next.card) : place, drift }}
+        isOneScreen
         onLogo={onClose}
         aside={
           <div className="flex items-center gap-2">
@@ -89,9 +87,10 @@ export function TogetherRound({
 
       <ItineraryDetailSheet
         apiKeys={{}}
-        canLookUpFares={false}
+        canCheckPrices={false}
+        onUpdate={() => {}}
         card={isDetailOpen ? current.card : null}
-        source="deck"
+        source="together"
         hideFlight={!current.hasFlight}
         onClose={closeDetails}
         footer={() => (

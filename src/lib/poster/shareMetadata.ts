@@ -1,7 +1,7 @@
 import type { Metadata } from "next";
 
 export const HOME_TITLE = "Drift: swipe your next trip";
-export const HOME_DESCRIPTION = "Swipe your next trip. Honest prices. No sign-up.";
+export const HOME_DESCRIPTION = "Swipe through trips that fit your budget. Real flight and hotel prices, and layovers worth a visit.";
 export const TOGETHER_TITLE = "Swipe together on Drift";
 export const TOGETHER_DESCRIPTION =
   "A friend picked from ten places. Swipe yours, then see where you both want to go.";

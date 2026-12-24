@@ -1,0 +1,153 @@
+import { z } from "zod";
+import { sanitizeExternalUrl } from "@/lib/booking/links";
+import { createQueue, createSharedCache, pause } from "@/lib/search/open/cache";
+import { callOpenTool, OpenServerError } from "@/lib/search/open/mcp";
+import type { Currency } from "@/types/travel";
+
+/** Kiwi.com's own public server for assistants: https://www.kiwi.com/en/pages/mcp/ */
+export const KIWI_URL = "https://mcp.kiwi.com";
+const TIMEOUT_MS = 15_000;
+/** The server often answers "Something went wrong" and succeeds a moment later. */
+const TRIES = 4;
+const RETRY_DELAY_MS = 700;
+const PARALLEL_SEARCHES = 4;
+
+const SegmentSchema = z.object({
+  from: z.string(),
+  to: z.string(),
+  toCity: z.string().optional(),
+  toCountry: z.string().optional(),
+  departureTime: z.string(),
+  arrivalTime: z.string(),
+  carrierName: z.string(),
+  flightNumber: z.string().optional(),
+});
+const LegSchema = z.object({
+  departureTime: z.string(),
+  arrivalTime: z.string(),
+  durationSeconds: z.number(),
+  stops: z.number(),
+  route: z.array(z.string()),
+  segments: z.array(SegmentSchema).min(1),
+});
+const ItinerarySchema = z.object({
+  price: z.number().positive(),
+  bookingUrl: z.string(),
+  outbound: LegSchema,
+  inbound: LegSchema.nullish(),
+});
+const AnswerSchema = z.object({
+  itineraries: z.array(z.unknown()),
+  currency: z.string().nullish(),
+  error: z.string().nullish(),
+});
+
+export type KiwiLeg = z.infer<typeof LegSchema>;
+export interface KiwiFlight {
+  /** For all travellers together, and for both directions of a return trip. */
+  price: number;
+  bookingUrl: string;
+  outbound: KiwiLeg;
+  inbound?: KiwiLeg;
+}
+
+export interface KiwiSearch {
+  from: string;
+  to: string;
+  /** ISO dates. */
+  departure: string;
+  /** Any day from `departure` to this one. */
+  latestDeparture?: string;
+  returnDate?: string;
+  travelers: number;
+  currency: Currency;
+  nonstopOnly?: boolean;
+}
+
+const cache = createSharedCache<KiwiFlight[]>();
+const queue = createQueue(PARALLEL_SEARCHES);
+export const clearKiwiCache = () => cache.clear();
+
+const toKiwiDate = (iso: string) => iso.split("-").reverse().join("/");
+
+function readFlights(raw: unknown, currency: Currency): KiwiFlight[] {
+  const answer = AnswerSchema.safeParse(raw);
+  if (!answer.success || answer.data.error) {
+    throw new OpenServerError("refused", "mcp.kiwi.com");
+  }
+  // Without the currency that was asked for, the figures mean nothing.
+  if (answer.data.itineraries.length > 0 && answer.data.currency !== currency) {
+    throw new OpenServerError("unreadable", "mcp.kiwi.com");
+  }
+  return answer.data.itineraries.flatMap((item): KiwiFlight[] => {
+    const parsed = ItinerarySchema.safeParse(item);
+    const bookingUrl = parsed.success && sanitizeExternalUrl(parsed.data.bookingUrl);
+    if (!parsed.success || !bookingUrl) return [];
+    const { price, outbound, inbound } = parsed.data;
+    return [{ price, bookingUrl, outbound, ...(inbound ? { inbound } : {}) }];
+  });
+}
+
+/** Flights on one ticket, cheapest first. Throws OpenServerError. */
+export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
+  const args = {
+    flyFrom: search.from,
+    flyTo: search.to,
+    departureDate: toKiwiDate(search.departure),
+    ...(search.latestDeparture && search.latestDeparture !== search.departure
+      ? { departureDateTo: toKiwiDate(search.latestDeparture) }
+      : {}),
+    ...(search.returnDate ? { returnDate: toKiwiDate(search.returnDate) } : {}),
+    ...(search.nonstopOnly ? { max_sector_stopovers: 0 } : {}),
+    adults: search.travelers,
+    currency: search.currency,
+    // Connections the traveller would have to manage alone are never suggested silently.
+    allow_self_transfer: false,
+    sort: "price",
+  };
+  return cache.get(JSON.stringify(args), () =>
+    queue(async () => {
+      let failure: unknown;
+      for (let attempt = 0; attempt < TRIES; attempt += 1) {
+        if (attempt > 0) await pause(RETRY_DELAY_MS * attempt);
+        try {
+          const raw = await callOpenTool(KIWI_URL, "search-flight", args, TIMEOUT_MS);
+          return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
+        } catch (error) {
+          if (!(error instanceof OpenServerError)) throw error;
+          failure = error;
+          // Only the hiccup it answers with itself is worth another try.
+          if (error.reason !== "refused") break;
+        }
+      }
+      throw failure;
+    })
+  );
+}
+
+export const airlinesOf = (leg: KiwiLeg): string =>
+  [...new Set(leg.segments.map((segment) => segment.carrierName))].join(" + ");
+
+/** Waiting time at each airport on the way. */
+export function layoversOf(leg: KiwiLeg): Array<{
+  iata: string;
+  city: string;
+  country: string;
+  hours: number;
+  from: string;
+  until: string;
+}> {
+  return leg.segments.slice(1).map((next, index) => {
+    const before = leg.segments[index];
+    // Both times are local to the same airport, so they can be compared directly.
+    const ms = Date.parse(`${next.departureTime}Z`) - Date.parse(`${before.arrivalTime}Z`);
+    return {
+      iata: next.from,
+      city: before.toCity ?? next.from,
+      country: before.toCountry ?? "",
+      hours: Math.round(ms / 360_000) / 10,
+      from: before.arrivalTime,
+      until: next.departureTime,
+    };
+  });
+}

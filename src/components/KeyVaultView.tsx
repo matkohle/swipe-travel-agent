@@ -187,7 +187,7 @@ export function KeyVaultView({
     effectiveSelectedProvider !== "deepseek";
 
   const activeTravelEngineSummary = (() => {
-    const activeEngines: string[] = [];
+    const activeEngines: string[] = ["Kiwi.com", "trivago"];
     if (
       draft.serpApiKey?.trim() ||
       providerStatus?.liveTravelEngines.includes("serpapi")
@@ -679,7 +679,7 @@ export function KeyVaultView({
             id={`${sectionId}-travel-heading`}
             className="px-3 pb-1.5 t-footnote font-semibold t-secondary"
           >
-            Live Flight and Stay Prices
+            More price sources · optional
           </h2>
           <div className="apple-card overflow-hidden">
             {TRAVEL_KEY_FIELDS.map((cfg, idx) => renderKeyRow(cfg, idx))}
