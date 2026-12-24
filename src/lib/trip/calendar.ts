@@ -88,7 +88,7 @@ export function tripCalendar(card: ItineraryCard, now = new Date()): string {
         `day-${day.day}`,
         first,
         last > card.resolvedEndDate ? card.resolvedEndDate : last,
-        `${city}: ${day.title}`,
+        `${city}: ${day.title} (idea)`,
         [day.summary, ...things].join("\n")
       );
     }),

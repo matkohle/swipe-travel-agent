@@ -429,7 +429,9 @@ function buildDayByDay(
       day: free.from,
       ...(count > 1 ? { lastDay: free.to } : {}),
       title: count === 1 ? "A free day" : `${count} free days`,
-      summary: "Nothing planned. Go back to what you liked, or do nothing.",
+      summary: trip.template.swimMonths?.includes(month)
+        ? "Time for the beach. Nothing else is planned."
+        : "Nothing planned. Go back to what you liked, or do nothing.",
       neighborhoods: [],
       activityIds: [],
     });

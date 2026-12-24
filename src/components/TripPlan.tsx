@@ -101,7 +101,7 @@ export function TripPlan({ card, titleId }: { card: ItineraryCard; titleId: stri
         Add to calendar
       </button>
       <p role="status" className="mt-1 t-footnote t-secondary">
-        {said || "All-day entries, marked as not booked."}
+        {said || "All-day entries, marked as ideas. Nothing is booked."}
       </p>
     </section>
   );

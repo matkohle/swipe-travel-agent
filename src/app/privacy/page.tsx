@@ -26,8 +26,8 @@ export default function PrivacyPage() {
       <Part title="In your browser">
         <p className="t-body">
           Your search, swipes, saved trips, countries, colour mode and any keys you add are
-          stored in this browser only. Built-in trips are put together here too, so that
-          search is not sent anywhere.
+          stored in this browser. Built-in trips are put together here too, so that search is not
+          sent anywhere. Only your own keys change that, see the last part.
         </p>
         <p className="t-body">
           Booking texts and calendar files you use to fill in Been there are read here as well.

@@ -126,13 +126,36 @@ export const formatStart = (iso: string): string =>
     Date.parse(iso)
   );
 
+/**
+ * The trip with the stay to start from: the comfortable one, or the cheapest if
+ * the comfortable one is over the budget. Each stay keeps its own price.
+ */
+export function withStayForBudget(card: ItineraryCard): ItineraryCard {
+  if (card.budgetDelta === undefined) return card;
+  const budget = card.estimatedTotal + card.budgetDelta;
+  if (card.flight.price.amount + card.stay.price.amount <= budget) return card;
+  const cheapest = getStayOptions(card).reduce((best, stay) =>
+    stay.price.amount < best.price.amount ? stay : best
+  );
+  if (cheapest.price.amount >= card.stay.price.amount) return card;
+  const saving = card.stay.price.amount - cheapest.price.amount;
+  return {
+    ...card,
+    stay: cheapest,
+    estimatedTotal: Math.round(card.estimatedTotal - saving),
+    budgetDelta: Math.round(card.budgetDelta + saving),
+  };
+}
+
 /** What the one price on a card covers, and whether anyone looked it up. */
 export function describeCardPrice(card: ItineraryCard): string {
   const isLive =
     card.flight.price.basis === "live" && card.stay.price.basis === "live";
   const people = card.travelers === 1 ? "1 person" : `${card.travelers} people`;
-  const { nights } = card.stay;
-  return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}`;
+  const { nights, comfortLevel } = card.stay;
+  return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}${
+    comfortLevel && comfortLevel !== "comfortable" ? `, ${comfortLevel} stay` : ""
+  }`;
 }
 
 /** Formats an ISO timestamp as "Checked 24 Dec, 14:55". */

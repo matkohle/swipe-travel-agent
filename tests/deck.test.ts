@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { getBudgetFit, formatItinerarySummaryText } from "@/components/cardHelpers";
+import { getBudgetFit, formatItinerarySummaryText, withStayForBudget } from "@/components/cardHelpers";
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
@@ -115,10 +115,9 @@ describe("without a budget", () => {
     assert.match(notice ?? "", /None of these trips is likely to fit €100/);
     const costs = itineraries.map((card) => getTripCost(card).cheapestTotal);
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
-    assert.equal(
-      reasonOf(itineraries[0], { totalBudget: 100 }),
-      `€${getTripCost(itineraries[0]).cheapestLow} – €${getTripCost(itineraries[0]).cheapestHigh} with the cheapest stay: over your €100.`
-    );
+    const shown = withStayForBudget(itineraries[0]);
+    assert.equal(getTripCost(shown).total, costs[0]);
+    assert.match(reasonOf(shown, { totalBudget: 100 }), / Over your €100\.$/);
   });
 });
 
@@ -206,8 +205,31 @@ describe("the one reason on a card", () => {
   test("puts the budget first when it is a problem", () => {
     const { total, cheapestTotal } = getTripCost(split);
     const tight = Math.round((total + cheapestTotal) / 2);
-    assert.match(reasonOf(split, { totalBudget: tight }), /^€[\d,]+ – €[\d,]+ with the cheapest stay: might fit your €[\d,]+\.$/);
+    const found = search({ totalBudget: tight }).itineraries.find(
+      (card) => card.destinationIata === "SPU"
+    )!;
+    const shown = withStayForBudget(found);
+    assert.match(reasonOf(shown, { totalBudget: tight }), / Might fit your €[\d,]+\.$/);
     assert.match(reasonOf(split, { totalBudget: total }), /^Good for/);
+  });
+
+  test("a tight budget starts from the simple stay, at its usual price", () => {
+    const pick = (totalBudget?: number) =>
+      search({ totalBudget }).itineraries.find((card) => card.destinationIata === "SPU")!;
+    const { total, cheapestTotal } = getTripCost(pick());
+    const tight = pick(Math.round((total + cheapestTotal) / 2));
+    const shown = withStayForBudget(tight);
+    assert.equal(shown.stay.comfortLevel, "simple");
+    assert.deepEqual(shown.stay.price, pick().stayOptions![0].price);
+    assert.deepEqual(shown.flight.price, pick().flight.price);
+    assert.equal(
+      shown.estimatedTotal + shown.budgetDelta!,
+      tight.estimatedTotal + tight.budgetDelta!
+    );
+    assert.deepEqual(withStayForBudget(shown), shown);
+    for (const roomy of [pick(), pick(total + 1)]) {
+      assert.equal(withStayForBudget(roomy).stay.comfortLevel, "comfortable");
+    }
   });
 });
 

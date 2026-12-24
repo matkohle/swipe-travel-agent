@@ -94,20 +94,23 @@ export const EUROPE: Entry[] = [
     downside: "July and August are crowded, and island ferries fill up.",
     activities: [
       act("palace", "Afternoon", "2h", 15, "Diocletian's Palace", "Walk the cellars and lanes of the Roman emperor's palace."),
-      act("pakleni", "Morning", "5h", 40, "Pakleni Islands by boat", "Small boats from Hvar town to swim off the islets.", {
+      act("pakleni", "Afternoon", "3h", 40, "Pakleni Islands by boat", "Small boats from Hvar town to swim off the islets.", {
         months: [6, 7, 8, 9],
         otherwise: { time: "Morning", duration: "2h", eur: 10, title: "Hvar fortress walk", about: "Climb to the fortress for the view over town and islets." },
       }),
-      act("night", "Evening", "3h", 30, "Evening on the Hvar waterfront", "Bars along the harbour, busiest in high summer.", { night: true }),
+      act("night", "Evening", "3h", 30, "Evening in the palace lanes", "Bars in the old walls and along the Riva, busiest in high summer.", { night: true }),
     ],
     days: [
-      day("Inside the palace", "Wander the palace and climb Marjan hill for sunset.", ["Old Town", "Marjan"], ["palace"]),
-      day("To Hvar", "Ferry to Hvar town and spend the afternoon swimming off the Pakleni Islands.", ["Hvar", "Pakleni Islands"], ["pakleni", "night"], {
+      day("Inside the palace", "Wander the palace and climb Marjan hill for sunset.", ["Old Town", "Marjan"], ["palace", "night"]),
+      day("Hvar for a day", "Take an early ferry to Hvar town, swim off the Pakleni Islands and ferry back in the evening.", ["Hvar", "Pakleni Islands"], ["pakleni"], {
         months: [6, 7, 8, 9],
-        otherwise: { title: "To Hvar", text: "Ferry to Hvar town, walk up to the fortress and stay for the evening.", areas: ["Hvar"] },
+        otherwise: { title: "Hvar for a day", text: "Take an early ferry to Hvar town, walk up to the fortress and ferry back in the evening.", areas: ["Hvar"] },
       }),
-      day("Stari Grad", "See the old lanes of Stari Grad and the ancient field plain next to it.", ["Stari Grad"]),
-      day("Back to Split", "Coffee on the Riva and a last walk before you leave.", ["Riva"]),
+      day("Town beaches", "Swim at sandy Bačvice, then at the pebble coves below Marjan hill.", ["Bačvice", "Marjan"], [], {
+        months: [6, 7, 8, 9],
+        otherwise: { title: "Trogir", text: "Bus along the coast to the old island town of Trogir.", areas: ["Trogir"] },
+      }),
+      day("Market and Riva", "Fruit from the green market and coffee on the Riva before you leave.", ["Old Town", "Riva"]),
     ],
     sources: [WK + "Split", WK + "Hvar"],
   },
@@ -470,7 +473,7 @@ export const EUROPE_SOUTH: Entry[] = [
   },
   {
     slug: "tenerife", city: "Tenerife", country: "Spain", iata: "TFS",
-    kinds: ["beach", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["beach", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 9, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Costa Adeje", roomFactor: 1.02,
     tagline: "Winter sun under a very tall volcano",
     tags: ["Teide", "Winter sun", "Black sand"], contrast: "a volcano above winter beaches",
@@ -490,7 +493,7 @@ export const EUROPE_SOUTH: Entry[] = [
   },
   {
     slug: "gran-canaria", city: "Gran Canaria", country: "Spain", iata: "LPA",
-    kinds: ["beach", "party", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
+    kinds: ["beach", "party", "nature", "relaxing"], bestMonths: [1, 2, 3, 4, 5, 9, 10, 11, 12], swimMonths: [1, 2, 3, 4, 5, 6, 7, 8, 9, 10, 11, 12],
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Maspalomas", roomFactor: 0.93,
     tagline: "Dunes, mountain villages and a lively south",
     tags: ["Dunes", "Winter sun", "Las Palmas"], contrast: "sand dunes and green ravines",
