@@ -28,6 +28,7 @@ import { ProfileView } from "@/components/ProfileView";
 import { VisitorDataOffer } from "@/components/VisitorDataOffer";
 import { useBackToClose } from "@/components/useBackToClose";
 import { FirstRound } from "@/components/together/FirstRound";
+import { forgetSentResults } from "@/lib/together/device";
 import { rememberTheme } from "@/lib/preferences/theme";
 import { countriesToSkip } from "@/lib/preferences/beenThere";
 
@@ -166,6 +167,7 @@ export default function HomePage() {
   const handleDeleteData = async () => {
     const isDeleted = await deleteMyData();
     if (isDeleted) {
+      forgetSentResults();
       rememberTheme("system");
       document.documentElement.removeAttribute("data-theme");
       resetView();
