@@ -4,6 +4,7 @@ import {
   type KiwiFlight,
   type KiwiSearch,
 } from "@/lib/search/open/kiwi";
+import { startRunningClock } from "@/lib/search/open/clock";
 import { airportDistanceKm, maxReasonableFlightMinutes } from "@/lib/search/geo";
 import { AIRPORTS } from "@/lib/constants/airports";
 import { STOPOVER_HUBS } from "@/lib/constants/airportCoordinates";
@@ -16,19 +17,21 @@ import type {
   LayoverResponse,
   LayoverTicket,
 } from "@/lib/layover/types";
-import type { Place } from "@/types/travel";
+import { CURRENCY_RATES_FROM_EUR, type Place } from "@/types/travel";
 
 /** Shorter than this is a connection, not a visit. */
-const MIN_STOP_HOURS = 20;
+const MIN_STOP_HOURS = 18;
 const CITIES_ON_THE_WAY = 8;
 /** Further cities, where the cheapest flights change planes. */
 const CITIES_FROM_FLIGHTS = 4;
-/** One search finds the cheapest flight to every city. Several periods give several days. */
+/** With time left, each of these parts of the window is asked for first flights on its own. */
 const PERIODS = 3;
-/** One search finds only the cheapest flights, so a near city would hide many others. */
-const CITIES_PER_ONWARD_SEARCH = 2;
-/** Arrival days for which a matching onward flight is looked up on its own. */
-const DAYS_TO_LOOK_CLOSER = 2;
+/** After this no further days are looked up, so that the search comes to an end. */
+const MORE_DAYS_UNTIL_MS = 60_000;
+/** Rough price of a flight per kilometre. It only decides which city is looked up first. */
+const EUR_PER_KM = 0.04;
+/** Onward flights on other days may cost this much less than the cheapest one known. */
+const CHEAPER_ON_OTHER_DAYS = 0.8;
 /** Airports closer together than this serve the same city. */
 const SAME_CITY_KM = 90;
 const HOURS_PER_DAY = 24;
@@ -37,15 +40,14 @@ const DEADLINE_MS = 90_000;
 /** Results appear one by one, so a stubborn search may take longer here than elsewhere. */
 const PATIENCE_MS = 78_000;
 
-function beforeDeadline<T>(deadline: number, tasks: Array<Promise<T>>): Promise<T[]> {
-  let timer: ReturnType<typeof setTimeout>;
-  const late = new Promise<never>((_, reject) => {
-    timer = setTimeout(() => reject(new Error("too late")), deadline - Date.now());
-  });
-  return Promise.race([Promise.all(tasks), late]).finally(() => clearTimeout(timer));
-}
-
 type Search = (search: KiwiSearch) => Promise<KiwiFlight[]>;
+
+const daysBetween = (first: string, last: string) =>
+  Math.round((Date.parse(last) - Date.parse(first)) / (HOURS_PER_DAY * 3_600_000));
+
+/** The local day some hours after a local time. */
+const dayAfter = (local: string, hours: number) =>
+  new Date(Date.parse(`${local}Z`) + hours * 3_600_000).toISOString().slice(0, 10);
 
 const hoursBetween = (arrival: string, departure: string) =>
   Math.round((Date.parse(`${departure}Z`) - Date.parse(`${arrival}Z`)) / 360_000) / 10;
@@ -130,8 +132,12 @@ function periodsOf(first: string, last: string): Array<[string, string]> {
  * large airports that lie on the way, and cities where the cheapest flights change planes
  * anyway, because the same flights on other days turn a wait into a visit.
  *
- * Kiwi.com often refuses to answer, so many cities share one search and every answer is
- * used as soon as it is there, whichever comes first.
+ * Kiwi.com gives out few answers, so each one has to count:
+ * 1. One answer has the cheapest first flight to every city.
+ * 2. One answer per city has the onward flights for the days after that first flight. So
+ *    every answer makes a stop that works, the most promising city first.
+ * 3. One answer has single tickets that wait long enough on the way.
+ * 4. With time left, first flights on other days make stops cheaper or longer.
  */
 export async function findLayovers(
   request: LayoverRequest,
@@ -146,7 +152,21 @@ export async function findLayovers(
     patienceMs: PATIENCE_MS,
   };
   const maxHours = maxStopDays * HOURS_PER_DAY;
-  const deadline = Date.now() + DEADLINE_MS;
+  const clock = startRunningClock();
+  const tooLate = clock.reaches(DEADLINE_MS);
+  /** Nothing, if there is no answer or if it comes too late. */
+  const ask = (route: Partial<KiwiSearch> & Pick<KiwiSearch, "from" | "to" | "departure">) =>
+    Promise.race([
+      search({ ...party, ...route }).catch((): KiwiFlight[] => []),
+      tooLate.then((): KiwiFlight[] => []),
+    ]);
+  // After the cheapest first flight there should be days left for the stop, so that flight
+  // is looked for in the earlier part of the window, but in at least half of it.
+  const windowDays = daysBetween(earliest, latest);
+  const lastStart = addDays(
+    earliest,
+    Math.max(0, Math.floor(windowDays / 2), windowDays - maxStopDays - 1)
+  );
 
   const cities = new Map<string, Place>();
   /** Flights per city, to it and on from it. */
@@ -154,6 +174,9 @@ export async function findLayovers(
   const onward = new Map<string, KiwiFlight[]>();
   /** Where the cheapest flights change planes, in order of price. */
   const changes = new Map<string, { place: Place; waitHours: number }>();
+  /** Arrival days per city for which onward flights were asked. */
+  const askedDays = new Map<string, Set<string>>();
+  const lookedAt = new Set<string>();
   /** One ticket with a long stop. */
   const single: Array<{ stop: Place; choice: Omit<LayoverChoice, "extraCost"> }> = [];
   /** The cheapest way without a stop. Nothing can be compared before it is known. */
@@ -223,12 +246,12 @@ export async function findLayovers(
   const collect = async (
     flightsByCity: Map<string, KiwiFlight[]>,
     places: Place[],
-    route: Pick<KiwiSearch, "from" | "to" | "departure" | "latestDeparture" | "onePerCity">
+    route: Pick<
+      KiwiSearch,
+      "from" | "to" | "departure" | "latestDeparture" | "onePerCity" | "isUrgent"
+    >
   ) => {
-    const [flights] = await beforeDeadline(deadline, [search({ ...party, ...route })]).catch(
-      (): KiwiFlight[][] => [[]]
-    );
-    for (const flight of flights) {
+    for (const flight of await ask(route)) {
       const { segments } = flight.outbound;
       const stop =
         flightsByCity === there
@@ -239,126 +262,172 @@ export async function findLayovers(
     report();
   };
 
+  /** The cheapest flight to each city. One answer is enough for all of them. */
+  const findFirstFlights = (places: Place[], departure: string, latestDeparture: string) =>
+    collect(there, places, {
+      from: origin.iata,
+      to: listOf(places),
+      departure,
+      latestDeparture,
+      onePerCity: true,
+      isUrgent: true,
+    });
+
+  /** The cheapest first flight whose days in the city were not asked for yet. */
+  const nextFirstFlight = (stop: Place): KiwiFlight | undefined =>
+    (there.get(stop.iata) ?? [])
+      .filter(
+        (flight) =>
+          reasonable(flight, origin.iata, stop.iata) &&
+          dayAfter(flight.outbound.arrivalTime, MIN_STOP_HOURS) <= latest &&
+          !askedDays.get(stop.iata)?.has(flight.outbound.arrivalTime.slice(0, 10))
+      )
+      .sort((a, b) => a.price - b.price)[0];
+
   /**
-   * Only the cheapest flights come back, and those may all be on days that do not go
-   * together. So this asks again for the days right after the cheapest first flights.
+   * Onward flights for the days after a first flight. Asked for the whole window, the
+   * cheapest ones are often on days that do not go with any first flight.
    */
-  const lookCloser = async (stop: Place) => {
-    const count = choicesFor(stop).length;
-    if (count > 1) return;
-    const arrivals = [...(there.get(stop.iata) ?? [])]
-      .sort((a, b) => a.price - b.price)
-      .map(({ outbound }) => outbound.arrivalTime.slice(0, 10))
-      .filter((day) => addDays(day, 1) <= latest);
-    await Promise.all(
-      [...new Set(arrivals)].slice(0, DAYS_TO_LOOK_CLOSER - count).map((day) => {
-        const last = addDays(day, maxStopDays);
-        return collect(onward, [stop], {
-          from: stop.iata,
-          to: destination.iata,
-          departure: addDays(day, 1),
-          latestDeparture: last < latest ? last : latest,
-        });
-      })
+  const findOnwardFlights = async (stop: Place, { outbound: { arrivalTime } }: KiwiFlight) => {
+    askedDays.set(
+      stop.iata,
+      new Set([...(askedDays.get(stop.iata) ?? []), arrivalTime.slice(0, 10)])
     );
+    const longest = dayAfter(arrivalTime, maxHours);
+    const last = longest < latest ? longest : latest;
+    const soonest = new Date(Date.parse(`${arrivalTime}Z`) + MIN_STOP_HOURS * 3_600_000);
+    const day = soonest.toISOString().slice(0, 10);
+    // Late on its first day hardly a flight is left, and earlier ones would fill the answer.
+    const isLate = soonest.getUTCHours() >= 12 && addDays(day, 1) <= last;
+    await collect(onward, [stop], {
+      from: stop.iata,
+      to: destination.iata,
+      departure: isLate ? addDays(day, 1) : day,
+      latestDeparture: last,
+    });
   };
+
+  /** About what the whole way costs, to begin with the most promising city. */
+  const guessPrice = (stop: Place, first: KiwiFlight) =>
+    first.price +
+    (airportDistanceKm(stop.iata, destination.iata) ?? 0) *
+      EUR_PER_KM *
+      CURRENCY_RATES_FROM_EUR[request.currency] *
+      request.travelers;
+
+  /** One more search per city, unless it can bring nothing new. */
+  const continueFrom = (places: Place[]) =>
+    Promise.all(
+      places
+        .flatMap((stop) => {
+          const first = nextFirstFlight(stop);
+          if (!first) return [];
+          const choices = choicesFor(stop);
+          const cheapestOnward = Math.min(...(onward.get(stop.iata) ?? []).map(({ price }) => price));
+          const isUseful =
+            choices.length < 2 ||
+            first.price + cheapestOnward * CHEAPER_ON_OTHER_DAYS < choices[0].price;
+          const rank =
+            guessPrice(stop, first) *
+            // The wish comes first, and a city without any price goes before a second one.
+            (stop.iata === request.wishedStop?.iata ? 0 : choices.length === 0 ? 1 : 100);
+          return isUseful ? [{ stop, first, rank }] : [];
+        })
+        .sort((a, b) => a.rank - b.rank)
+        .map(({ stop, first }) => findOnwardFlights(stop, first))
+    );
 
   const lookAt = async (places: Place[]) => {
-    const isNew = ({ iata }: Place) => iata !== origin.iata && iata !== destination.iata && !cities.has(iata);
-    const added = places.filter(isNew);
+    const added = places.filter(
+      ({ iata }) => iata !== origin.iata && iata !== destination.iata && !lookedAt.has(iata)
+    );
     if (added.length === 0) return;
-    for (const place of added) cities.set(place.iata, place);
-    const groups = Array.from(
-      { length: Math.ceil(added.length / CITIES_PER_ONWARD_SEARCH) },
-      (_, index) =>
-        added.slice(index * CITIES_PER_ONWARD_SEARCH, (index + 1) * CITIES_PER_ONWARD_SEARCH)
-    );
-    const periods = periodsOf(earliest, addDays(latest, -1));
-    // Searches wait in line, so there and onward take turns: a city needs one of each.
-    const outbound: Promise<void>[] = [];
-    const next: Promise<void>[] = [];
-    for (let turn = 0; turn < Math.max(periods.length, groups.length); turn += 1) {
-      if (periods[turn]) {
-        const [departure, latestDeparture] = periods[turn];
-        outbound.push(
-          collect(there, added, {
-            from: origin.iata,
-            to: listOf(added),
-            departure,
-            latestDeparture,
-            onePerCity: true,
-          })
-        );
-      }
-      if (groups[turn]) {
-        next.push(
-          collect(onward, groups[turn], {
-            from: listOf(groups[turn]),
-            to: destination.iata,
-            departure: addDays(earliest, 1),
-            latestDeparture: latest,
-          })
-        );
-      }
+    for (const place of added) {
+      lookedAt.add(place.iata);
+      cities.set(place.iata, place);
     }
-    await Promise.all(
-      groups.map(async (group, index) => {
-        await Promise.all([...outbound, next[index]]);
-        await Promise.all(group.map(lookCloser));
-      })
-    );
+    await findFirstFlights(added, earliest, lastStart);
+    await continueFrom(added);
   };
 
-  const waitForThrough = search({
-    ...party,
-    // Every stop is compared with this price, so it gets all the time there is.
-    patienceMs: DEADLINE_MS,
+  /** First flights in each part of the window, for other days than the cheapest one. */
+  const lookAtMoreDays = async () => {
+    const hasTime = () => clock.elapsedMs() < MORE_DAYS_UNTIL_MS;
+    const places = [...cities.values()].filter(({ iata }) => lookedAt.has(iata));
+    if (places.length === 0 || !hasTime()) return;
+    await Promise.all(
+      periodsOf(earliest, addDays(latest, -1)).map(([from, to]) => findFirstFlights(places, from, to))
+    );
+    if (hasTime()) await continueFrom(places);
+  };
+
+  /** Single tickets that wait long enough. Their city needs no further search. */
+  const addLongStops = (flights: KiwiFlight[]) => {
+    for (const flight of flights.filter(arrivesInTime)) {
+      const long = splitLongStop(flight, maxHours);
+      if (!long) continue;
+      const stop = findPlace(long.iata, long.city, long.country);
+      if (!cities.has(stop.iata)) cities.set(stop.iata, stop);
+      single.push({
+        stop,
+        choice: { hours: long.hours, tickets: [toTicket(flight)], price: Math.round(flight.price) },
+      });
+    }
+  };
+
+  const wholeWay = {
     from: origin.iata,
     to: destination.iata,
     departure: earliest,
     latestDeparture: latest,
-  });
-  const wished = request.wishedStop ? [request.wishedStop] : [];
-  const onTheWay = shortlistStopovers(origin.iata, destination.iata, CITIES_ON_THE_WAY).map(
-    ({ place }) => place
-  );
-  const isWished = ({ iata }: Place) => wished.some((place) => place.iata === iata);
-  const first = lookAt(
-    [...wished, ...onTheWay.filter((place) => !isWished(place))].slice(0, CITIES_ON_THE_WAY)
-  );
-
-  const usable = (await waitForThrough).filter(arrivesInTime);
-  const baseline = usable.find((flight) => !splitLongStop(flight, Infinity));
-  if (!baseline) return null;
-  known.baseline = baseline;
-  for (const flight of usable) {
-    for (const stop of layoversOf(flight.outbound)) {
-      if (!changes.has(stop.iata) && stop.country && stop.hours < MIN_STOP_HOURS) {
-        changes.set(stop.iata, {
-          place: findPlace(stop.iata, stop.city, stop.country),
-          waitHours: stop.hours,
-        });
+    isUrgent: true,
+  };
+  try {
+    // Every stop is compared with this price, so it gets all the time there is.
+    const waitForThrough = search({ ...party, ...wholeWay, patienceMs: DEADLINE_MS });
+    const wished = request.wishedStop ? [request.wishedStop] : [];
+    const onTheWay = shortlistStopovers(origin.iata, destination.iata, CITIES_ON_THE_WAY).map(
+      ({ place }) => place
+    );
+    const isWished = ({ iata }: Place) => wished.some((place) => place.iata === iata);
+    const first = lookAt(
+      [...wished, ...onTheWay.filter((place) => !isWished(place))].slice(0, CITIES_ON_THE_WAY)
+    );
+    const through = await waitForThrough;
+    const usable = through.filter(arrivesInTime);
+    const baseline = usable.find((flight) => !splitLongStop(flight, Infinity));
+    if (!baseline) return null;
+    known.baseline = baseline;
+    for (const flight of usable) {
+      for (const stop of layoversOf(flight.outbound)) {
+        if (!changes.has(stop.iata) && stop.country && stop.hours < MIN_STOP_HOURS) {
+          changes.set(stop.iata, {
+            place: findPlace(stop.iata, stop.city, stop.country),
+            waitHours: stop.hours,
+          });
+        }
       }
     }
-  }
-  const more = [...changes.values()].slice(0, CITIES_FROM_FLIGHTS).map(({ place }) => place);
-  for (const flight of usable) {
-    const long = splitLongStop(flight, maxHours);
-    if (!long) continue;
-    const stop = findPlace(long.iata, long.city, long.country);
-    if (!cities.has(stop.iata)) more.push(stop);
-    single.push({
-      stop,
-      choice: { hours: long.hours, tickets: [toTicket(flight)], price: Math.round(flight.price) },
+    addLongStops(through);
+    report();
+    const longStops = ask({ ...wholeWay, waitHours: [MIN_STOP_HOURS, maxHours] }).then((flights) => {
+      addLongStops(flights);
+      report();
     });
+    // Another airport of a city that is already looked at would only cost another search.
+    const isLookedAt = ({ city }: Place) =>
+      [...lookedAt].some((iata) => cities.get(iata)?.city === city);
+    const extra = [...changes.values()]
+      .map(({ place }) => place)
+      .filter(
+        (place, index, all) =>
+          !isLookedAt(place) && all.findIndex(({ city }) => city === place.city) === index
+      )
+      .slice(0, CITIES_FROM_FLIGHTS);
+    await Promise.all([first, longStops, lookAt(extra)]);
+    await lookAtMoreDays();
+    return summarize(baseline);
+  } finally {
+    clock.stop();
   }
-  report();
-  // Another airport of a city that is already looked at would only cost another search.
-  const hasCity = ({ city }: Place) => [...cities.values()].some((place) => place.city === city);
-  const extra = more.filter((place, index) =>
-    single.some(({ stop }) => stop.iata === place.iata) ||
-    (!hasCity(place) && more.findIndex(({ city }) => city === place.city) === index)
-  );
-  await Promise.all([first, lookAt(extra)]);
-  return summarize(baseline);
 }
