@@ -108,7 +108,8 @@ test("a January beach search from Munich shows beaches in season, near and far",
 test("only months from the data are called good", () => {
   for (const card of search({ ...january, tripKinds: [] })) {
     const place = destinationByIata(card.destinationIata)!;
-    if (/good months/.test(card.whyThisFits)) assert.ok(place.bestMonths.includes(1), place.slug);
+    const claim = /January is (not )?one of its good months/.exec(card.whyThisFits);
+    if (claim) assert.equal(claim[1] === undefined, place.bestMonths.includes(1), place.slug);
   }
 });
 

@@ -96,6 +96,16 @@ export function getBudgetFit(
   );
 }
 
+/** The same verdict as on the card in the deck: what the cheapest stay makes possible. */
+export function describeBudgetFit(card: ItineraryCard): string | null {
+  const shown = getBudgetFit(card);
+  const cheapest = getStayOptions(card).reduce((best, stay) =>
+    stay.price.amount < best.price.amount ? stay : best
+  );
+  const best = getBudgetFit(card, cheapest);
+  return best && best !== shown ? `with the cheapest stay: ${best}` : shown;
+}
+
 export function getActivitiesTotal(card: ItineraryCard): number {
   return card.activities.reduce(
     (sum, item) => sum + Math.max(0, item.price.amount),

@@ -140,13 +140,13 @@ export function getTripReason(params: {
     return `${match} ${fit.charAt(0).toUpperCase()}${fit.slice(1)}.`;
   }
   const flight = `${flightTime.charAt(0).toUpperCase()}${flightTime.slice(1)} from ${brief.originCity}.`;
-  const season = destinationByIata(route.destinationIata)?.bestMonths.includes(
-    Number(startDate.slice(5, 7))
-  )
-    ? `${MONTH.format(Date.parse(startDate))} is one of its good months.`
-    : isQuiet
-      ? `${MONTH.format(Date.parse(startDate))} is not one of its good months.`
-      : "";
+  const goodMonths = destinationByIata(route.destinationIata)?.bestMonths;
+  const month = MONTH.format(Date.parse(startDate));
+  const season = !goodMonths
+    ? ""
+    : goodMonths.includes(Number(startDate.slice(5, 7)))
+      ? `${month} is one of its good months.`
+      : `${month} is not one of its good months.`;
   const full = [match, flight, season].filter(Boolean).join(" ");
   // The card has two lines. The flight time is also in the details, so it gives way.
   return season && full.length > CARD_REASON_LENGTH ? `${match} ${season}` : full;
