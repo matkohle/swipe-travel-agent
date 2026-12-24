@@ -313,7 +313,7 @@ export function ItineraryDetailSheet({
                     </span>
                   ) : (
                     <span
-                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
+                      className="hidden min-[420px]:flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
                       style={{
                         background: "var(--fill-2)",
                         color: "var(--accent-text)",

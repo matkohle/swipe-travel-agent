@@ -8,7 +8,7 @@ export const CURRENCY_SYMBOLS: Record<Currency, string> = {
   EUR: "€",
   USD: "$",
   GBP: "£",
-  CNY: "CN¥",
+  CNY: "¥",
 };
 
 export const CURRENCY_RATES_FROM_EUR: Record<Currency, number> = {
