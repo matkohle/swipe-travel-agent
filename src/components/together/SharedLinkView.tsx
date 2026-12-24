@@ -93,7 +93,11 @@ function Shared({ round, visitor }: { round: SharedRound; visitor: Visitor }) {
     () => togetherBrief({ ...dates, tripKinds: round.kinds }, departure),
     [dates, departure, round.kinds]
   );
-  const places = useMemo(() => sharedPlaces(round.places, brief), [round.places, brief]);
+  // The kinds of trip were the first person's wish, so no card says "you asked for" it.
+  const places = useMemo(
+    () => sharedPlaces(round.places, { ...brief, tripKinds: [] }),
+    [round.places, brief]
+  );
 
   if (second) {
     return (
