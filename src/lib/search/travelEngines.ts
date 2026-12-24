@@ -151,7 +151,11 @@ const STOP_EUR = 20;
 /** Real fares without a key. Null when the server does not answer, so the estimate stays. */
 export async function findKiwiFlight(
   search: FlightSearchSpec,
-  options: { nonstopOnly?: boolean } = {}
+  options: {
+    nonstopOnly?: boolean;
+    /** Throws OpenServerError if nobody answered, which is not the same as no flight. */
+    throwsOnSilence?: boolean;
+  } = {}
 ): Promise<FlightOffer | null> {
   const [first, second] = search.legs;
   if (search.tripType === "multi-city") return null;
@@ -188,7 +192,7 @@ export async function findKiwiFlight(
       offers.sort((a, b) => a.price + effort(a) - (b.price + effort(b)))[0] ?? null
     );
   } catch (error) {
-    if (!(error instanceof OpenServerError)) throw error;
+    if (!(error instanceof OpenServerError) || options.throwsOnSilence) throw error;
     return null;
   }
 }

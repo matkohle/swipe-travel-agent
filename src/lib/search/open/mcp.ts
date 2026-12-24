@@ -27,8 +27,8 @@ interface RpcReply {
 }
 
 /** After a server could not be reached several times in a row, nobody waits for it for a while. */
-const FAILURES_BEFORE_PAUSE = 3;
-const PAUSE_AFTER_FAILURE_MS = 20_000;
+const FAILURES_BEFORE_PAUSE = 6;
+const PAUSE_AFTER_FAILURE_MS = 10_000;
 const failures = new Map<string, number>();
 const downUntil = new Map<string, number>();
 

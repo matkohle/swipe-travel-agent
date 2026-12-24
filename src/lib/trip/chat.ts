@@ -91,10 +91,10 @@ function describeTrip(card: ItineraryCard): string {
       card.budgetDelta === undefined
         ? "open"
         : Math.round(card.estimatedTotal + card.budgetDelta),
-    flight: `${flight.airline}, ${flight.routeSummary}, ${flight.price.amount} (${basis(flight)})`,
-    hotel: `${stay.name}, ${stay.price.amount} for the stay (${basis(stay)})`,
-    flightAndHotel: getTripCost(card).total,
-    withThingsToDo: getFullTotal(card),
+    flight: `${flight.airline}, ${flight.routeSummary}, ${flight.price.amount} ${card.currency} (${basis(flight)})`,
+    hotel: `${stay.name}, ${stay.price.amount} ${card.currency} for the stay (${basis(stay)})`,
+    flightAndHotel: `${getTripCost(card).total} ${card.currency}`,
+    withThingsToDo: `${getFullTotal(card)} ${card.currency}`,
     plan: card.dayByDay.map(({ day, title, summary }) => ({ day, title, summary })),
   });
 }
@@ -116,7 +116,9 @@ const listed = (card: ItineraryCard): StaySummary[] =>
 
 async function lookUpHotels(
   card: ItineraryCard,
-  wish: z.infer<typeof HotelWishSchema>
+  wish: z.infer<typeof HotelWishSchema>,
+  /** Stays in the list even if others are rated better. */
+  wantedName?: string
 ): Promise<StaySummary[]> {
   const search = {
     city: card.destinationCity,
@@ -132,7 +134,11 @@ async function lookUpHotels(
   };
   const checkedAt = new Date().toISOString();
   return (await searchTrivago(search, wish))
-    .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
+    .sort(
+      (a, b) =>
+        Number(b.name === wantedName) - Number(a.name === wantedName) ||
+        (b.rating ?? 0) - (a.rating ?? 0)
+    )
     .slice(0, MAX_STAY_OPTIONS)
     .map((offer) => ({
       ...liveStayToSummary(
@@ -176,7 +182,7 @@ async function lookUpNonstop(card: ItineraryCard): Promise<FlightSummary | null>
       travelers: card.travelers,
       currency: card.currency,
     },
-    { nonstopOnly: true }
+    { nonstopOnly: true, throwsOnSilence: true }
   );
   if (!offer?.bookingUrl) return null;
   return {
@@ -234,6 +240,34 @@ export const asksForOtherHotels = (text: string): boolean =>
 /** Hotels to show when the model looked some up and then forgot to name them. */
 const HOTELS_TO_SHOW = 4;
 
+const WORDING = `You help with one planned trip in the travel app Drift. Drift has just changed the trip as the traveller asked in the last message. Tell the traveller in one to three friendly sentences what the trip is now. Answer in the language of the traveller, with JSON only: {"reply":string}
+
+- Use only the facts below, and write every price with its currency.
+- If the facts differ from what was asked for or from what you said before, say so plainly.`;
+
+/**
+ * Says what a change of dates has led to. The first answer cannot know that, because
+ * prices and hotels for the new dates are looked up after it.
+ */
+async function describeChange(
+  card: ItineraryCard,
+  missingHotel: string | undefined,
+  params: { turns: ChatTurn[]; keys: UserApiKeys; provider?: AIProviderChoice }
+): Promise<string> {
+  const missing = missingHotel
+    ? `"${missingHotel}" has no price for these dates, so the trip now has "${card.stay.name}" instead. Say this.`
+    : "";
+  const answer = await askModel({
+    ...params,
+    system: [WORDING, `The trip now: ${describeTrip(card)}`, missing].filter(Boolean).join("\n\n"),
+    schema: z.object({ reply: z.string().trim().min(1) }),
+  }).catch(() => null);
+  if (answer) return answer.reply;
+  return missingHotel
+    ? `The dates are changed. ${missingHotel} has no price for them, so ${card.stay.name} is chosen for now.`
+    : "The dates are changed.";
+}
+
 /** Answers one message about a trip and changes the trip if that was asked for. */
 export async function chatAboutTrip(params: {
   card: ItineraryCard;
@@ -244,6 +278,8 @@ export async function chatAboutTrip(params: {
   const { card, turns, keys, provider } = params;
   let hotels = listed(card);
   let nonstop: FlightSummary | null | undefined;
+  /** Searches that nobody answered. That says nothing about what exists. */
+  const silent: string[] = [];
 
   let isLookedUp = false;
   const ask = () =>
@@ -259,6 +295,9 @@ export async function chatAboutTrip(params: {
           : nonstop
             ? `Nonstop flight: ${nonstop.airline}, ${nonstop.price.amount} ${card.currency}`
             : "Nonstop flight: none found for these dates",
+        silent.length > 0
+          ? `Did not answer just now: ${silent.join(" and ")}. Tell the traveller that Drift could not check this and to ask again in a minute. Never say that there is none.`
+          : "",
         isLookedUp
           ? 'Drift has just searched for the last message. The lists above are the result. Give the final answer now: name what was found, use "showHotels" for hotels to compare, set "takeNonstopFlight" if the traveller wants a nonstop flight and one was found, say so if nothing was found, and do not set "lookUp".'
           : "",
@@ -276,26 +315,30 @@ export async function chatAboutTrip(params: {
         ? { hotels: {} }
         : null;
   if (lookUp) {
-    try {
-      const [foundHotels, foundFlight] = await Promise.all([
-        lookUp.hotels ? lookUpHotels(card, lookUp.hotels) : hotels,
-        lookUp.nonstopFlight ? lookUpNonstop(card) : undefined,
-      ]);
-      hotels = [
-        ...foundHotels,
-        ...hotels.filter(({ name }) => !foundHotels.some((hotel) => hotel.name === name)),
-      ];
-      nonstop = foundFlight;
-    } catch (error) {
-      if (!(error instanceof OpenServerError)) throw error;
-      return {
-        reply: "The hotel search is not answering right now. Please try again in a minute.",
-        hotels: [],
-      };
-    }
+    /** The result, or undefined if the other side did not answer. */
+    const orSilent = async <T>(what: string, search: Promise<T>): Promise<T | undefined> => {
+      try {
+        return await search;
+      } catch (error) {
+        if (!(error instanceof OpenServerError)) throw error;
+        silent.push(what);
+        return undefined;
+      }
+    };
+    const [foundHotels = [], foundFlight] = await Promise.all([
+      lookUp.hotels ? orSilent("the hotel search", lookUpHotels(card, lookUp.hotels)) : hotels,
+      lookUp.nonstopFlight
+        ? orSilent("the search for nonstop flights", lookUpNonstop(card))
+        : undefined,
+    ]);
+    hotels = [
+      ...foundHotels,
+      ...hotels.filter(({ name }) => !foundHotels.some((hotel) => hotel.name === name)),
+    ];
+    nonstop = foundFlight;
     isLookedUp = true;
     answer = await ask();
-    if (lookUp.hotels && !answer.showHotels?.length && !answer.change?.hotel) {
+    if (foundHotels.length > 0 && lookUp.hotels && !answer.showHotels?.length && !answer.change?.hotel) {
       answer.showHotels = hotels.slice(0, HOTELS_TO_SHOW).map((_, index) => index + 1);
     }
   }
@@ -304,11 +347,15 @@ export async function chatAboutTrip(params: {
     number ? hotels[number - 1] : undefined;
   const { change } = answer;
   let next = card;
+  let hasNewDates = false;
+  let missingHotel: string | undefined;
   if (change?.startDate || change?.nights) {
     const start = change.startDate ?? card.resolvedStartDate;
     const nights = change.nights ?? card.durationDays;
     if (Date.parse(start) > Date.now()) {
-      const wanted = hotelAt(change.hotel)?.name ?? card.stay.name;
+      hasNewDates = true;
+      const wanted =
+        hotelAt(change.hotel)?.name ?? (card.stay.comfortLevel ? undefined : card.stay.name);
       const checked = await checkPrices(card, keys, {
         ...briefOf(card),
         startDate: start,
@@ -317,11 +364,13 @@ export async function chatAboutTrip(params: {
           .slice(0, 10),
         flexibleDays: nights,
       });
-      const same =
-        checked.stayOptions?.find(({ name }) => name === wanted) ??
-        (await lookUpHotels(checked, {}).catch(() => [])).find(
-          ({ name }) => name === wanted
-        );
+      const same = wanted
+        ? (listed(checked).find(({ name }) => name === wanted) ??
+          (await lookUpHotels(checked, {}, wanted).catch(() => [])).find(
+            ({ name }) => name === wanted
+          ))
+        : undefined;
+      if (wanted && !same) missingHotel = wanted;
       next = same ? withPickedHotel(checked, same) : checked;
       next = withPlan(next, null);
     }
@@ -338,8 +387,11 @@ export async function chatAboutTrip(params: {
     );
   }
 
+  const reply = hasNewDates
+    ? await describeChange(next, missingHotel, { turns, keys, provider })
+    : answer.reply.trim();
   return {
-    reply: answer.reply.trim() || "I could not find an answer to that.",
+    reply: reply || "I could not find an answer to that.",
     ...(next !== card ? { card: next } : {}),
     hotels: (answer.showHotels ?? []).flatMap((number) => hotelAt(number) ?? []),
   };
