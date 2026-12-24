@@ -5,6 +5,7 @@ import {
   filterValidUniqueItineraries,
   parseRawModelItineraries,
 } from "@/lib/ai/prompts";
+import type { DestinationIdea } from "@/lib/ai/exploreDestinations";
 import { runLiveWebSearch } from "@/lib/search/liveSearch";
 import {
   REGION_LABELS,
@@ -27,6 +28,7 @@ export interface DeepSeekProviderOptions {
   apiKeyOverride?: string;
   modelOverride?: string;
   candidateCount?: number;
+  only?: DestinationIdea[];
 }
 
 export type DeepSeekGenerateResult = GenerateItinerariesResponse & {
@@ -86,7 +88,7 @@ export async function generateWithDeepSeek(
     req,
     resolvedDates,
     searchResult.snippets,
-    { requestedCount: options.candidateCount }
+    { requestedCount: options.candidateCount, only: options.only }
   );
 
   const client = new OpenAI({

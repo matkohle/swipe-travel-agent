@@ -48,13 +48,13 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   onboarded: "onboarded:v1",
   apiKeys: "api-keys:v1",
   beenThere: "been-there:v1",
-  // Written by the former key setup. Only listed so that deleting data removes it too.
   keySetup: "key-setup:v1",
 };
 
 export const DEFAULT_TRIP_BRIEF: TripBrief = {
   originCity: "Munich",
   originIata: "MUC",
+  totalBudget: 1800,
   currency: "EUR",
   timeframeMode: "flexible",
   flexibleDays: 4,
@@ -309,6 +309,14 @@ export function deleteUserData(email: string | null): void {
   for (const slot of Object.keys(SLOT_SUFFIXES) as UserStorageSlot[]) {
     removeStoredKey(getScopedStorageKey(slot, email));
   }
+}
+
+export function loadKeySetupDone(email?: string | null): boolean {
+  return readStoredJson(getScopedStorageKey("keySetup", email)) === true;
+}
+
+export function saveKeySetupDone(email?: string | null): boolean {
+  return writeStoredJson(getScopedStorageKey("keySetup", email), true);
 }
 
 /**

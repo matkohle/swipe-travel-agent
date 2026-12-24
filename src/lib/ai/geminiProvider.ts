@@ -5,6 +5,7 @@ import {
   filterValidUniqueItineraries,
   parseRawModelItineraries,
 } from "@/lib/ai/prompts";
+import type { DestinationIdea } from "@/lib/ai/exploreDestinations";
 import type {
   GenerateItinerariesRequest,
   GenerateItinerariesResponse,
@@ -22,6 +23,7 @@ export interface GeminiProviderOptions {
   apiKeyOverride?: string;
   modelOverride?: string;
   candidateCount?: number;
+  only?: DestinationIdea[];
 }
 
 export type GeminiGenerateResult = GenerateItinerariesResponse & {
@@ -96,7 +98,7 @@ export async function generateWithGemini(
     req,
     resolvedDates,
     undefined,
-    { requestedCount: options.candidateCount }
+    { requestedCount: options.candidateCount, only: options.only }
   );
 
   let responseText = "";

@@ -193,13 +193,19 @@ export function buildItineraryPrompt(
   req: GenerateItinerariesRequest,
   resolvedDates: { startDate: string; endDate: string; durationDays: number },
   webSnippets?: LiveSearchSnippet[],
-  options?: { requestedCount?: number }
+  options?: {
+    requestedCount?: number;
+    /** Places that were already chosen and only need a plan. */
+    only?: Array<{ city: string; country: string; iata: string }>;
+  }
 ): { systemInstruction: string; userPrompt: string } {
   const { brief, batchIndex } = req;
-  const targetCount = Math.min(8, Math.max(1, options?.requestedCount ?? req.count));
+  const only = options?.only ?? [];
+  const targetCount =
+    only.length || Math.min(8, Math.max(1, options?.requestedCount ?? req.count));
   const exclusions = buildCombinedExclusions(req);
   const highConfidenceCount = targetCount > 1 ? targetCount - 1 : 1;
-  const includeWildcard = targetCount > 1;
+  const includeWildcard = targetCount > 1 && only.length === 0;
 
   const { totalBudget, currency } = brief;
   const budgetRule =
@@ -313,7 +319,11 @@ S2 LEARNED TASTE PROFILE:
 ${summarizeTasteProfile(req.tasteProfile)}
 
 BATCH COMPOSITION:
-- Generate ${highConfidenceCount} high-confidence match(es) with "isWildcard": false.
+${
+  only.length > 0
+    ? `- The destinations are already chosen. Plan exactly these and no others, all with "isWildcard": false: ${only.map(({ city, country, iata }) => `${city}, ${country} (${iata})`).join("; ")}.`
+    : `- Generate ${highConfidenceCount} high-confidence match(es) with "isWildcard": false.`
+}
 ${
   includeWildcard
     ? `- Generate 1 exploratory wildcard pick with "isWildcard": true and a compelling "wildcardReason" explaining why it stretches discovery in an exciting way while still honoring S0 hard constraints (origin, travelers, dates, exclusions, includeActivities).`

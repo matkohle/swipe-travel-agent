@@ -3,7 +3,13 @@ import {
   DEFAULT_GEMINI_MODEL,
   generateWithGemini,
 } from "@/lib/ai/geminiProvider";
-import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import { hasModelKey } from "@/lib/ai/askModel";
+import {
+  exploreDestinations,
+  type DestinationIdea,
+} from "@/lib/ai/exploreDestinations";
+import { destinationByName } from "@/data/destinations";
+import { buildPlaceCards, generateOfflineBatch } from "@/lib/demo/offlineData";
 import {
   describeBudgetGap,
   fitsBudget,
@@ -199,6 +205,10 @@ function resolveCombinedGroundingMode(
 
   const primary = enginesUsed[0];
   switch (primary) {
+    case "kiwi":
+      return "live-kiwi";
+    case "trivago":
+      return "live-trivago";
     case "serpapi":
       return "live-serpapi";
     case "searchapi":
@@ -283,7 +293,24 @@ export async function generateItineraries(
     message: string;
   }> = [];
 
-  for (let i = 0; i < providerOrder.length; i++) {
+  // The AI says where to look and real fares sort the ideas. Places with a prepared
+  // plan are shown at once, so the AI only writes plans for the others.
+  let ideas: DestinationIdea[] = [];
+  if (hasModelKey(byokKeys)) {
+    try {
+      ideas = await exploreDestinations(req, byokKeys, candidateCount);
+    } catch (error) {
+      console.warn(`[Drift AI] No ideas (${sanitizeProviderError(error)}).`);
+    }
+  }
+  const prepared = buildPlaceCards(
+    ideas.flatMap(({ city }) => destinationByName(city)?.iata ?? []),
+    req.brief
+  );
+  const unplanned = ideas.filter(({ city }) => !destinationByName(city));
+  const needsPlans = ideas.length === 0 || unplanned.length > 0;
+
+  for (let i = 0; needsPlans && i < providerOrder.length; i++) {
     const provider = providerOrder[i];
     const usedByok =
       provider === "gemini"
@@ -296,11 +323,13 @@ export async function generateItineraries(
           apiKeyOverride: byokKeys.geminiApiKey,
           modelOverride: byokKeys.geminiModel,
           candidateCount,
+          ...(unplanned.length > 0 ? { only: unplanned } : {}),
         });
       } else {
         baseResponse = await generateWithDeepSeek(req, {
           apiKeyOverride: byokKeys.deepseekApiKey,
           candidateCount,
+          ...(unplanned.length > 0 ? { only: unplanned } : {}),
         });
       }
       break;
@@ -315,14 +344,32 @@ export async function generateItineraries(
     }
   }
 
+  if (prepared.length > 0) {
+    const planned = [...prepared, ...(baseResponse?.itineraries ?? [])];
+    const order = ideas.map(({ iata }) => iata);
+    const rankOf = (card: ItineraryCard) => {
+      const rank = order.indexOf(card.destinationIata);
+      return rank < 0 ? order.length : rank;
+    };
+    baseResponse = {
+      providerUsed: providerOrder[0],
+      groundingMode: "offline-demo",
+      generatedAt: new Date().toISOString(),
+      ...baseResponse,
+      itineraries: planned
+        .map((card) => ({ ...card, providerUsed: providerOrder[0] }))
+        .sort((a, b) => rankOf(a) - rankOf(b)),
+    };
+  }
+
   let fallbackNotice: string | undefined;
   let aiProviderLabel = "offline-demo";
 
   if (!baseResponse) {
     const message =
       providerOrder.length === 0
-        ? "These trips are built in. For AI trip ideas, add a Gemini or DeepSeek key in Profile → Advanced."
-        : "AI search failed, so these are built-in trips.";
+        ? "These trips come from Drift's own list. Add a Gemini or DeepSeek key in Profile → Keys to search everywhere."
+        : "The AI search failed, so these trips come from Drift's own list.";
     baseResponse = generateOfflineBatch(req, message);
     fallbackNotice = message;
   } else {

@@ -132,15 +132,6 @@ export function cardPhoto(card: {
   return { url: card.heroImageUrl, alt: card.heroImageAlt };
 }
 
-/** The colour a place brings to the screen, chosen from its photo. */
-export function placeColor(card: {
-  destinationIata: string;
-  heroAccentColor: string;
-}): string {
-  // Looked up again because saved trips keep the colour of the day they were saved.
-  return destinationByIata(card.destinationIata)?.photo.color ?? card.heroAccentColor;
-}
-
 /** One of the widths Wikimedia serves. The originals are 2 to 5 MB each. */
 export type PhotoWidth = 500 | 1280 | 1920;
 
@@ -154,7 +145,5 @@ export function photoAtWidth(url: string, width: PhotoWidth): string {
   );
 }
 
-/** The room while no place is on screen. */
-export const DEFAULT_ROOM_COLOR = colorOf("NCE");
-/** One colour for each of the three questions at the start. */
+/** The three colours of the picture with the countries someone has been to. */
 export const START_COLORS = [colorOf("NCE"), colorOf("LIS"), colorOf("LJU")] as const;

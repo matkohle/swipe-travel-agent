@@ -23,7 +23,7 @@ import type {
 export type FlightEngine = FlightBookingLookup["provider"];
 
 export interface FlightOffer {
-  engine: FlightEngine;
+  engine: FlightEngine | "kiwi";
   /** Price for all travelers. For round trips and multi-city this is the whole-trip price. */
   price: number;
   airline: string;
@@ -37,6 +37,8 @@ export interface FlightOffer {
   airlineLogoUrl?: string;
   bookingLookup?: FlightBookingLookup;
   sourceUrl?: string;
+  /** Opens this very flight on the seller's site. */
+  bookingUrl?: string;
 }
 
 const FLIGHT_TIMEOUT_MS = 20_000;
@@ -85,7 +87,7 @@ export function isReasonableFlight(params: {
   );
 }
 
-function formatDuration(minutes: number): string {
+export function formatDuration(minutes: number): string {
   const hours = Math.floor(minutes / 60);
   const rest = Math.round(minutes % 60);
   if (hours === 0) return `${rest}m`;

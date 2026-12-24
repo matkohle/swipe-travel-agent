@@ -1,3 +1,5 @@
+import { destinationByIata } from "@/data/destinations";
+import { BUDGET_FLEXIBILITY, pickStayForBudget } from "@/lib/pricing/budget";
 import { livePrice } from "@/lib/pricing/price";
 import {
   attachVerifiedBookingLinks,
@@ -8,19 +10,33 @@ import {
   resolveDestinationHeroImage,
 } from "@/lib/constants/images";
 import { fetchVerifiedCityPhoto } from "@/lib/search/destinationMedia";
+import { airportDistanceKm, maxReasonableFlightMinutes } from "@/lib/search/geo";
+import {
+  airlinesOf,
+  layoversOf,
+  searchKiwi,
+  type KiwiFlight,
+  type KiwiLeg,
+} from "@/lib/search/open/kiwi";
+import { OpenServerError } from "@/lib/search/open/mcp";
+import { searchTrivago } from "@/lib/search/open/trivago";
 import { fetchDestinationWeatherHint } from "@/lib/search/openWeather";
 import { TravelProviderError } from "@/lib/search/providers/errors";
 import {
+  formatDuration,
+  isReasonableFlight,
   searchFlight,
   type FlightEngine,
   type FlightOffer,
 } from "@/lib/search/providers/googleFlights";
 import type { SearchSession } from "@/lib/search/providers/session";
 import {
+  pickDiverseStayCandidates,
   searchStays,
   type StayOffer,
   type StaySearch,
 } from "@/lib/search/providers/stays";
+import { CURRENCY_RATES_FROM_EUR } from "@/types/travel";
 import type {
   Currency,
   FlightSearchSpec,
@@ -101,21 +117,97 @@ export async function findLiveFlight(
       if (error.kind === "no-results" || error.kind === "call-limit") break;
     }
   }
-  return null;
+  return findKiwiFlight(search);
 }
 
-/** Finds up to three live stays, trying each configured provider in turn. */
+function toKiwiOffer(flight: KiwiFlight): FlightOffer {
+  const { outbound, inbound } = flight;
+  const longest = (leg: KiwiLeg) =>
+    Math.max(0, ...layoversOf(leg).map(({ hours }) => hours * 60));
+  const slower =
+    inbound && inbound.durationSeconds > outbound.durationSeconds ? inbound : outbound;
+  const flightNumber = outbound.segments[0].flightNumber;
+  return {
+    engine: "kiwi",
+    price: Math.round(flight.price),
+    airline: [...new Set([outbound, ...(inbound ? [inbound] : [])].map(airlinesOf))].join(" / "),
+    durationText: formatDuration(Math.round(outbound.durationSeconds / 60)),
+    // Judged by the slower direction, as both are on this ticket.
+    totalMinutes: Math.round(slower.durationSeconds / 60),
+    maxLayoverMinutes: Math.max(longest(outbound), inbound ? longest(inbound) : 0),
+    stops: Math.max(outbound.stops, inbound?.stops ?? 0),
+    departureTime: outbound.departureTime.slice(11, 16),
+    arrivalTime: outbound.arrivalTime.slice(11, 16),
+    ...(flightNumber ? { flightNumber } : {}),
+    bookingUrl: flight.bookingUrl,
+  };
+}
+
+const SHORT_ROUTE_KM = 3500;
+/** What an hour less in transit and one change less are worth to one person. Our own guess. */
+const HOUR_EUR = 15;
+const STOP_EUR = 20;
+
+/** Real fares without a key. Null when the server does not answer, so the estimate stays. */
+export async function findKiwiFlight(
+  search: FlightSearchSpec,
+  options: { nonstopOnly?: boolean } = {}
+): Promise<FlightOffer | null> {
+  const [first, second] = search.legs;
+  if (search.tripType === "multi-city") return null;
+  const ask = (nonstopOnly: boolean) =>
+    searchKiwi({
+      from: first.originIata,
+      to: first.destinationIata,
+      departure: first.date,
+      ...(second ? { returnDate: second.date } : {}),
+      travelers: search.travelers,
+      currency: search.currency,
+      ...(nonstopOnly ? { nonstopOnly } : {}),
+    });
+  try {
+    let flights = await ask(options.nonstopOnly ?? false);
+    const km = airportDistanceKm(first.originIata, first.destinationIata);
+    const hasNonstop = flights.some(({ outbound }) => outbound.stops === 0);
+    // Only the cheapest flights come back, and on short routes those are often detours.
+    if (!hasNonstop && !options.nonstopOnly && km !== undefined && km < SHORT_ROUTE_KM) {
+      const nonstop = await ask(true).catch((): KiwiFlight[] => []);
+      flights = [...flights, ...nonstop];
+    }
+    const maxTotalMinutes = maxReasonableFlightMinutes(
+      first.originIata,
+      first.destinationIata
+    );
+    const offers = flights
+      .map(toKiwiOffer)
+      .filter((offer) => isReasonableFlight({ ...offer, maxTotalMinutes }));
+    const rate = CURRENCY_RATES_FROM_EUR[search.currency];
+    const effort = ({ stops, totalMinutes = 0 }: FlightOffer) =>
+      search.travelers * rate * (stops * STOP_EUR + (totalMinutes / 60) * HOUR_EUR);
+    return (
+      offers.sort((a, b) => a.price + effort(a) - (b.price + effort(b)))[0] ?? null
+    );
+  } catch (error) {
+    if (!(error instanceof OpenServerError)) throw error;
+    return null;
+  }
+}
+
+/**
+ * Finds live stays: with a key from the first provider that answers, which picks
+ * three, else every hotel trivago shows. `pickStaysForBudget` chooses among them.
+ */
 export async function findLiveStays(
   session: SearchSession,
   keys: EffectiveTravelKeys,
   search: StaySearch
 ): Promise<StayOffer[]> {
-  const apiKeys: Record<LiveTravelEngine, string | undefined> = {
+  const apiKeys = {
     serpapi: keys.serpApiKey,
     searchapi: keys.searchApiKey,
     apify: keys.apifyApiToken,
   };
-  for (const engine of keys.configuredEngines) {
+  for (const engine of ["serpapi", "searchapi", "apify"] as const) {
     const apiKey = apiKeys[engine];
     if (!apiKey) continue;
     try {
@@ -126,11 +218,20 @@ export async function findLiveStays(
       if (error.kind === "call-limit") break;
     }
   }
-  return [];
+  try {
+    return await searchTrivago(search);
+  } catch (error) {
+    if (!(error instanceof OpenServerError)) throw error;
+    return [];
+  }
 }
 
 function formatEngineSourceLabel(engine: LiveTravelEngine): string {
   switch (engine) {
+    case "kiwi":
+      return "Kiwi.com";
+    case "trivago":
+      return "trivago";
     case "serpapi":
       return "Live · SerpApi";
     case "searchapi":
@@ -142,6 +243,9 @@ function formatEngineSourceLabel(engine: LiveTravelEngine): string {
 
 function formatFlightSourceLabel(engine: LiveTravelEngine): string {
   switch (engine) {
+    case "kiwi":
+    case "trivago":
+      return "Kiwi.com";
     case "serpapi":
       return "Google Flights · SerpApi";
     case "searchapi":
@@ -155,6 +259,10 @@ function engineToGroundingMode(
   engine: LiveTravelEngine
 ): ItineraryCard["groundingMode"] {
   switch (engine) {
+    case "kiwi":
+      return "live-kiwi";
+    case "trivago":
+      return "live-trivago";
     case "serpapi":
       return "live-serpapi";
     case "searchapi":
@@ -164,7 +272,7 @@ function engineToGroundingMode(
   }
 }
 
-function liveStayToSummary(
+export function liveStayToSummary(
   liveStay: StayOffer,
   nights: number,
   checkIn: string,
@@ -182,6 +290,8 @@ function liveStayToSummary(
     checkOut,
     highlights: liveStay.highlights,
     ...(liveStay.rating !== undefined ? { rating: liveStay.rating } : {}),
+    ...(liveStay.ratingOutOf ? { ratingOutOf: liveStay.ratingOutOf } : {}),
+    ...(liveStay.seller ? { seller: liveStay.seller } : {}),
     ...(liveStay.reviewCount !== undefined
       ? { reviewCount: liveStay.reviewCount }
       : {}),
@@ -202,6 +312,9 @@ function liveStayToSummary(
     bookingLinks: [],
   };
 }
+
+/** Below this hardly any hotel is found, so the cheapest ones are shown instead. */
+const MIN_NIGHTLY_LIMIT = 60;
 
 function mergeWeatherVibeTag(
   vibeTags: string[],
@@ -224,7 +337,8 @@ export async function enrichItineraryWithLiveTravelData(
   card: ItineraryCard,
   brief: TripBrief,
   keys: UserApiKeys,
-  session: SearchSession
+  session: SearchSession,
+  stayCount = 3
 ): Promise<EnrichItineraryResult> {
   const effectiveKeys = resolveEffectiveTravelKeys(keys);
   const resolvedDates = resolveTripDates(brief);
@@ -233,10 +347,18 @@ export async function enrichItineraryWithLiveTravelData(
   const destinationIata = card.destinationIata.trim().toUpperCase();
   // Narrows the search to stays worth showing; prices come from the provider.
   const budget = brief.totalBudget;
-  const maxNightlyPrice =
+  const leftForStay =
     budget === undefined
       ? undefined
-      : Math.max(25, Math.round(Math.max(50, budget * 0.5) / nights));
+      : budget * BUDGET_FLEXIBILITY -
+        card.activities.reduce(
+          (sum, item) => sum + item.price.amount,
+          card.flight.price.amount
+        );
+  const maxNightlyPrice =
+    leftForStay === undefined
+      ? undefined
+      : Math.round(Math.max(MIN_NIGHTLY_LIMIT, leftForStay / nights));
 
   const [cityPhotoUrl, weatherHint, liveFlight, liveStays] = await Promise.all([
     fetchVerifiedCityPhoto(card.destinationCity, card.destinationCountry),
@@ -261,6 +383,8 @@ export async function enrichItineraryWithLiveTravelData(
     findLiveStays(session, effectiveKeys, {
       city: card.destinationCity,
       country: card.destinationCountry,
+      iata: destinationIata,
+      area: destinationByIata(destinationIata)?.stayArea ?? card.stay.neighborhood,
       checkIn: resolvedDates.startDate,
       checkOut: resolvedDates.endDate,
       nights,
@@ -309,9 +433,18 @@ export async function enrichItineraryWithLiveTravelData(
           currency: brief.currency,
           sourceLabel: formatFlightSourceLabel(liveFlight.engine),
           checkedAt: now,
-          sourceUrl: liveFlight.sourceUrl,
+          sourceUrl: liveFlight.bookingUrl ?? liveFlight.sourceUrl,
         }),
-        bookingLinks: [],
+        bookingLinks: liveFlight.bookingUrl
+          ? [
+              {
+                provider: "Kiwi.com",
+                label: "Book on Kiwi.com",
+                url: liveFlight.bookingUrl,
+                kind: "direct",
+              },
+            ]
+          : [],
       },
     };
   }
@@ -319,7 +452,18 @@ export async function enrichItineraryWithLiveTravelData(
   const primaryLiveStay = liveStays.at(0);
 
   if (liveStays.length > 0) {
-    const liveSummaries = liveStays.map((stayItem) =>
+    const otherCosts = updatedCard.activities.reduce(
+      (sum, item) => sum + item.price.amount,
+      updatedCard.flight.price.amount
+    );
+    const picks = pickDiverseStayCandidates(
+      liveStays,
+      budget === undefined
+        ? Number.POSITIVE_INFINITY
+        : Math.max(0, budget * BUDGET_FLEXIBILITY - otherCosts) / nights,
+      stayCount
+    );
+    const finalStayOptions = picks.map((stayItem) =>
       liveStayToSummary(
         stayItem,
         nights,
@@ -329,35 +473,25 @@ export async function enrichItineraryWithLiveTravelData(
         now
       )
     );
-    const affordableOptions = liveSummaries.filter(
-      (opt) =>
-        updatedCard.flight.price.amount + opt.price.amount <=
-        (budget ?? Infinity)
-    );
-    const finalStayOptions = (
-      affordableOptions.length > 0
-        ? affordableOptions
-        : [liveSummaries[0]]
-    ).slice(0, 3);
-
-    const activitiesTotalPreview = updatedCard.activities.reduce(
-      (sum, item) => sum + item.price.amount,
-      0
-    );
-    const defaultStay =
-      finalStayOptions.find(
-        (_, index) =>
-          index === 1 &&
-          updatedCard.flight.price.amount +
-            finalStayOptions[1].price.amount +
-            activitiesTotalPreview <=
-            (budget ?? Infinity)
-      ) ?? finalStayOptions[0];
-
     updatedCard = {
       ...updatedCard,
-      stay: defaultStay,
+      stay: pickStayForBudget(finalStayOptions, otherCosts, budget),
       stayOptions: finalStayOptions,
+    };
+  }
+
+  // With the real fare, another level may suit the budget better.
+  if (liveStays.length === 0 && updatedCard.stay.comfortLevel && updatedCard.stayOptions) {
+    updatedCard = {
+      ...updatedCard,
+      stay: pickStayForBudget(
+        updatedCard.stayOptions,
+        updatedCard.activities.reduce(
+          (sum, item) => sum + item.price.amount,
+          updatedCard.flight.price.amount
+        ),
+        budget
+      ),
     };
   }
 
