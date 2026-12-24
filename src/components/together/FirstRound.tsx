@@ -1,7 +1,10 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
+import { resolveTripDates } from "@/lib/booking/links";
+import { formatDateRange } from "@/components/cardHelpers";
 import { DepartureQuestion } from "@/components/together/DepartureQuestion";
+import { useSheetFocus } from "@/components/useSheetFocus";
 import { SendLink } from "@/components/together/SendLink";
 import { CloseButton, StepHeading, TogetherScreen } from "@/components/together/TogetherScreen";
 import { TogetherRound } from "@/components/together/TogetherRound";
@@ -24,6 +27,8 @@ interface FirstRoundProps {
   taste: LearnedTasteProfile;
   excludeCountries: string[];
   onClose: () => void;
+  /** To choose other dates. Without a search this is the start of Drift. */
+  onChangeSearch: () => void;
 }
 
 interface Deck {
@@ -40,6 +45,7 @@ export function FirstRound({
   taste,
   excludeCountries,
   onClose,
+  onChangeSearch,
 }: FirstRoundProps) {
   const buildDeck = (departure: Departure | null): Deck => {
     // Someone without a search of their own gets the default dates, but no city.
@@ -57,17 +63,12 @@ export function FirstRound({
       ? buildDeck({ city: brief.originCity, iata: brief.originIata, currency: brief.currency })
       : null
   );
+  /** Someone with a search first sees what this is and what it uses. */
+  const [hasStarted, setHasStarted] = useState(false);
   const [round, setRound] = useState<SharedRound | null>(null);
 
-  // Closing puts the focus back on the button that opened this.
-  useLayoutEffect(() => {
-    const opener = document.activeElement;
-    return () => {
-      if (opener instanceof HTMLElement) {
-        window.setTimeout(() => opener.isConnected && opener.focus());
-      }
-    };
-  }, []);
+  // Each step inside takes the focus itself, so there is no first element here.
+  useSheetFocus();
 
   // Once the link is there, Escape closes. Before that it would throw answers away.
   useEffect(() => {
@@ -77,6 +78,7 @@ export function FirstRound({
     return () => window.removeEventListener("keydown", handleKey);
   }, [onClose, round]);
 
+  const dates = resolveTripDates(deck?.brief ?? togetherBrief(hasSearch ? brief : {}, null));
   const close = <CloseButton onClose={onClose} />;
   const isTooFew = deck !== null && deck.places.length < MIN_PLACES;
 
@@ -94,7 +96,7 @@ export function FirstRound({
             <StepHeading>Now send it to your friend.</StepHeading>
             <p className="t-body">
               They swipe the same {round.places.length} places and see where you both want
-              to go. Their answer comes back to you as a link.
+              to go. When they are done, they can send you the result as a link.
             </p>
             <SendLink
               round={round}
@@ -112,7 +114,7 @@ export function FirstRound({
             </button>
           </div>
         </TogetherScreen>
-      ) : deck && !isTooFew ? (
+      ) : deck && !isTooFew && hasStarted ? (
         <TogetherRound
           places={deck.places}
           onClose={onClose}
@@ -141,12 +143,43 @@ export function FirstRound({
                   Say yes or no to ten places, then send your friend a link. You both see
                   where you want to go.
                 </p>
-                <DepartureQuestion
-                  initial={null}
-                  submitLabel="Start swiping"
-                  skipLabel="Start without a city"
-                  onSubmit={(departure) => setDeck(buildDeck(departure))}
-                />
+                <div>
+                  <p className="t-subhead font-semibold">
+                    {deck && `From ${deck.brief.originCity}, `}
+                    {formatDateRange(dates.startDate, dates.endDate)}. Prices are for 2 people.
+                  </p>
+                  <button
+                    type="button"
+                    onClick={onChangeSearch}
+                    className="min-h-[44px] t-subhead font-semibold underline underline-offset-4 cursor-pointer"
+                  >
+                    Choose other dates
+                  </button>
+                </div>
+                {deck ? (
+                  <div className="max-w-[480px] space-y-3">
+                    {brief.totalBudget !== undefined && (
+                      <p className="t-footnote">Your budget is not used here, and not in the link.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setHasStarted(true)}
+                      className="apple-btn apple-btn--prominent w-full"
+                    >
+                      Start swiping
+                    </button>
+                  </div>
+                ) : (
+                  <DepartureQuestion
+                    initial={null}
+                    submitLabel="Start swiping"
+                    skipLabel="Start without a city"
+                    onSubmit={(departure) => {
+                      setDeck(buildDeck(departure));
+                      setHasStarted(true);
+                    }}
+                  />
+                )}
               </>
             )}
           </div>

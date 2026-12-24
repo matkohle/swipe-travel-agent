@@ -77,7 +77,7 @@ export const OCEANIA: Entry[] = [
     activities: [
       act("milford", "Morning", "12h", 140, "Milford Sound", "Coach and cruise into the fiord."),
       act("gondola", "Afternoon", "2h", 35, "Skyline gondola", "The view over lake and Remarkables."),
-      act("night", "Evening", "3h", 35, "Town bars", "A compact and busy après scene.", { night: true }),
+      act("night", "Evening", "3h", 35, "Town bars", "Many bars in a few small streets by the lake.", { night: true }),
     ],
     days: [
       day("Lake", "Gondola and lakeside, bars after.", ["Town"], ["gondola", "night"]),
@@ -103,7 +103,7 @@ export const OCEANIA: Entry[] = [
       day("Arrive", "The Esplanade and its lagoon pool.", ["Esplanade"]),
       day("Reef", "Out on the water.", ["Great Barrier Reef"], ["reef"]),
       day("Rainforest", "North to the Daintree.", ["Daintree"], ["daintree"]),
-      day("Kuranda", "The village in the hills before you leave.", ["Kuranda"], ["kuranda"]),
+      day("Kuranda", "The village in the hills.", ["Kuranda"], ["kuranda"]),
     ],
     sources: [WK + "Cairns", WP + "Cairns"],
   },

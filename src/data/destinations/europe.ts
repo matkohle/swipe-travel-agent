@@ -6,7 +6,7 @@ const WP = "https://en.wikipedia.org/wiki/";
 export const EUROPE: Entry[] = [
   {
     slug: "lisbon", city: "Lisbon", country: "Portugal", aliases: ["Lisboa"], iata: "LIS",
-    kinds: ["city", "culture", "food"], bestMonths: [3, 4, 5, 6, 9, 10],
+    kinds: ["city", "culture", "food", "party"], bestMonths: [3, 4, 5, 6, 9, 10],
     climate: "warm", pace: "balanced", stayType: "boutique-hotel", stayArea: "Chiado or Príncipe Real", roomFactor: 1.12,
     tagline: "Tiled lanes, old trams and viewpoints over the Tagus",
     tags: ["Azulejos", "Viewpoints", "Old trams"], contrast: "hilltop viewpoints and river light",
@@ -15,9 +15,10 @@ export const EUROPE: Entry[] = [
       act("tiles", "Morning", "2h", 16, "National Tile Museum", "Five centuries of Portuguese tiles in a former convent."),
       act("belem", "Afternoon", "3h", 25, "Belém monuments", "Jerónimos Monastery, the riverfront and a custard tart in Belém."),
       act("fado", "Evening", "2h", 40, "A fado evening", "Traditional song in a small house in Alfama."),
+      act("bars", "Evening", "3h", 25, "Bars in Bairro Alto", "Small bars that spill onto the street, then clubs down at Cais do Sodré.", { night: true }),
     ],
     days: [
-      day("Chiado and Bairro Alto", "Walk up through Chiado to the Miradouro de São Pedro de Alcântara for the evening view.", ["Chiado", "Bairro Alto"]),
+      day("Chiado and Bairro Alto", "Walk up through Chiado to the Miradouro de São Pedro de Alcântara for the evening view.", ["Chiado", "Bairro Alto"], ["bars"]),
       day("Alfama", "Get lost in Alfama's lanes, see São Jorge Castle and end with fado.", ["Alfama", "Graça"], ["fado"]),
       day("Belém", "Ride along the river to Jerónimos Monastery and Belém Tower.", ["Belém"], ["belem"]),
       day("Tiles, then home", "Visit the Tile Museum and buy snacks at a market before you leave.", ["Alfama", "Cais do Sodré"], ["tiles"]),
@@ -175,7 +176,7 @@ export const EUROPE: Entry[] = [
   },
   {
     slug: "valencia", city: "Valencia", country: "Spain", iata: "VLC",
-    kinds: ["beach", "city", "food", "relaxing"], bestMonths: [4, 5, 6, 9, 10], swimMonths: [6, 7, 8, 9, 10],
+    kinds: ["beach", "city", "food", "relaxing", "party"], bestMonths: [4, 5, 6, 9, 10], swimMonths: [6, 7, 8, 9, 10],
     climate: "warm", pace: "relaxed", stayType: "boutique-hotel", stayArea: "Ruzafa", roomFactor: 0.99,
     tagline: "A park in an old riverbed, then paella by the sea",
     tags: ["Paella", "Turia park", "City beach"], contrast: "flat bike rides, rice fields and a city beach",
@@ -184,9 +185,10 @@ export const EUROPE: Entry[] = [
       act("albufera", "Afternoon", "4h", 40, "Albufera boat and rice", "A boat on the lagoon and paella in El Palmar."),
       act("turia", "Morning", "3h", 15, "Turia gardens by bike", "Ride the old riverbed to the City of Arts and Sciences."),
       act("market", "Morning", "2h", 20, "Central Market tasting", "Graze through one of Europe's large covered markets."),
+      act("night", "Evening", "3h", 25, "Evening in El Carmen", "Bars in the lanes of the old town.", { night: true }),
     ],
     days: [
-      day("Old town", "See the Central Market, the Silk Exchange and the cathedral.", ["Ciutat Vella", "El Carmen"], ["market"]),
+      day("Old town", "See the Central Market, the Silk Exchange and the cathedral.", ["Ciutat Vella", "El Carmen"], ["market", "night"]),
       day("Riverbed and beach", "Cycle the Turia gardens to the sea and swim at Malvarrosa.", ["Turia", "Malvarrosa"], ["turia"], {
         months: [6, 7, 8, 9, 10],
         otherwise: { title: "Riverbed and seafront", text: "Cycle the Turia gardens and walk the Malvarrosa promenade.", areas: ["Turia", "Malvarrosa"] },
@@ -447,7 +449,7 @@ export const EUROPE: Entry[] = [
 export const EUROPE_SOUTH: Entry[] = [
   {
     slug: "istanbul", city: "Istanbul", country: "Turkey", iata: "IST",
-    kinds: ["city", "culture", "food", "shopping"], bestMonths: [4, 5, 9, 10],
+    kinds: ["city", "culture", "food", "shopping", "party"], bestMonths: [4, 5, 9, 10],
     climate: "mild", pace: "active", stayType: "boutique-hotel", stayArea: "Beyoğlu", roomFactor: 0.96,
     tagline: "Domes, bazaars and ferries between two continents",
     tags: ["Bazaars", "Bosphorus", "Mosques"], contrast: "ferry rides between two continents",
@@ -456,10 +458,11 @@ export const EUROPE_SOUTH: Entry[] = [
       act("topkapi", "Morning", "3h", 45, "Topkapı Palace", "Courtyards and treasury of the Ottoman sultans."),
       act("ferry", "Afternoon", "2h", 8, "Bosphorus ferry", "Public boat past palaces and wooden houses."),
       act("food", "Evening", "3h", 35, "Kadıköy food streets", "Meze and fish on the Asian side."),
+      act("bars", "Evening", "3h", 30, "Bars in Beyoğlu", "Rooftops and side streets off İstiklal Avenue.", { night: true }),
     ],
     days: [
       day("Sultanahmet", "Hagia Sophia, the Blue Mosque and Topkapı.", ["Sultanahmet"], ["topkapi"]),
-      day("Bazaars", "Grand Bazaar, Spice Bazaar and the Galata Bridge.", ["Fatih", "Eminönü"]),
+      day("Bazaars", "Grand Bazaar, Spice Bazaar and the Galata Bridge.", ["Fatih", "Eminönü"], ["bars"]),
       day("Two continents", "Ride the Bosphorus and eat in Kadıköy.", ["Kadıköy"], ["ferry", "food"]),
       day("Galata", "Climb to the Galata Tower quarter before you leave.", ["Beyoğlu"]),
     ],
@@ -501,7 +504,7 @@ export const EUROPE_SOUTH: Entry[] = [
       day("Dunes", "Swim at Maspalomas and walk the dunes to the lighthouse.", ["Maspalomas"], ["dunes"]),
       day("Mountains", "Drive up to Tejeda and Roque Nublo.", ["Tejeda"], ["tejeda"]),
       day("Las Palmas", "Old quarter of Vegueta and Las Canteras beach.", ["Vegueta", "Las Canteras"]),
-      day("South coast", "Harbour of Puerto de Mogán, and a last night out.", ["Puerto de Mogán", "Playa del Inglés"], ["night"]),
+      day("South coast", "Harbour of Puerto de Mogán, then a night out in Playa del Inglés.", ["Puerto de Mogán", "Playa del Inglés"], ["night"]),
     ],
     sources: [WK + "Gran_Canaria", WP + "Gran_Canaria"],
   },

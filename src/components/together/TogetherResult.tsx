@@ -9,6 +9,7 @@ import { describeCardPrice, formatDateRange, getPriceRanges } from "@/components
 import { DepartureQuestion } from "@/components/together/DepartureQuestion";
 import { SendLink } from "@/components/together/SendLink";
 import { StepHeading } from "@/components/together/TogetherScreen";
+import { formatPrice } from "@/lib/pricing/price";
 import { placeColor } from "@/lib/constants/images";
 import { loadSavedTrips } from "@/lib/preferences/storage";
 import { isKept, keepTrip, rememberStart } from "@/lib/together/device";
@@ -63,7 +64,7 @@ export function TogetherResult({
     );
   };
 
-  /** Save, or the way to get there: a saved trip needs a flight. */
+  /** Without a flight a trip cannot be saved. The city is asked for once, at the top. */
   const saveButton = (place: SharedPlace, card = place.card, className = "") => {
     if (isKept(card, saved)) {
       return (
@@ -84,24 +85,11 @@ export function TogetherResult({
         </button>
       );
     }
-    if (departure) return null;
-    return (
-      <button
-        type="button"
-        onClick={() => {
-          setOpen(null);
-          setCityQuestion("open");
-        }}
-        aria-label={`Add your city to save ${card.destinationCity}`}
-        className={`apple-btn apple-btn--tinted ${className}`}
-      >
-        Add city
-      </button>
-    );
+    return null;
   };
 
-  const priceLine = ({ card, noPrice }: SharedPlace) =>
-    noPrice ?? getPriceRanges(card).exclRangeLabel;
+  const priceLine = ({ card, hasFlight }: SharedPlace) =>
+    hasFlight ? getPriceRanges(card).exclRangeLabel : formatPrice(card.stay.price);
 
   const others = [
     { title: "Only you liked", list: onlyMine },
@@ -123,7 +111,7 @@ export function TogetherResult({
           {formatDateRange(resolvedStartDate, resolvedEndDate)}.{" "}
           {departure
             ? `Estimates for 2 people from ${departure.city}.`
-            : "No flight prices without your city."}
+            : "Prices are for the stay only, for 2 people."}
         </p>
         {cityQuestion === "open" ? (
           <DepartureQuestion
@@ -141,9 +129,9 @@ export function TogetherResult({
             type="button"
             autoFocus={cityQuestion === "answered"}
             onClick={() => setCityQuestion("open")}
-            className="min-h-[44px] t-subhead font-semibold underline cursor-pointer"
+            className="min-h-[44px] text-left t-subhead font-semibold underline cursor-pointer"
           >
-            {departure ? "Change city" : "Add where you fly from"}
+            {departure ? "Change city" : "Add where you fly from, for full prices and to save trips"}
           </button>
         )}
       </div>
@@ -163,12 +151,12 @@ export function TogetherResult({
               <PlacePhoto card={place.card} width={1280} className="aspect-[4/3] w-full" />
               <div className="px-4 pt-2">
                 <PlaceName name={place.card.destinationCity} maxSize={nameSize} />
-                <p className={`mt-1 tabular-nums ${place.noPrice ? "t-subhead" : "t-title-2"}`}>
+                <p className="mt-1 t-title-2 tabular-nums">
                   {priceLine(place)}
                 </p>
-                {place.hasFlight && (
-                  <p className="t-footnote t-secondary">{describeCardPrice(place.card)}</p>
-                )}
+                <p className="t-footnote t-secondary">
+                  {place.stayOnly ?? describeCardPrice(place.card)}
+                </p>
               </div>
               <div className="mt-auto flex gap-2 p-4">
                 <button
@@ -203,7 +191,10 @@ export function TogetherResult({
                   className="min-w-0 flex-1 px-3 py-2 text-left cursor-pointer"
                 >
                   <PlaceName as="span" name={place.card.destinationCity} maxSize={smallNameSize} />
-                  <span className="block t-footnote tabular-nums">{priceLine(place)}</span>
+                  <span className="block t-footnote tabular-nums">
+                    {priceLine(place)}
+                    {!place.hasFlight && " for the stay"}
+                  </span>
                 </button>
                 {saveButton(place, place.card, "shrink-0")}
               </li>

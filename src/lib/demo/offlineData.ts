@@ -22,11 +22,12 @@ import {
 } from "@/lib/pricing/budget";
 import {
   estimateFlight,
-  estimateFlightTimeText,
+  describeFlightTime,
+  isFarForStay,
   routeDistanceKm,
 } from "@/lib/pricing/flight";
 import { buildComfortStays, defaultStay } from "@/lib/pricing/stay";
-import { isBeachSeason } from "@/lib/preferences/beachSeason";
+import { isBeachSeason, isOutOfSeason } from "@/lib/preferences/beachSeason";
 import { leaveOutCountries } from "@/lib/preferences/beenThere";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
@@ -93,7 +94,6 @@ const LONG_HAUL_KM = 5000;
 /** Beyond this distance the journey takes about a day each way. */
 const DAY_LONG_JOURNEY_KM = 10_000;
 /** Shortest stay for which such a journey is suggested early. */
-const MIN_NIGHTS_FAR_AWAY = 8;
 /** How far over budget a trip of the wished kind may be and still come early. */
 const NEARLY_FITS = 1.5;
 
@@ -113,6 +113,8 @@ interface PricedTrip {
   cost: TripCost;
   isLongHaul: boolean;
   isDayLongJourney: boolean;
+  /** Too long a flight for the nights there. */
+  isFar: boolean;
 }
 
 interface RankedTrip extends PricedTrip {
@@ -142,7 +144,7 @@ function priceTemplate(
   const flight: FlightSummary = {
     airline: "Airline open",
     routeSummary: `${originIata} → ${template.iata}`,
-    durationText: estimateFlightTimeText(route),
+    durationText: describeFlightTime(route),
     originIata,
     destinationIata: template.iata,
     departureDate: startDate,
@@ -177,20 +179,25 @@ function priceTemplate(
   // Without a departure nothing may depend on how far away a place is.
   const isDayLongJourney =
     originIata !== "" && routeDistanceKm(route) > DAY_LONG_JOURNEY_KM;
+  const month = Number(startDate.slice(5, 7));
   const { days: planDays } = schedulePlans(
     template.days.length,
     durationDays,
-    isDayLongJourney
+    isDayLongJourney,
+    isLastDayFull(template, month)
   );
-  const month = Number(startDate.slice(5, 7));
   const days = daysIn(template, month);
   const activities: ActivityItem[] = brief.includeActivities
-    ? activitiesIn(template, month).map((activity) => {
+    ? activitiesIn(template, month).flatMap((activity) => {
         const index = days.findIndex((day) => day.activities.includes(activity.id));
+        const day = planDays[Math.max(index, 0)];
+        // A short trip has no room for the days at the end of the plan.
+        if (day === undefined) return [];
+        if (day === durationDays + 1 && isTooMuchForLastDay(activity)) return [];
         return {
           id: activity.id,
           title: activity.title,
-          day: planDays[Math.min(Math.max(index, 0), planDays.length - 1)],
+          day,
           timeOfDay: activity.time,
           durationText: activity.duration,
           description: activity.about,
@@ -217,6 +224,7 @@ function priceTemplate(
     cost: getTripCost({ flight, stay, stayOptions }),
     isLongHaul: routeDistanceKm(route) > LONG_HAUL_KM,
     isDayLongJourney,
+    isFar: originIata !== "" && isFarForStay(route, durationDays),
   };
 }
 
@@ -352,17 +360,34 @@ function selectWildcardCandidate(
 function schedulePlans(
   planCount: number,
   nights: number,
-  isDayLongJourney: boolean
-): { days: number[]; free: { from: number; to: number } | null } {
+  isDayLongJourney: boolean,
+  isLastFull: boolean
+): { days: number[]; free: { from: number; to: number } | null; home: number | null } {
   const lastDay = Math.min(30, nights + 1);
   const first = isDayLongJourney && lastDay > planCount ? 2 : 1;
   const days = Array.from({ length: planCount }, (_, index) => first + index).filter(
     (day) => day <= lastDay
   );
   const from = first + planCount - 1;
-  if (from >= lastDay) return { days, free: null };
+  if (from >= lastDay) return { days, free: null, home: null };
+  if (isLastFull) {
+    // A full day does not go on the day of the flight home.
+    const free = from + 1 < lastDay ? { from: from + 1, to: lastDay - 1 } : null;
+    return { days, free, home: lastDay };
+  }
   days[planCount - 1] = lastDay;
-  return { days, free: { from, to: lastDay - 1 } };
+  return { days, free: { from, to: lastDay - 1 }, home: null };
+}
+
+/** Too much for the day of the flight home: an evening, a long afternoon or most of a day. */
+const isTooMuchForLastDay = ({ time, duration }: { time: string; duration: string }) =>
+  time === "Evening" || parseFloat(duration) >= (time === "Afternoon" ? 4 : 5);
+
+function isLastDayFull(template: Destination, month: number): boolean {
+  const last = daysIn(template, month).at(-1);
+  return activitiesIn(template, month).some(
+    (activity) => last?.activities.includes(activity.id) && isTooMuchForLastDay(activity)
+  );
 }
 
 /** Days nobody planned become one block of free days instead of made-up filler. */
@@ -374,7 +399,12 @@ function buildDayByDay(
   month: number
 ): DayPlan[] {
   const dayPlans = daysIn(trip.template, month);
-  const { days, free } = schedulePlans(dayPlans.length, nights, trip.isDayLongJourney);
+  const { days, free, home } = schedulePlans(
+    dayPlans.length,
+    nights,
+    trip.isDayLongJourney,
+    isLastDayFull(trip.template, month)
+  );
   const plans: DayPlan[] = days.map((day, index) => ({
     day,
     title: dayPlans[index].title,
@@ -400,6 +430,15 @@ function buildDayByDay(
       ...(count > 1 ? { lastDay: free.to } : {}),
       title: count === 1 ? "A free day" : `${count} free days`,
       summary: "Nothing planned. Go back to what you liked, or do nothing.",
+      neighborhoods: [],
+      activityIds: [],
+    });
+  }
+  if (home) {
+    plans.push({
+      day: home,
+      title: "The way home",
+      summary: "Nothing planned, as it is the day you leave.",
       neighborhoods: [],
       activityIds: [],
     });
@@ -457,8 +496,8 @@ function buildOfflineCard({
     climate: template.climate,
     pace: template.pace,
     honestTradeOff: [
-      trip.isDayLongJourney &&
-        `Getting there takes about a day each way, a lot for ${durationDays} nights.`,
+      trip.isFar &&
+        `The flight is long for ${durationDays} nights: ${flight.durationText}, each way.`,
       template.kinds.includes("beach") &&
         isBeachSeason(template.iata, startDate) === false &&
         "It is usually too cold to swim here at this time of year.",
@@ -472,6 +511,8 @@ function buildOfflineCard({
       cost,
       route: { ...flight, destinationRegion: template.region },
       startDate,
+      // A flight too long for the stay is named in the catch, right below.
+      nights: Number.POSITIVE_INFINITY,
       // The card and the price say what the budget means for this trip.
       brief: { ...brief, totalBudget: undefined },
       taste: tasteProfile,
@@ -620,16 +661,19 @@ export function generateOfflineBatch(
     },
   });
 
-  /** 2 for a match, 1 for a cold beach or a journey too long for the stay, 0 for no match. */
-  const kindMatch = ({ template, isDayLongJourney }: PricedTrip) => {
-    if (brief.tripKinds.length === 0) return 2;
+  /** 2 for a match, 1 for a cold beach, a resort out of season or a journey too long for the stay, 0 for no match. */
+  const kindMatch = ({ template, isFar }: PricedTrip) => {
+    if (brief.tripKinds.length === 0) return isFar ? 1 : 2;
     const matches = brief.tripKinds.filter((kind) => template.kinds.includes(kind));
     if (matches.length === 0) return 0;
-    if (isDayLongJourney && dates.durationDays < MIN_NIGHTS_FAR_AWAY) return 1;
+    if (isFar) return 1;
     const isOnlyColdBeach =
       matches.every((kind) => kind === "beach") &&
       isBeachSeason(template.iata, dates.startDate) === false;
-    return isOnlyColdBeach ? 1 : 2;
+    return isOnlyColdBeach ||
+      isOutOfSeason(template.iata, dates.startDate, brief.tripKinds)
+      ? 1
+      : 2;
   };
   const ranked: RankedTrip[] = findTemplates(
     brief.originIata,
@@ -687,7 +731,7 @@ export function generateOfflineBatch(
   const primary = fitting.slice(0, targetCount - (hasRoomForWildcard ? 1 : 0));
   const wildcard = hasRoomForWildcard
     ? selectWildcardCandidate(
-        fitting.slice(primary.length),
+        fitting.slice(primary.length).filter((trip) => !trip.isFar),
         primary,
         brief
       )

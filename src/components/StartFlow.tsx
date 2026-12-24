@@ -8,6 +8,7 @@ import type { AirportOption } from "@/lib/constants/airports";
 import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
 import {
   DEFAULT_WINDOW,
+  describeWhen,
   findDateProblem,
   getTravelWindows,
   isoDateFromToday,
@@ -113,7 +114,9 @@ export function StartFlow({
 
   const people = brief.travelers === 1 ? "1 person" : `${brief.travelers} people`;
   const length =
-    brief.timeframeMode === "exact" ? "" : `, ${brief.flexibleDays} nights`;
+    brief.timeframeMode === "exact"
+      ? `, ${describeWhen(brief)}`
+      : `, ${brief.flexibleDays} nights`;
   const budget =
     brief.totalBudget === undefined
       ? "no budget"
@@ -209,12 +212,17 @@ export function StartFlow({
           </div>
         ) : (
           <div>
-            {getTravelWindows().map((option) => (
-              <Choice key={option} onClick={() => chooseWindow(option)}>
-                {option === DEFAULT_WINDOW ? "In the next 3 months" : option}
-              </Choice>
-            ))}
-            <Choice onClick={openExactDates}>Exact dates</Choice>
+            <Choice onClick={() => chooseWindow(DEFAULT_WINDOW)}>In the next 3 months</Choice>
+            <div className="grid grid-cols-2 gap-x-5">
+              {getTravelWindows()
+                .filter((option) => option !== DEFAULT_WINDOW)
+                .map((option) => (
+                  <Choice key={option} onClick={() => chooseWindow(option)}>
+                    {option}
+                  </Choice>
+                ))}
+              <Choice onClick={openExactDates}>Exact dates</Choice>
+            </div>
           </div>
         ))}
 

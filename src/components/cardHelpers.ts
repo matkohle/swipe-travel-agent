@@ -96,6 +96,16 @@ export function getBudgetFit(
   );
 }
 
+/** The same verdict as on the card in the deck: what the cheapest stay makes possible. */
+export function describeBudgetFit(card: ItineraryCard): string | null {
+  const shown = getBudgetFit(card);
+  const cheapest = getStayOptions(card).reduce((best, stay) =>
+    stay.price.amount < best.price.amount ? stay : best
+  );
+  const best = getBudgetFit(card, cheapest);
+  return best && best !== shown ? `with the cheapest stay: ${best}` : shown;
+}
+
 export function getActivitiesTotal(card: ItineraryCard): number {
   return card.activities.reduce(
     (sum, item) => sum + Math.max(0, item.price.amount),
@@ -110,13 +120,19 @@ export function formatPriceSource(price: Price): string {
     : price.sourceLabel;
 }
 
+/** "Jan 14" */
+export const formatStart = (iso: string): string =>
+  new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+    Date.parse(iso)
+  );
+
 /** What the one price on a card covers, and whether anyone looked it up. */
 export function describeCardPrice(card: ItineraryCard): string {
   const isLive =
     card.flight.price.basis === "live" && card.stay.price.basis === "live";
   const people = card.travelers === 1 ? "1 person" : `${card.travelers} people`;
   const { nights } = card.stay;
-  return `${isLive ? "Live price" : "Estimate"}: flight and ${nights} ${nights === 1 ? "night" : "nights"} for ${people}`;
+  return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}`;
 }
 
 /** Formats an ISO timestamp as "Checked 24 Dec, 14:55". */

@@ -1,6 +1,8 @@
 import { destinationByIata } from "@/data/destinations";
 import { AIRPORT_COORDINATES } from "@/lib/constants/airportCoordinates";
 
+import type { TripKind } from "@/types/travel";
+
 /*
  * Whether the sea is usually warm enough to swim. For places in our catalogue
  * the months are listed with the place. For others (e.g. suggested by an AI
@@ -20,4 +22,22 @@ export function isBeachSeason(iata: string, date: string): boolean | undefined {
   if (latitude < 24) return true;
   if (latitude < 31) return northernMonth >= 4 && northernMonth <= 11;
   return northernMonth >= 5 && northernMonth <= 10;
+}
+
+const SEASIDE_KINDS: TripKind[] = ["beach", "party", "relaxing"];
+
+/**
+ * A seaside place in the cold months, for someone who only wants what its summer
+ * offers. A city by the sea keeps its nightlife all year and does not count.
+ */
+export function isOutOfSeason(iata: string, date: string, wished: TripKind[]): boolean {
+  const place = destinationByIata(iata);
+  if (!place?.kinds.includes("beach") || place.kinds.includes("city")) return false;
+  const matches = wished.filter((kind) => place.kinds.includes(kind));
+  return (
+    matches.length > 0 &&
+    matches.every((kind) => SEASIDE_KINDS.includes(kind)) &&
+    isBeachSeason(iata, date) === false &&
+    !place.bestMonths.includes(Number(date.slice(5, 7)))
+  );
 }

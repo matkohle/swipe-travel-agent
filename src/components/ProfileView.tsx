@@ -15,20 +15,18 @@ import {
 import type {
   GoogleUserSession,
   LearnedTasteProfile,
-  TripBrief,
 } from "@/types/travel";
 import type { TasteInsights } from "@/lib/preferences/engine";
 import type { ProfileSection } from "@/lib/preferences/useTravelApp";
 import { TasteProfileView } from "@/components/TasteProfileView";
 import { BeenThereView } from "@/components/BeenThereView";
 import type { BeenThere } from "@/lib/preferences/storage";
+import { rememberTheme, type ThemePreference } from "@/lib/preferences/theme";
 import { DeleteAccountSection } from "@/components/DeleteAccountSection";
 import {
   AdvancedSection,
   type AdvancedSectionProps,
 } from "@/components/AdvancedSection";
-
-type ThemePreference = "system" | "light" | "dark";
 
 interface ProfileViewProps {
   /** Null for a visitor without an account. */
@@ -37,14 +35,12 @@ interface ProfileViewProps {
   onSelectSection: (section: ProfileSection) => void;
   onSignOut: () => void;
   onDeleteData: () => Promise<boolean>;
-  brief: TripBrief;
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
   savedCount: number;
   beenThere: BeenThere;
   onToggleCountry: (code: string) => void;
   onSetOnlyNew: (onlyNew: boolean) => void;
-  onEditBrief: () => void;
   onResetTaste: () => void;
   advanced: Omit<AdvancedSectionProps, "user">;
 }
@@ -63,14 +59,12 @@ export function ProfileView({
   onSelectSection,
   onSignOut,
   onDeleteData,
-  brief,
   tasteProfile,
   tasteInsights,
   savedCount,
   beenThere,
   onToggleCountry,
   onSetOnlyNew,
-  onEditBrief,
   onResetTaste,
   advanced,
 }: ProfileViewProps) {
@@ -84,6 +78,7 @@ export function ProfileView({
 
   const handleThemeChange = (nextTheme: ThemePreference) => {
     setThemePref(nextTheme);
+    rememberTheme(nextTheme);
     const root = document.documentElement;
     if (nextTheme === "system") {
       root.removeAttribute("data-theme");
@@ -136,8 +131,6 @@ export function ProfileView({
               {user ? user.email : "No account needed."}
             </p>
             <p className="t-caption-1 t-secondary mt-0.5 tabular-nums">
-              {tasteProfile.totalSwipes}{" "}
-              {tasteProfile.totalSwipes === 1 ? "swipe" : "swipes"} ·{" "}
               {savedCount} saved {savedCount === 1 ? "trip" : "trips"}
             </p>
           </div>
@@ -216,10 +209,8 @@ export function ProfileView({
       {/* Active Section Content */}
       {activeSection === "taste" && (
         <TasteProfileView
-          brief={brief}
           tasteProfile={tasteProfile}
           tasteInsights={tasteInsights}
-          onEditBrief={onEditBrief}
           onResetTaste={onResetTaste}
         />
       )}
@@ -253,7 +244,7 @@ export function ProfileView({
                   strokeWidth={2}
                   aria-hidden="true"
                 />
-                <span className="t-subhead font-semibold">Color Mode</span>
+                <span className="t-subhead font-semibold">Colour mode</span>
               </div>
               <div
                 className="apple-segmented w-full"
@@ -298,7 +289,7 @@ export function ProfileView({
                   aria-hidden="true"
                 />
                 <div className="t-subhead font-semibold">
-                  Run Drift as a Home Screen App
+                  Drift on your home screen
                 </div>
               </div>
 

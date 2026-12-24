@@ -16,8 +16,9 @@ export function getTravelWindows(today = new Date()): string[] {
   const month = new Intl.DateTimeFormat("en-US", { month: "long" });
   return [
     DEFAULT_WINDOW,
-    ...[1, 2, 3, 4].map((offset) =>
-      month.format(new Date(today.getFullYear(), today.getMonth() + offset, 1))
+    // Eleven, as the twelfth would have the name of the current month.
+    ...Array.from({ length: 11 }, (_, index) =>
+      month.format(new Date(today.getFullYear(), today.getMonth() + index + 1, 1))
     ),
   ];
 }

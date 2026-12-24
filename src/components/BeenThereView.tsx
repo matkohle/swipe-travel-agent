@@ -83,7 +83,7 @@ export function BeenThereView({ beenThere, onToggle, onSetOnlyNew }: BeenThereVi
           {countries.length} of {COUNTRY_CODES.length} countries and territories
         </p>
         <p className="t-footnote t-secondary">
-          Your list stays on this device; a live AI search is only told what to leave out.
+          Your list stays on this device. Only if you set up live AI search does it learn which countries to leave out.
         </p>
       </div>
 
