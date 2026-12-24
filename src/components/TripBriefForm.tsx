@@ -10,9 +10,10 @@ import {
   Currency,
   REGION_LABELS,
   RegionPreference,
-  TRAVEL_STYLE_LABELS,
-  TravelStyle,
+  TRIP_KIND_LABELS,
   TripBrief,
+  TripKind,
+  TripKindSchema,
   formatMoney,
 } from "@/types/travel";
 import type { AirportOption } from "@/lib/constants/airports";
@@ -26,13 +27,12 @@ interface TripBriefFormProps {
   initialBrief: TripBrief;
   isSubmitting?: boolean;
   onSubmit: (brief: TripBrief) => void | Promise<void>;
-  onLoadDemo: () => void | Promise<void>;
   onClose?: () => void;
 }
 
 const CURRENCIES: Currency[] = ["EUR", "USD", "GBP", "CNY"];
 const REGIONS = Object.keys(REGION_LABELS) as RegionPreference[];
-const STYLES = Object.keys(TRAVEL_STYLE_LABELS) as TravelStyle[];
+const DEFAULT_BUDGET = 1800;
 
 function toIsoDate(date: Date): string {
   const year = date.getFullYear();
@@ -51,7 +51,7 @@ function getUpcomingMonthLabels(): string[] {
   const now = new Date();
   const formatter = new Intl.DateTimeFormat("en-US", { month: "long" });
   const labels: string[] = [];
-  for (let i = 1; i <= 4; i += 1) {
+  for (let i = 1; i <= 11; i += 1) {
     const d = new Date(now.getFullYear(), now.getMonth() + i, 1);
     labels.push(formatter.format(d));
   }
@@ -64,7 +64,6 @@ export function TripBriefForm({
   initialBrief,
   isSubmitting = false,
   onSubmit,
-  onLoadDemo,
   onClose,
 }: TripBriefFormProps) {
   const titleId = useId();
@@ -72,7 +71,7 @@ export function TripBriefForm({
 
   const [draft, setDraft] = useState<TripBrief>(initialBrief);
   const [budgetText, setBudgetText] = useState<string>(
-    String(initialBrief.totalBudget)
+    String(initialBrief.totalBudget ?? DEFAULT_BUDGET)
   );
   const [upcomingMonths] = useState<string[]>(() =>
     typeof window === "undefined"
@@ -131,8 +130,9 @@ export function TripBriefForm({
     return draft.flexibleDays;
   }, [draft]);
 
-  const perPersonEstimate = Math.round(draft.totalBudget / draft.travelers);
-  const perDayEstimate = Math.round(draft.totalBudget / Math.max(1, effectiveDays));
+  const budget = draft.totalBudget ?? DEFAULT_BUDGET;
+  const perPersonEstimate = Math.round(budget / draft.travelers);
+  const perDayEstimate = Math.round(budget / Math.max(1, effectiveDays));
 
   const handleSelectAirport = (option: AirportOption) => {
     setDraft((prev) => ({
@@ -159,7 +159,7 @@ export function TripBriefForm({
   const handleBudgetInputBlur = () => {
     const parsed = Number(budgetText.replace(/[^\d]/g, ""));
     const clamped = Number.isNaN(parsed)
-      ? draft.totalBudget
+      ? budget
       : Math.min(50000, Math.max(200, parsed));
     setDraft((prev) => ({ ...prev, totalBudget: clamped }));
     setBudgetText(String(clamped));
@@ -180,22 +180,19 @@ export function TripBriefForm({
     });
   };
 
-  const toggleStyle = (style: TravelStyle) => {
-    setDraft((prev) => {
-      const exists = prev.travelStyles.includes(style);
-      return {
-        ...prev,
-        travelStyles: exists
-          ? prev.travelStyles.filter((item) => item !== style)
-          : [...prev.travelStyles, style],
-      };
-    });
+  const toggleKind = (kind: TripKind) => {
+    setDraft((prev) => ({
+      ...prev,
+      tripKinds: prev.tripKinds.includes(kind)
+        ? prev.tripKinds.filter((item) => item !== kind)
+        : [...prev.tripKinds, kind],
+    }));
   };
 
   const handleSubmit = (e: React.FormEvent) => {
     e.preventDefault();
     if (dateValidationError || isSubmitting) return;
-    const clampedBudget = Math.min(50000, Math.max(200, draft.totalBudget));
+    const clampedBudget = Math.min(50000, Math.max(200, budget));
     onSubmit({
       ...draft,
       totalBudget: clampedBudget,
@@ -330,7 +327,7 @@ export function TripBriefForm({
                 step={50}
                 value={Math.min(
                   draft.currency === "CNY" ? 50000 : 12000,
-                  draft.totalBudget
+                  budget
                 )}
                 onChange={(e) =>
                   handleBudgetSliderChange(Number(e.target.value))
@@ -583,18 +580,18 @@ export function TripBriefForm({
             id={`${titleId}-styles`}
             className="t-footnote font-semibold uppercase tracking-wide t-secondary"
           >
-            Travel Style · Optional
+            Kind of trip · Optional
           </h2>
-          {draft.travelStyles.length > 0 && (
+          {draft.tripKinds.length > 0 && (
             <button
               type="button"
               onClick={() =>
-                setDraft((prev) => ({ ...prev, travelStyles: [] }))
+                setDraft((prev) => ({ ...prev, tripKinds: [] }))
               }
               className="min-h-[44px] min-w-[44px] px-2 -my-2 t-footnote font-medium cursor-pointer"
               style={{ color: "var(--accent-text)" }}
             >
-              Clear ({draft.travelStyles.length})
+              Clear ({draft.tripKinds.length})
             </button>
           )}
         </div>
@@ -606,14 +603,14 @@ export function TripBriefForm({
           }}
         >
           <div className="flex flex-wrap gap-2">
-            {STYLES.map((style) => {
-              const active = draft.travelStyles.includes(style);
+            {TripKindSchema.options.map((style) => {
+              const active = draft.tripKinds.includes(style);
               return (
                 <button
                   key={style}
                   type="button"
                   aria-pressed={active}
-                  onClick={() => toggleStyle(style)}
+                  onClick={() => toggleKind(style)}
                   className="min-h-[44px] inline-flex items-center gap-1.5 rounded-full px-3.5 py-2 t-footnote font-medium transition-colors cursor-pointer"
                   style={{
                     background: active
@@ -625,7 +622,7 @@ export function TripBriefForm({
                   {active && (
                     <Check className="h-3.5 w-3.5" strokeWidth={2.5} aria-hidden="true" />
                   )}
-                  {TRAVEL_STYLE_LABELS[style]}
+                  {TRIP_KIND_LABELS[style]}
                 </button>
               );
             })}
@@ -681,17 +678,8 @@ export function TripBriefForm({
         >
           <Sparkles className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
           <span>
-            {isSubmitting ? "Curating Trips…" : "Find Itineraries"}
+            {isSubmitting ? "Finding Trips…" : "Find Trips"}
           </span>
-        </button>
-
-        <button
-          type="button"
-          disabled={isSubmitting}
-          onClick={() => onLoadDemo()}
-          className="apple-btn apple-btn--tinted sm:w-auto"
-        >
-          Load Demo Brief
         </button>
       </div>
     </form>

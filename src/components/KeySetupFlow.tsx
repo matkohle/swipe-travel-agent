@@ -5,8 +5,6 @@ import { CheckCircle2, ChevronLeft, ExternalLink, Lock } from "lucide-react";
 import { DriftLogo } from "@/components/DriftLogo";
 import {
   AI_KEY_FIELDS,
-  TRAVEL_KEY_FIELDS,
-  type KeyFieldConfig,
 } from "@/lib/constants/keyFields";
 import type {
   KeyTestProvider,
@@ -15,8 +13,6 @@ import type {
 } from "@/types/travel";
 
 interface KeySetupFlowProps {
-  needsFlightKey: boolean;
-  needsAiKey: boolean;
   apiKeys: UserApiKeys;
   onTestApiKey: (
     provider: KeyTestProvider,
@@ -32,27 +28,9 @@ interface KeyGuide {
   steps: string[];
 }
 
-type PageId = "welcome" | "flights" | "ai" | "done";
+type PageId = "welcome" | "ai" | "done";
 
 const GUIDES: Partial<Record<KeyTestProvider, KeyGuide>> = {
-  serpapi: {
-    label: "SerpApi",
-    cost: "Free plan: 250 searches a month. One trip search uses up to 14.",
-    steps: [
-      "Open SerpApi and create a free account.",
-      "Copy your private API key.",
-      "Come back here and paste it below.",
-    ],
-  },
-  searchapi: {
-    label: "SearchApi",
-    cost: "100 free searches, no card needed. Checking the key uses one.",
-    steps: [
-      "Open SearchApi and create a free account.",
-      "Copy your API key.",
-      "Come back here and paste it below.",
-    ],
-  },
   gemini: {
     label: "Gemini",
     cost: "Has a free plan. On it, Google may use what is sent to improve its products.",
@@ -73,40 +51,20 @@ const GUIDES: Partial<Record<KeyTestProvider, KeyGuide>> = {
   },
 };
 
-const KEY_PAGES: Record<
-  "flights" | "ai",
-  { title: string; intro: string; fields: KeyFieldConfig[] }
-> = {
-  flights: {
-    title: "Real flight and hotel prices",
-    intro:
-      "This key lets Drift look up current prices. Without it, Drift can only show examples.",
-    fields: TRAVEL_KEY_FIELDS.filter(({ provider }) => GUIDES[provider]),
-  },
-  ai: {
-    title: "Trip ideas from AI",
-    intro:
-      "This key lets Drift suggest trips that fit your budget and taste. You need only one of the two.",
-    fields: AI_KEY_FIELDS,
-  },
-};
-
 const CELL_STYLE = {
   background: "var(--bg-cell)",
   border: "0.5px solid var(--separator)",
 };
 
 function KeyPage({
-  page,
   apiKeys,
   onTestApiKey,
   onSaveApiKeys,
   onNext,
 }: Pick<KeySetupFlowProps, "apiKeys" | "onTestApiKey" | "onSaveApiKeys"> & {
-  page: "flights" | "ai";
   onNext: () => void;
 }) {
-  const { fields } = KEY_PAGES[page];
+  const fields = AI_KEY_FIELDS;
   const inputId = useId();
   const [field, setField] = useState(
     () => fields.find((option) => apiKeys[option.field]) ?? fields[0]
@@ -238,32 +196,19 @@ function KeyPage({
   );
 }
 
+const PAGES: PageId[] = ["welcome", "ai", "done"];
+
 /** First start: walks a new user through getting the keys Drift needs, one page at a time. */
 export function KeySetupFlow({
-  needsFlightKey,
-  needsAiKey,
   apiKeys,
   onTestApiKey,
   onSaveApiKeys,
   onFinish,
 }: KeySetupFlowProps) {
-  const pages: PageId[] = [
-    "welcome",
-    ...(needsFlightKey ? (["flights"] as const) : []),
-    ...(needsAiKey ? (["ai"] as const) : []),
-    "done",
-  ];
-  const ownFlightKey = Boolean(apiKeys.serpApiKey || apiKeys.searchApiKey);
-  const ownAiKey = Boolean(apiKeys.geminiApiKey || apiKeys.deepseekApiKey);
-  const hasFlightKey = !needsFlightKey || ownFlightKey;
-  const hasAiKey = !needsAiKey || ownAiKey;
-  // Phones often reload the page while the user fetches a key: resume at the first missing one.
-  const [index, setIndex] = useState(() => {
-    if (!ownFlightKey && !ownAiKey) return 0;
-    if (!hasFlightKey) return pages.indexOf("flights");
-    return pages.indexOf(hasAiKey ? "done" : "ai");
-  });
-  const page = pages[index];
+  const hasAiKey = Boolean(apiKeys.geminiApiKey || apiKeys.deepseekApiKey);
+  // Phones often reload the page while someone fetches a key: carry on where it matters.
+  const [index, setIndex] = useState(() => (hasAiKey ? PAGES.length - 1 : 0));
+  const page = PAGES[index];
   const headingRef = useRef<HTMLHeadingElement>(null);
 
   useEffect(() => {
@@ -272,22 +217,22 @@ export function KeySetupFlow({
     headingRef.current?.focus({ preventScroll: true });
   }, [index]);
 
-  const goNext = () => setIndex((i) => Math.min(i + 1, pages.length - 1));
+  const goNext = () => setIndex((i) => Math.min(i + 1, PAGES.length - 1));
 
   const title =
     page === "welcome"
       ? "Welcome to Drift"
       : page === "done"
-        ? hasFlightKey && hasAiKey
+        ? hasAiKey
           ? "You're all set"
           : "You can start now"
-        : KEY_PAGES[page].title;
+        : "Trip ideas from AI";
   const intro =
     page === "welcome"
-      ? "Drift uses your own keys to find real prices and trip ideas. A key is like a password that lets Drift use a service for you."
+      ? "Real flight and hotel prices work right away. For trip ideas from the whole world and the trip chat, Drift uses your own AI key. It is like a password that lets Drift use the service for you."
       : page === "done"
-        ? "You can add, change or remove keys any time under Profile → API Keys."
-        : KEY_PAGES[page].intro;
+        ? "You can add, change or remove keys any time under Profile → Keys."
+        : "With this key, Drift looks for places that fit your dates, budget and taste. You need only one of the two.";
 
   return (
     <main
@@ -315,7 +260,7 @@ export function KeySetupFlow({
             <DriftLogo size="sm" />
           )}
           <span className="t-footnote t-secondary tabular-nums">
-            Step {index + 1} of {pages.length}
+            Step {index + 1} of {PAGES.length}
           </span>
         </div>
 
@@ -336,16 +281,13 @@ export function KeySetupFlow({
               className="rounded-[22px] p-4 space-y-3 t-subhead"
               style={CELL_STYLE}
             >
-              {needsFlightKey && (
-                <li>
-                  <strong>Flights and hotels:</strong> a free SerpApi key
-                </li>
-              )}
-              {needsAiKey && (
-                <li>
-                  <strong>Trip ideas:</strong> a Gemini key with a free plan
-                </li>
-              )}
+              <li>
+                <strong>Without a key:</strong> 73 places, real prices, layovers
+              </li>
+              <li>
+                <strong>With a Gemini or DeepSeek key:</strong> places everywhere and a
+                chat about your trip
+              </li>
             </ul>
             <p className="px-1 flex items-start gap-2 t-footnote t-secondary">
               <Lock
@@ -364,7 +306,7 @@ export function KeySetupFlow({
                 onClick={goNext}
                 className="apple-btn apple-btn--prominent w-full"
               >
-                Set Up My Keys
+                Add My AI Key
               </button>
               <button
                 type="button"
@@ -377,10 +319,8 @@ export function KeySetupFlow({
           </>
         )}
 
-        {(page === "flights" || page === "ai") && (
+        {page === "ai" && (
           <KeyPage
-            key={page}
-            page={page}
             apiKeys={apiKeys}
             onTestApiKey={onTestApiKey}
             onSaveApiKeys={onSaveApiKeys}
@@ -395,7 +335,7 @@ export function KeySetupFlow({
               style={CELL_STYLE}
             >
               {[
-                { label: "Flight and hotel prices", isReady: hasFlightKey },
+                { label: "Flight and hotel prices", isReady: true },
                 { label: "Trip ideas from AI", isReady: hasAiKey },
               ].map(({ label, isReady }) => (
                 <li key={label} className="flex items-center justify-between gap-3">
@@ -413,7 +353,7 @@ export function KeySetupFlow({
                         aria-hidden="true"
                       />
                     )}
-                    {isReady ? "Key added" : "No key, examples only"}
+                    {isReady ? "Ready" : "No key yet"}
                   </span>
                 </li>
               ))}

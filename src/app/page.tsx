@@ -12,9 +12,13 @@ import { TripBriefForm } from "@/components/TripBriefForm";
 import { DiscoverFeedView } from "@/components/DiscoverFeedView";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
-import { StopoverView } from "@/components/StopoverView";
-import { needsFlightKey } from "@/lib/stopover/flightKey";
-import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
+import { LayoverView } from "@/components/LayoverView";
+import { VisitorDataOffer } from "@/components/VisitorDataOffer";
+import { useBackToClose } from "@/components/useBackToClose";
+import { FirstRound } from "@/components/together/FirstRound";
+import { countriesToSkip } from "@/lib/preferences/beenThere";
+import { rememberTheme } from "@/lib/preferences/theme";
+import { forgetSentResults } from "@/lib/together/device";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
 
@@ -35,7 +39,15 @@ export default function HomePage() {
     resetDiscoverDismissed,
     saveFeedTrip,
     dismissFeedTrip,
-    authLoading,
+    suggestedBrief,
+    clearSuggestedBrief,
+    hasSession,
+    visitorData,
+    addVisitorData,
+    beenThere,
+    toggleCountry,
+    setOnlyNew,
+    keepTrip,
     user,
     googleOAuthServerReady,
     serverGoogleClientId,
@@ -60,7 +72,7 @@ export default function HomePage() {
     clearApiKeys,
     isKeySetupPending,
     finishKeySetup,
-    deleteAccount,
+    deleteMyData,
     testApiKey,
     hasAnyAiKey,
     hasLiveTravelEngine,
@@ -75,8 +87,7 @@ export default function HomePage() {
     notice,
     lastPassPrompt,
     submitBrief,
-    rememberStopoverRequest,
-    loadDemoBrief,
+    rememberLayover,
     swipeRight,
     swipeLeft,
     attachDislikeReason,
@@ -93,14 +104,27 @@ export default function HomePage() {
   const [searchMode, setSearchMode] = useState<"discover" | "stopover">(
     "discover"
   );
-  const stopover = useStopoverSearch(apiKeys);
+  const [isSwipingTogether, setIsSwipingTogether] = useState(false);
+  const [isOfferHidden, setIsOfferHidden] = useState(false);
+  // Dates from a shared round are offered in the search form.
+  const editorBrief = suggestedBrief ?? brief;
+  const isEditorOpen = isBriefModalOpen || suggestedBrief !== null;
+  const closeEditor = () => {
+    setIsBriefModalOpen(false);
+    clearSuggestedBrief();
+  };
+  // Together, as one can open the other. The details take care of themselves.
+  useBackToClose(user !== null && (isSwipingTogether || isEditorOpen), () => {
+    setIsSwipingTogether(false);
+    closeEditor();
+  });
   const [detailTarget, setDetailTarget] = useState<{
     card: ItineraryCard;
     source: "discover" | "search" | "saved";
   } | null>(null);
 
   const providerLabel = useMemo(() => {
-    if (offlineDemo) return "Offline Demo";
+    if (offlineDemo) return "Own list";
     if (selectedProvider === "gemini") return "Gemini";
     if (selectedProvider === "deepseek") return "DeepSeek";
     if (apiKeys.geminiApiKey?.trim()) return "Gemini";
@@ -110,7 +134,7 @@ export default function HomePage() {
         ? "Gemini"
         : "DeepSeek";
     }
-    return "Demo Mode";
+    return "Own list";
   }, [
     offlineDemo,
     selectedProvider,
@@ -121,7 +145,9 @@ export default function HomePage() {
 
   /** Nothing from one person's session may stay on screen for the next one. */
   const resetView = () => {
-    stopover.reset();
+    setIsSwipingTogether(false);
+    setIsOfferHidden(false);
+    clearSuggestedBrief();
     setSearchMode("discover");
     setIsEditingSearch(false);
     setIsBriefModalOpen(false);
@@ -129,13 +155,17 @@ export default function HomePage() {
   };
 
   const handleSignOut = async () => {
-    await signOut();
-    resetView();
+    if (await signOut()) resetView();
   };
 
   const handleDeleteAccount = async () => {
-    const isDeleted = await deleteAccount();
-    if (isDeleted) resetView();
+    const isDeleted = await deleteMyData();
+    if (isDeleted) {
+      forgetSentResults();
+      rememberTheme("system");
+      document.documentElement.removeAttribute("data-theme");
+      resetView();
+    }
     return isDeleted;
   };
 
@@ -165,19 +195,14 @@ export default function HomePage() {
   };
 
   const handleModalBriefSubmit = async (nextBrief: TripBrief) => {
-    setIsBriefModalOpen(false);
+    closeEditor();
     setIsEditingSearch(false);
+    setSearchMode("discover");
     await submitBrief(nextBrief);
   };
 
-  const handleModalLoadDemo = async () => {
-    setIsBriefModalOpen(false);
-    setIsEditingSearch(false);
-    await loadDemoBrief();
-  };
-
   // Loading Splash while checking auth session & hydrating local preferences
-  if (!isHydrated || authLoading) {
+  if (!isHydrated) {
     return (
       <div
         className="hero-mesh flex min-h-dvh w-full items-center justify-center px-4"
@@ -209,15 +234,9 @@ export default function HomePage() {
     );
   }
 
-  // First start: get the keys the server does not already provide
-  const setupNeedsFlightKey =
-    !providerStatus || needsFlightKey({}, providerStatus);
-  const setupNeedsAiKey = !providerStatus?.configured.length;
-  if (isKeySetupPending && (setupNeedsFlightKey || setupNeedsAiKey)) {
+  if (isKeySetupPending && !providerStatus?.configured.length) {
     return (
       <KeySetupFlow
-        needsFlightKey={setupNeedsFlightKey}
-        needsAiKey={setupNeedsAiKey}
         apiKeys={apiKeys}
         onTestApiKey={testApiKey}
         onSaveApiKeys={saveApiKeys}
@@ -228,6 +247,11 @@ export default function HomePage() {
 
   return (
     <>
+      {/* Out of reach while something lies over it. */}
+      <div
+        className="contents"
+        inert={isSwipingTogether || isEditorOpen || detailTarget !== null}
+      >
       <AppShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -286,20 +310,16 @@ export default function HomePage() {
                   onClick={() => setSearchMode("stopover")}
                   className="apple-segmented-btn"
                 >
-                  A to B with stopover
+                  Layover
                 </button>
               </div>
             </div>
 
             {searchMode === "stopover" ? (
-              <StopoverView
+              <LayoverView
                 brief={brief}
-                apiKeys={apiKeys}
-                isOfflineDemo={offlineDemo}
-                needsKey={needsFlightKey(apiKeys, providerStatus)}
-                stopover={stopover}
-                onRememberRequest={rememberStopoverRequest}
-                onOpenKeys={openKeys}
+                isOffline={offlineDemo}
+                onRemember={rememberLayover}
               />
             ) : !hasCompletedOnboarding || isEditingSearch ? (
             <TripBriefForm
@@ -311,19 +331,16 @@ export default function HomePage() {
                 setIsEditingSearch(false);
                 await submitBrief(nextBrief);
               }}
-              onLoadDemo={async () => {
-                setIsEditingSearch(false);
-                await loadDemoBrief();
-              }}
             />
           ) : (
             <div className="space-y-4">
               <header className="px-1 flex flex-wrap items-end justify-between gap-3">
                 <div>
-                  <h1 className="t-large-title tracking-tight">AI Search</h1>
+                  <h1 className="t-large-title tracking-tight">{hasAnyAiKey ? "AI Search" : "Search"}</h1>
                   <p className="t-subhead t-secondary mt-0.5">
-                    Budget-strict AI matching with live flights &amp; 3 pickable
-                    stays.
+                    {hasAnyAiKey
+                      ? "Your AI looks for places, Drift checks the real prices."
+                      : "Trips near your budget, with real flight and hotel prices."}
                   </p>
                 </div>
                 <button
@@ -348,9 +365,9 @@ export default function HomePage() {
                 loadingStage={loadingStage}
                 error={error}
                 diagnostics={diagnostics}
-                hasLiveTravelEngine={hasLiveTravelEngine}
+                hasAiKey={hasAnyAiKey}
                 lastPassPrompt={lastPassPrompt}
-                isInteractive={!isBriefModalOpen && detailTarget === null}
+                isInteractive={!isEditorOpen && detailTarget === null && !isSwipingTogether}
                 onSwipeRight={swipeRight}
                 onSwipeLeft={swipeLeft}
                 onSelectDislikeReason={attachDislikeReason}
@@ -374,6 +391,17 @@ export default function HomePage() {
             onRemoveTrip={removeSavedTrip}
             onGoToDiscover={() => setActiveTab("discover")}
             onGoToSearch={() => setActiveTab("search")}
+            onSwipeTogether={() => setIsSwipingTogether(true)}
+            notice={
+              visitorData && !isOfferHidden ? (
+                <VisitorDataOffer
+                  tripCount={visitorData.tripCount}
+                  hasCountries={visitorData.hasCountries}
+                  onAdd={addVisitorData}
+                  onLater={() => setIsOfferHidden(true)}
+                />
+              ) : null
+            }
           />
         )}
 
@@ -384,11 +412,12 @@ export default function HomePage() {
             onSelectSection={setProfileSection}
             onSignOut={handleSignOut}
             onDeleteAccount={handleDeleteAccount}
-            brief={brief}
+            beenThere={beenThere}
+            onToggleCountry={toggleCountry}
+            onSetOnlyNew={setOnlyNew}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
             savedCount={savedTrips.length}
-            onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
             apiKeys={apiKeys}
             providerStatus={providerStatus}
@@ -407,16 +436,30 @@ export default function HomePage() {
           />
         )}
       </AppShell>
+      </div>
 
-      {isBriefModalOpen && (
+      {isSwipingTogether && (
+        <FirstRound
+          brief={brief}
+          hasSearch={hasCompletedOnboarding}
+          savedTrips={savedTrips}
+          taste={tasteProfile}
+          excludeCountries={countriesToSkip(beenThere)}
+          onClose={() => setIsSwipingTogether(false)}
+          onChangeSearch={() => {
+            setIsSwipingTogether(false);
+            openBriefEditor();
+          }}
+        />
+      )}
+
+      {isEditorOpen && (
         <TripBriefForm
-          key={`${brief.originIata}-${brief.totalBudget}-${brief.currency}-${brief.timeframeMode}-${brief.flexibleDays}-${brief.travelers}`}
           mode="modal"
-          initialBrief={brief}
+          initialBrief={editorBrief}
           isSubmitting={isLoading}
           onSubmit={handleModalBriefSubmit}
-          onLoadDemo={handleModalLoadDemo}
-          onClose={() => setIsBriefModalOpen(false)}
+          onClose={closeEditor}
         />
       )}
 
@@ -424,6 +467,14 @@ export default function HomePage() {
         apiKeys={apiKeys}
         card={detailTarget?.card ?? null}
         source={detailTarget?.source ?? "discover"}
+        provider={selectedProvider}
+        hasAiKey={hasAnyAiKey}
+        canCheckPrices={hasSession && !offlineDemo}
+        onUpdate={(card) => {
+          setDetailTarget((now) => now && { ...now, card });
+          if (detailTarget?.source === "saved") keepTrip(card);
+        }}
+        onOpenKeys={openKeys}
         onClose={() => setDetailTarget(null)}
         onPass={(card) => {
           if (detailTarget?.source === "discover") {

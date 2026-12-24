@@ -35,7 +35,7 @@ interface SwipeDeckProps {
   loadingStage: string;
   error: string | null;
   diagnostics?: ItineraryDiagnostics | null;
-  hasLiveTravelEngine?: boolean;
+  hasAiKey: boolean;
   lastPassPrompt: { card: ItineraryCard } | null;
   isInteractive: boolean;
   onSwipeRight: (card: ItineraryCard) => void;
@@ -220,7 +220,7 @@ export function SwipeDeck({
   loadingStage,
   error,
   diagnostics,
-  hasLiveTravelEngine,
+  hasAiKey,
   lastPassPrompt,
   isInteractive,
   onSwipeRight,
@@ -418,7 +418,7 @@ export function SwipeDeck({
               className="apple-btn apple-btn--tinted"
             >
               <WifiOff className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Use Offline Demo</span>
+              <span>Use Drift&apos;s own list</span>
             </button>
           </div>
         </div>
@@ -592,7 +592,7 @@ export function SwipeDeck({
 
       {/* Helpful Inline CTA if No Live Travel Keys are Configured Yet */}
       {onOpenKeys &&
-        (hasLiveTravelEngine === false || Boolean(diagnostics?.warningDetail)) && (
+        (!hasAiKey || Boolean(diagnostics?.warningDetail)) && (
           <div className="apple-card px-4 py-3 flex items-center justify-between gap-3">
             <div className="flex min-w-0 items-center gap-2.5">
               <KeyRound
@@ -604,7 +604,7 @@ export function SwipeDeck({
               <span className="t-caption-1 t-secondary leading-snug">
                 {diagnostics?.warningDetail
                   ? diagnostics.warningDetail
-                  : "Showing preview trips — add free SerpApi or SearchApi keys for live airline fares & exact Airbnb rooms."}
+                  : "These trips come from Drift's own list. With your Gemini or DeepSeek key, Drift searches everywhere."}
               </span>
             </div>
             <button
@@ -613,7 +613,7 @@ export function SwipeDeck({
               className="apple-btn apple-btn--tinted shrink-0"
               style={{ padding: "0 14px", fontSize: "0.875rem" }}
             >
-              Keys Vault
+              {hasAiKey ? "Keys" : "Add a key"}
             </button>
           </div>
         )}

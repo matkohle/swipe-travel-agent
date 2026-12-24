@@ -3,6 +3,7 @@
 import React, { useId, useMemo, useState } from "react";
 import {
   Cpu,
+  Globe2,
   KeyRound,
   LogOut,
   Monitor,
@@ -20,14 +21,16 @@ import {
   KeyTestResponse,
   LearnedTasteProfile,
   ProviderStatus,
-  TripBrief,
   UserApiKeys,
 } from "@/types/travel";
 import type { TasteInsights } from "@/lib/preferences/engine";
 import type { ProfileSection } from "@/lib/preferences/useTravelApp";
 import { TasteProfileView } from "@/components/TasteProfileView";
 import { DeleteAccountSection } from "@/components/DeleteAccountSection";
+import { BeenThereView } from "@/components/BeenThereView";
 import { KeyVaultView } from "@/components/KeyVaultView";
+import type { BeenThere } from "@/lib/preferences/storage";
+import { rememberTheme } from "@/lib/preferences/theme";
 
 type ThemePreference = "system" | "light" | "dark";
 
@@ -42,11 +45,12 @@ interface ProfileViewProps {
   onSelectSection: (section: ProfileSection) => void;
   onSignOut: () => void;
   onDeleteAccount: () => Promise<boolean>;
-  brief: TripBrief;
+  beenThere: BeenThere;
+  onToggleCountry: (code: string) => void;
+  onSetOnlyNew: (onlyNew: boolean) => void;
   tasteProfile: LearnedTasteProfile;
   tasteInsights: TasteInsights;
   savedCount: number;
-  onEditBrief: () => void;
   onResetTaste: () => void;
   apiKeys: UserApiKeys;
   providerStatus: ProviderStatus | null;
@@ -88,11 +92,12 @@ export function ProfileView({
   onSelectSection,
   onSignOut,
   onDeleteAccount,
-  brief,
+  beenThere,
+  onToggleCountry,
+  onSetOnlyNew,
   tasteProfile,
   tasteInsights,
   savedCount,
-  onEditBrief,
   onResetTaste,
   apiKeys,
   providerStatus,
@@ -119,6 +124,7 @@ export function ProfileView({
 
   const handleThemeChange = (nextTheme: ThemePreference) => {
     setThemePref(nextTheme);
+    rememberTheme(nextTheme);
     const root = document.documentElement;
     if (nextTheme === "system") {
       root.removeAttribute("data-theme");
@@ -158,7 +164,7 @@ export function ProfileView({
       <header className="px-1">
         <h1 className="t-large-title tracking-tight">Profile</h1>
         <p className="t-subhead t-secondary mt-0.5">
-          Your taste signals, BYOK API keys, and Google account settings.
+          Your taste, the countries you know, your keys and settings.
         </p>
       </header>
 
@@ -220,8 +226,13 @@ export function ProfileView({
               icon: SlidersHorizontal,
             },
             {
+              id: "been-there",
+              label: "Been there",
+              icon: Globe2,
+            },
+            {
               id: "keys",
-              label: "API Keys",
+              label: "Keys",
               icon: KeyRound,
             },
             {
@@ -240,9 +251,9 @@ export function ProfileView({
               role="tab"
               aria-selected={isActive}
               onClick={() => onSelectSection(item.id)}
-              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5"
+              className="apple-segmented-btn flex-1 inline-flex items-center justify-center gap-1.5 max-[520px]:px-1"
             >
-              <Icon className="h-4 w-4 shrink-0" strokeWidth={2} aria-hidden="true" />
+              <Icon className="h-4 w-4 shrink-0 max-[520px]:hidden" strokeWidth={2} aria-hidden="true" />
               <span>{item.label}</span>
             </button>
           );
@@ -252,18 +263,22 @@ export function ProfileView({
       {/* Active Section Content */}
       {activeSection === "taste" && (
         <TasteProfileView
-          embedded
-          brief={brief}
           tasteProfile={tasteProfile}
           tasteInsights={tasteInsights}
-          onEditBrief={onEditBrief}
           onResetTaste={onResetTaste}
+        />
+      )}
+
+      {activeSection === "been-there" && (
+        <BeenThereView
+          beenThere={beenThere}
+          onToggle={onToggleCountry}
+          onSetOnlyNew={onSetOnlyNew}
         />
       )}
 
       {activeSection === "keys" && (
         <KeyVaultView
-          embedded
           apiKeys={apiKeys}
           providerStatus={providerStatus}
           selectedProvider={selectedProvider}
@@ -275,7 +290,7 @@ export function ProfileView({
           onClearApiKeys={onClearApiKeys}
           onTestApiKey={onTestApiKey}
           onRefreshTrips={onRefreshTrips}
-          onGoToDiscover={onGoToSearch}
+          onGoToDeck={onGoToSearch}
         />
       )}
 
@@ -330,7 +345,7 @@ export function ProfileView({
               id={`${sectionId}-demo`}
               className="px-3 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
             >
-              Demo &amp; Offline Safety
+              Without internet
             </h3>
             <div className="apple-card p-4 flex items-center justify-between gap-3">
               <div className="flex items-center gap-2.5 min-w-0">
@@ -342,11 +357,11 @@ export function ProfileView({
                 />
                 <div>
                   <div className="t-subhead font-semibold">
-                    Offline Demo Mode
+                    Only Drift&apos;s own list
                   </div>
                   <p className="t-caption-1 t-secondary">
-                    Use curated local itineraries in AI Search without calling
-                    external APIs.
+                    Search the built-in places with estimated prices and ask no
+                    other service.
                   </p>
                 </div>
               </div>
@@ -354,7 +369,7 @@ export function ProfileView({
                 type="button"
                 role="switch"
                 aria-checked={isOfflineDemo}
-                aria-label="Toggle Offline Demo Mode"
+                aria-label="Only use Drift's own list"
                 onClick={() => onToggleOfflineDemo(!isOfflineDemo)}
                 className="relative inline-flex h-[32px] w-[52px] shrink-0 items-center rounded-full p-0.5 transition-colors cursor-pointer"
                 style={{
@@ -508,8 +523,17 @@ export function ProfileView({
 
           <DeleteAccountSection
             email={user.email}
-            onDeleteAccount={onDeleteAccount}
+            onDelete={onDeleteAccount}
           />
+
+          <p className="px-3 flex gap-4 t-footnote">
+            <a className="underline" href="/privacy">
+              Privacy
+            </a>
+            <a className="underline" href="/photos">
+              Photo credits
+            </a>
+          </p>
         </div>
       )}
     </section>

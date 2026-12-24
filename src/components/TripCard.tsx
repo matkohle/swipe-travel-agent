@@ -1,17 +1,12 @@
 "use client";
 
 import React from "react";
-import { ArrowUp } from "lucide-react";
-import { PlaceName } from "@/components/PlaceName";
+import { ChevronRight } from "lucide-react";
 import { PlacePhoto } from "@/components/PlacePhoto";
-import { formatPrice } from "@/lib/pricing/price";
-import { describeCardPrice, formatStart, getPriceRanges } from "@/components/cardHelpers";
-import { placeColor } from "@/lib/constants/images";
+import { describeCardPrice, getPriceRanges, showPrice } from "@/components/cardHelpers";
 import type { ItineraryCard } from "@/types/travel";
 
-const nameSize = (width: number) => (width > 700 ? 148 : 84);
-
-/** The front of a trip: photo, place, one price range, one reason. */
+/** The front of a trip in Swipe together: as tall as the screen allows. */
 export function TripCard({
   card,
   reason,
@@ -27,35 +22,46 @@ export function TripCard({
   return (
     <article
       aria-label={`${card.destinationCity}, ${card.destinationCountry}`}
-      className="place flex h-full w-full flex-col select-none"
-      style={{ "--place": placeColor(card) } as React.CSSProperties}
+      className="apple-card mx-auto flex h-full w-full max-w-[540px] select-none flex-col overflow-hidden shadow-sm"
     >
-      <div className="min-h-0 flex-1 cursor-pointer" onClick={onOpenDetails}>
+      <div className="relative min-h-0 flex-1 cursor-pointer" onClick={onOpenDetails}>
         <PlacePhoto card={card} width={1280} className="h-full w-full" />
+        <div
+          aria-hidden="true"
+          className="pointer-events-none absolute inset-x-0 bottom-0 h-36"
+          style={{
+            background:
+              "linear-gradient(to top, rgba(0,0,0,0.86) 0%, rgba(0,0,0,0.46) 58%, transparent 100%)",
+          }}
+        />
+        <div className="absolute inset-x-4 bottom-3.5 text-white">
+          <h2 className="t-title-1 leading-tight tracking-tight">
+            {card.destinationCity}{" "}
+            <span className="t-subhead font-medium text-white/90">{card.destinationCountry}</span>
+          </h2>
+          <p className="mt-0.5 t-subhead text-white/90 line-clamp-1">{card.tagline}</p>
+        </div>
       </div>
-
-      <div className="shrink-0 px-4 pt-2 min-[900px]:px-6 min-[900px]:pt-3">
-        <PlaceName name={card.destinationCity} maxSize={nameSize} />
-        <div className="mt-1 flex items-start justify-between gap-3">
+      <div className="shrink-0 space-y-1 p-4">
+        <div className="flex items-start justify-between gap-3">
           <div className="min-w-0">
-            <p className="t-title-2 tabular-nums">
-              {stayOnly ? formatPrice(card.stay.price) : getPriceRanges(card).exclRangeLabel}
+            <p className="t-title-2 font-bold tabular-nums">
+              {stayOnly ? showPrice(card.stay.price) : getPriceRanges(card).exclRangeLabel}
             </p>
-            <p className="t-footnote t-secondary">{stayOnly ?? `${describeCardPrice(card)} from ${formatStart(card.resolvedStartDate)}`}</p>
+            <p className="t-caption-1 t-secondary">{stayOnly ?? describeCardPrice(card)}</p>
           </div>
           <button
             type="button"
             onClick={onOpenDetails}
             aria-label={`Details for ${card.destinationCity}`}
-            className="-mr-2 flex min-h-[44px] shrink-0 items-center gap-1 px-2 t-subhead font-semibold cursor-pointer"
+            className="-mr-2 -mt-1 inline-flex min-h-[44px] shrink-0 items-center gap-1 px-2 t-footnote font-semibold cursor-pointer"
+            style={{ color: "var(--accent-text)" }}
           >
             Details
-            <ArrowUp className="h-4 w-4" strokeWidth={2.4} aria-hidden="true" />
+            <ChevronRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
-        <p className="mt-1.5 min-h-[42px] t-subhead font-medium line-clamp-2">
-          {reason}
-        </p>
+        <p className="t-subhead line-clamp-2">{reason}</p>
       </div>
     </article>
   );

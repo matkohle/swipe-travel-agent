@@ -11,7 +11,6 @@ import {
   KeyTestResponseSchema,
   ProviderStatusSchema,
   TripBriefSchema,
-  type StopoverRequest,
   type AIProviderChoice,
   type DislikeReason,
   type GenerateItinerariesRequest,
@@ -26,7 +25,11 @@ import {
   type TripBrief,
   type UserApiKeys,
 } from "@/types/travel";
-import { generateOfflineBatch } from "@/lib/demo/offlineData";
+import {
+  generateDiscoverFeed,
+  generateOfflineBatch,
+  type DiscoverFilter,
+} from "@/lib/demo/offlineData";
 import {
   applyDislikeReason,
   computeTasteInsights,
@@ -50,6 +53,7 @@ import {
   hasStoredTripBrief,
   deleteUserData,
   loadApiKeys,
+  loadKeySetupDone,
   loadCustomGoogleClientId,
   loadOnboarded,
   loadPreferredProvider,
@@ -58,6 +62,7 @@ import {
   loadTripBrief,
   normalizeUserApiKeys,
   saveApiKeys as saveStoredApiKeys,
+  saveKeySetupDone,
   saveCustomGoogleClientId,
   saveOnboarded,
   savePreferredProvider,
@@ -65,6 +70,7 @@ import {
   saveTasteProfile,
   saveTripBrief,
 } from "@/lib/preferences/storage";
+import type { LayoverRequest } from "@/lib/layover/types";
 import { canSearchLive } from "@/lib/preferences/liveAccess";
 import {
   findVisitorData,
@@ -73,8 +79,8 @@ import {
 } from "@/lib/preferences/visitorData";
 import { suggestBrief, takeStart } from "@/lib/together/device";
 
-export type AppTab = "deck" | "stopover" | "saved" | "profile";
-export type ProfileSection = "taste" | "been-there" | "settings" | "advanced";
+export type AppTab = "discover" | "search" | "saved" | "profile";
+export type ProfileSection = "taste" | "been-there" | "keys" | "settings";
 
 export interface PassPromptState {
   card: ItineraryCard;
@@ -122,16 +128,15 @@ const AUTH_ERROR_MESSAGES: Record<string, string> = {
 const UNKNOWN_AUTH_ERROR = "Google sign-in did not work. Please try again.";
 
 const SESSION_ENDED_NOTICE =
-  "Your sign-in has ended, so these are built-in trips with estimated prices. Sign in again in Profile → Advanced.";
+  "Your sign-in has ended, so these are built-in trips with estimated prices. Sign in again to see live prices.";
 
-/** Set in this tab when leaving for Google, to come back to where sign-in was started. */
-const SIGN_IN_STARTED_KEY = "drift:sign-in-started";
 /** Drift opens for a visitor when the session check takes longer than this. */
 const SESSION_CHECK_TIMEOUT_MS = 8000;
 
 const PASS_PROMPT_DURATION_MS = 15_000;
 const PREFETCH_THRESHOLD = 2;
 const BATCH_SIZE = 4;
+const FEED_PAGE = 8;
 
 function formatDestinationKey(card: ItineraryCard): string {
   return `${card.destinationCity} (${card.destinationIata})`;
@@ -225,33 +230,19 @@ function mapAuthErrorMessage(code: string): string {
     : UNKNOWN_AUTH_ERROR;
 }
 
-/** Call this right before leaving for Google's sign-in page. */
-export function rememberSignInStarted(): void {
-  try {
-    window.sessionStorage.setItem(SIGN_IN_STARTED_KEY, "1");
-  } catch {
-    // Without it, Drift simply opens on its first tab after signing in
-  }
-}
-
-function takeSignInStarted(): boolean {
-  try {
-    const isStarted = window.sessionStorage.getItem(SIGN_IN_STARTED_KEY) !== null;
-    window.sessionStorage.removeItem(SIGN_IN_STARTED_KEY);
-    return isStarted;
-  } catch {
-    return false;
-  }
-}
-
 /**
  * Primary state for Drift. Everything works for a visitor, whose data is stored
  * without an email. Signing in switches to that account's own data.
  */
 export function useTravelApp() {
   const [isHydrated, setIsHydrated] = useState(false);
-  const [activeTab, setActiveTab] = useState<AppTab>("deck");
+  const [activeTab, setActiveTab] = useState<AppTab>("discover");
   const [profileSection, setProfileSection] = useState<ProfileSection>("taste");
+  const [discoverFilter, setDiscoverFilterState] = useState<DiscoverFilter>("for-you");
+  const [discoverSeed, setDiscoverSeed] = useState(0);
+  const [discoverLimit, setDiscoverLimit] = useState(FEED_PAGE);
+  const [hiddenFeedPlaces, setHiddenFeedPlaces] = useState<string[]>([]);
+  const [isKeySetupPending, setIsKeySetupPending] = useState(false);
 
   // Google Auth session state
   const [user, setUser] = useState<GoogleUserSession | null>(null);
@@ -378,11 +369,7 @@ export function useTravelApp() {
       const useBuiltInTrips =
         useOfflineDemo ||
         isSessionEndedRef.current ||
-        !canSearchLive(
-          userRef.current !== null,
-          targetApiKeys,
-          providerStatusRef.current
-        );
+        !canSearchLive(userRef.current !== null);
 
       if (mode === "append") {
         if (prefetchInFlightRef.current || isLoadingRef.current) {
@@ -564,6 +551,14 @@ export function useTravelApp() {
     setBeenThere(beenThereRef.current);
     setSelectedProviderState(selectedProviderRef.current);
     setApiKeysState(apiKeysRef.current);
+    // Only on a first start, never for someone who already uses Drift here.
+    setIsKeySetupPending(
+      email !== null && !hasCompletedOnboardingRef.current && !loadKeySetupDone(email)
+    );
+    setDiscoverFilterState("for-you");
+    setDiscoverSeed(0);
+    setDiscoverLimit(FEED_PAGE);
+    setHiddenFeedPlaces([]);
     setVisitorData(email ? findVisitorData(email) : null);
     setHasHiddenAccountTrips(!email && hasAccountTrips());
   }, []);
@@ -643,7 +638,6 @@ export function useTravelApp() {
       const params = new URLSearchParams(window.location.search);
       const rawAuthError = params.get("authError");
       clearAuthErrorQueryParam();
-      const isBackFromGoogle = takeSignInStarted();
 
       const storedClientId = loadCustomGoogleClientId();
       customGoogleClientIdRef.current = storedClientId;
@@ -668,10 +662,6 @@ export function useTravelApp() {
         setAuthError(
           mapAuthErrorMessage(rawAuthError || session?.configurationError || "")
         );
-      }
-      if (rawAuthError || (isBackFromGoogle && sessionUser)) {
-        setProfileSection("advanced");
-        setActiveTab("profile");
       }
 
       userRef.current = sessionUser;
@@ -808,7 +798,7 @@ export function useTravelApp() {
   }, []);
 
   const showVisitorStart = useCallback(() => {
-    setActiveTab("deck");
+    setActiveTab("discover");
     setProfileSection("taste");
     openWorkspace(null);
   }, [openWorkspace]);
@@ -1084,7 +1074,7 @@ export function useTravelApp() {
   const showTab = useCallback(
     (tab: AppTab) => {
       setActiveTab(tab);
-      if (tab === "deck") refreshStaleDeck();
+      if (tab === "search") refreshStaleDeck();
     },
     [refreshStaleDeck]
   );
@@ -1105,7 +1095,7 @@ export function useTravelApp() {
   const setOnlyNew = useCallback(
     (onlyNew: boolean) => {
       changeBeenThere({ ...beenThereRef.current, onlyNew });
-      if (activeTab === "deck") refreshStaleDeck();
+      if (activeTab === "search") refreshStaleDeck();
     },
     [activeTab, changeBeenThere, refreshStaleDeck]
   );
@@ -1128,7 +1118,7 @@ export function useTravelApp() {
       setBrief(validBrief);
       setHasCompletedOnboarding(true);
       setDeck([]);
-      setActiveTab("deck");
+      setActiveTab("search");
       dismissPassPrompt();
       changeBeenThere({ ...beenThereRef.current, onlyNew });
 
@@ -1156,12 +1146,10 @@ export function useTravelApp() {
   );
 
   /** Remembers the A to B inputs without starting a new swipe search. */
-  const rememberStopoverRequest = useCallback((request: StopoverRequest) => {
+  const rememberLayover = useCallback((request: LayoverRequest) => {
     const nextBrief: TripBrief = {
       ...briefRef.current,
       destinationIata: request.destination.iata,
-      minStopoverNights: request.minStopoverNights,
-      maxStopoverNights: request.maxStopoverNights,
     };
     briefRef.current = nextBrief;
     setBrief(nextBrief);
@@ -1413,6 +1401,104 @@ export function useTravelApp() {
     [tasteProfile]
   );
 
+  const finishKeySetup = useCallback(() => {
+    saveKeySetupDone(userRef.current?.email);
+    setIsKeySetupPending(false);
+  }, []);
+
+  const setDiscoverFilter = useCallback((filter: DiscoverFilter) => {
+    setDiscoverFilterState(filter);
+    setDiscoverLimit(FEED_PAGE);
+  }, []);
+  const shuffleDiscoverFeed = useCallback(() => {
+    setDiscoverSeed((seed) => seed + 1);
+    setDiscoverLimit(FEED_PAGE);
+  }, []);
+  const loadMoreDiscoverFeed = useCallback(
+    () => setDiscoverLimit((limit) => limit + FEED_PAGE),
+    []
+  );
+  const resetDiscoverDismissed = useCallback(() => setHiddenFeedPlaces([]), []);
+
+  /** Learns from a trip in the feed the same way as from a swipe. */
+  const learnFromFeed = useCallback((card: ItineraryCard, action: "save" | "pass") => {
+    const nextTaste = recordSwipe(tasteProfileRef.current, card, action);
+    tasteProfileRef.current = nextTaste;
+    setTasteProfile(nextTaste);
+    saveTasteProfile(nextTaste, userRef.current?.email);
+  }, []);
+
+  /** Saves a trip, or replaces the saved one after its prices or plan changed. */
+  const keepTrip = useCallback((card: ItineraryCard) => {
+    const isSame = (trip: ItineraryCard) =>
+      trip.id === card.id || trip.destinationIata === card.destinationIata;
+    const nextSaved = savedTripsRef.current.some(isSame)
+      ? savedTripsRef.current.map((trip) => (isSame(trip) ? card : trip))
+      : [card, ...savedTripsRef.current];
+    savedTripsRef.current = nextSaved;
+    setSavedTrips(nextSaved);
+    saveSavedTrips(nextSaved, userRef.current?.email);
+  }, []);
+
+  const saveFeedTrip = useCallback(
+    (card: ItineraryCard) => {
+      const isSaved = savedTripsRef.current.some(
+        (trip) => trip.destinationIata === card.destinationIata
+      );
+      if (!isSaved) learnFromFeed(card, "save");
+      keepTrip(card);
+    },
+    [keepTrip, learnFromFeed]
+  );
+
+  const dismissFeedTrip = useCallback(
+    (card: ItineraryCard) => {
+      learnFromFeed(card, "pass");
+      setHiddenFeedPlaces((places) => [...places, card.destinationIata]);
+    },
+    [learnFromFeed]
+  );
+
+  /*
+   * The feed keeps its order while someone scrolls: taste learned from it counts
+   * from the next shuffle, filter or search on.
+   */
+  const [feedTaste, setFeedTaste] = useState(tasteProfile);
+  const feedKey = `${discoverFilter}|${discoverSeed}|${user?.email ?? ""}|${activeTab === "discover"}`;
+  const [lastFeedKey, setLastFeedKey] = useState(feedKey);
+  if (feedKey !== lastFeedKey) {
+    setLastFeedKey(feedKey);
+    setFeedTaste(tasteProfile);
+  }
+  const wholeFeed = useMemo(
+    () =>
+      isHydrated && user && activeTab === "discover"
+        ? generateDiscoverFeed({
+            brief,
+            tasteProfile: feedTaste,
+            excludeDestinations: hiddenFeedPlaces,
+            excludeCountries: countriesToSkip(beenThere),
+            filter: discoverFilter,
+            seed: discoverSeed,
+          })
+        : [],
+    [
+      activeTab,
+      beenThere,
+      brief,
+      discoverFilter,
+      discoverSeed,
+      feedTaste,
+      hiddenFeedPlaces,
+      isHydrated,
+      user,
+    ]
+  );
+  const discoverFeed = useMemo(
+    () => wholeFeed.slice(0, discoverLimit),
+    [wholeFeed, discoverLimit]
+  );
+
   /** What is shown: whatever a search returned, without the marked countries. */
   const shownDeck = useMemo(
     () => leaveOutCountries(deck, countriesToSkip(beenThere)),
@@ -1429,14 +1515,8 @@ export function useTravelApp() {
         providerStatus?.liveModeAvailable
     );
 
-  const hasLiveTravelEngine =
-    hasSession &&
-    Boolean(
-      apiKeys.serpApiKey ||
-        apiKeys.searchApiKey ||
-        apiKeys.apifyApiToken ||
-        (providerStatus?.liveTravelEngines?.length ?? 0) > 0
-    );
+  // Kiwi.com and trivago answer without a key.
+  const hasLiveTravelEngine = hasSession;
 
   const activeLoadingStages =
     hasLiveTravelEngine && !offlineDemo
@@ -1472,6 +1552,20 @@ export function useTravelApp() {
     addVisitorData,
     hasHiddenAccountTrips,
 
+    // Discover feed
+    discoverFilter,
+    setDiscoverFilter,
+    discoverFeed,
+    hasMoreDiscoverFeed: wholeFeed.length > discoverFeed.length,
+    shuffleDiscoverFeed,
+    loadMoreDiscoverFeed,
+    resetDiscoverDismissed,
+    saveFeedTrip,
+    dismissFeedTrip,
+    keepTrip,
+    isKeySetupPending,
+    finishKeySetup,
+
     // This person's brief, taste, saved trips, deck and keys
     brief,
     hasCompletedOnboarding,
@@ -1506,7 +1600,7 @@ export function useTravelApp() {
     lastGroundingMode,
     lastPassPrompt,
     submitBrief,
-    rememberStopoverRequest,
+    rememberLayover,
     undoSwipe,
     canUndo: lastSwipe !== null,
     restartDeck,

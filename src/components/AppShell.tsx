@@ -48,7 +48,10 @@ interface AppShellProps {
 }
 
 function formatCompactBriefPill(brief: TripBrief): string {
-  const budget = formatMoney(brief.totalBudget, brief.currency);
+  const budget =
+    brief.totalBudget === undefined
+      ? "open budget"
+      : formatMoney(brief.totalBudget, brief.currency);
   const days =
     brief.timeframeMode === "exact" && brief.startDate && brief.endDate
       ? Math.max(

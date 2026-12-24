@@ -13,16 +13,17 @@ import {
   Plane,
   Search,
   Trash2,
+  Users,
 } from "lucide-react";
+import { PlacePhoto } from "@/components/PlacePhoto";
 import { ItineraryCard, formatMoney } from "@/types/travel";
-import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
-  formatCheckedTime,
   formatDateRange,
-  formatFlightStopsLabel,
+  describeFlight,
   formatItinerarySummaryText,
   getActivitiesTotal,
   getBudgetStatus,
+  hasEstimates,
 } from "@/components/cardHelpers";
 
 interface SavedTripsViewProps {
@@ -31,6 +32,9 @@ interface SavedTripsViewProps {
   onRemoveTrip: (cardId: string) => void;
   onGoToDiscover: () => void;
   onGoToSearch?: () => void;
+  onSwipeTogether: () => void;
+  /** Something to say above the list, e.g. about trips from before signing in. */
+  notice?: React.ReactNode;
 }
 
 export function SavedTripsView({
@@ -39,9 +43,10 @@ export function SavedTripsView({
   onRemoveTrip,
   onGoToDiscover,
   onGoToSearch,
+  onSwipeTogether,
+  notice,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [failedUrls, setFailedUrls] = useState<Record<string, boolean>>({});
 
   const stats = useMemo(() => {
     if (savedTrips.length === 0) return null;
@@ -80,10 +85,37 @@ export function SavedTripsView({
         <div>
           <h1 className="t-large-title tracking-tight">Saved</h1>
           <p className="t-subhead t-secondary mt-0.5">
-            Compare shortlisted itineraries and open partner booking links.
+            Compare your trips, plan them and open the booking pages.
           </p>
         </div>
       </header>
+
+      {notice}
+
+      <div className="apple-card p-4 flex flex-wrap items-center justify-between gap-3">
+        <div className="flex min-w-0 flex-1 items-center gap-3">
+          <Users
+            className="h-5 w-5 shrink-0"
+            style={{ color: "var(--accent-text)" }}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+          <div className="min-w-[180px]">
+            <p className="t-subhead font-semibold">Swipe together</p>
+            <p className="t-caption-1 t-secondary">
+              Send a link. Your friend swipes the same places, and you see what you both like.
+            </p>
+          </div>
+        </div>
+        <button
+          type="button"
+          onClick={onSwipeTogether}
+          className="apple-btn apple-btn--tinted text-[0.9375rem]"
+          style={{ padding: "0 14px" }}
+        >
+          Start
+        </button>
+      </div>
 
       {savedTrips.length === 0 ? (
         <div className="apple-card p-8 text-center space-y-4">
@@ -163,16 +195,7 @@ export function SavedTripsView({
             {savedTrips.map((card) => {
               const budgetStatus = getBudgetStatus(card);
               const isCopied = copiedId === card.id;
-              const fallbackSrc =
-                card.heroImageFallbackUrl ||
-                generateDestinationFallbackSvg(
-                  card.destinationCity,
-                  card.destinationCountry,
-                  card.heroAccentColor
-                );
-              const imgSrc = failedUrls[card.id]
-                ? fallbackSrc
-                : card.heroImageUrl;
+              const mark = hasEstimates(card) ? "~" : "";
 
               return (
                 <article
@@ -189,18 +212,7 @@ export function SavedTripsView({
                       style={{ background: card.heroAccentColor || "#1c1c1e" }}
                       aria-label={`Inspect ${card.destinationCity} details`}
                     >
-                      {/* eslint-disable-next-line @next/next/no-img-element -- uses native onError fallback to inline data-URI SVG */}
-                      <img
-                        src={imgSrc}
-                        alt={card.heroImageAlt}
-                        onError={() =>
-                          setFailedUrls((prev) => ({
-                            ...prev,
-                            [card.id]: true,
-                          }))
-                        }
-                        className="h-full w-full object-cover"
-                      />
+                      <PlacePhoto card={card} width={500} className="h-full w-full" />
                     </button>
 
                     {/* Details */}
@@ -224,6 +236,7 @@ export function SavedTripsView({
 
                         <div className="text-right shrink-0">
                           <div className="t-title-3 tabular-nums font-bold">
+                            {mark}
                             {formatMoney(
                               card.flight.price.amount + card.stay.price.amount,
                               card.currency
@@ -236,6 +249,7 @@ export function SavedTripsView({
                           </div>
                           {card.activities.length > 0 && (
                             <div className="t-caption-2 t-secondary tabular-nums">
+                              {mark}
                               {formatMoney(
                                 card.flight.price.amount +
                                   card.stay.price.amount +
@@ -245,6 +259,7 @@ export function SavedTripsView({
                               incl. activities
                             </div>
                           )}
+                          {budgetStatus && (
                           <span
                             className="inline-flex items-center gap-1 t-caption-1 font-semibold tabular-nums"
                             style={{
@@ -268,6 +283,7 @@ export function SavedTripsView({
                             )}
                             {budgetStatus.label}
                           </span>
+                          )}
                         </div>
                       </div>
 
@@ -279,14 +295,13 @@ export function SavedTripsView({
                         <span className="inline-flex items-center gap-1">
                           <Plane className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                           <span>
-                            {card.flight.airline} · {formatFlightStopsLabel(card.flight.stops)}
+                            From {card.flight.originIata} · {describeFlight(card.flight)}
                           </span>
                         </span>
                         <span className="inline-flex items-center gap-1 truncate max-w-full">
                           <BedDouble className="h-3.5 w-3.5 shrink-0" strokeWidth={2} aria-hidden="true" />
                           <span className="truncate">{card.stay.name}</span>
                         </span>
-                        <span>· {formatCheckedTime(card.checkedAt)}</span>
                       </div>
 
                       {/* Actions */}

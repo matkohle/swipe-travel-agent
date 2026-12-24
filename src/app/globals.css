@@ -45,6 +45,10 @@
   --orange-text: #9e5600;   /* amber text on light surfaces (>= 4.5:1) */
   --gray: #8e8e93;
 
+  /* Main button */
+  --action: var(--accent-fill);
+  --on-action: #ffffff;
+
   /* Liquid Glass functional layer tokens */
   --glass-bg: rgba(255, 255, 255, 0.68);
   --glass-bar-bg: rgba(255, 255, 255, 0.72);
@@ -137,7 +141,11 @@
 }
 
 /* ---------- Tokens: Dark mode (manual override for expo/QA) ---------- */
+:root[data-theme="light"] {
+  color-scheme: light;
+}
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg: #000000;
   --bg-2: #1c1c1e;
   --bg-grouped: #000000;
@@ -211,6 +219,7 @@
   .t-footnote    { font-size: var(--text-footnote); line-height: 18px; font-weight: 400; }
   .t-caption-1   { font-size: var(--text-caption-1); line-height: 16px; font-weight: 500; letter-spacing: 0.01em; }
   .t-caption-2   { font-size: var(--text-caption-2); line-height: 13px; font-weight: 500; letter-spacing: 0.02em; }
+  .t-poster      { font-size: var(--text-large-title); line-height: 41px; font-weight: 700; letter-spacing: -0.025em; }
   .t-secondary   { color: var(--label-2); }
   .t-tertiary    { color: var(--label-3); }
   .t-accent      { color: var(--accent-text); }
@@ -263,6 +272,15 @@
       radial-gradient(ellipse 70% 55% at 50% 95%, var(--hero-mesh-3), transparent 70%);
   }
 
+  /* A surface that belongs to one place, e.g. a card in Swipe together. */
+  .place {
+    background: var(--bg-cell);
+    color: var(--label);
+  }
+  .place-room {
+    background: var(--bg-grouped);
+  }
+
   /* ---------- Core Apple System Controls ---------- */
   .apple-card {
     background: var(--bg-cell);
@@ -295,6 +313,10 @@
   .apple-btn--tinted {
     background: var(--fill-2);
     color: var(--accent-text);
+  }
+  .apple-btn--outline {
+    background: var(--fill-2);
+    color: var(--label);
   }
   .apple-btn--plain {
     background: transparent;
@@ -331,7 +353,11 @@
     position: absolute;
     inset: -5px -2px;
   }
-  .apple-segmented-btn[aria-pressed="true"] {
+  .apple-segmented-btn:is(
+    [aria-pressed="true"],
+    [aria-selected="true"],
+    [aria-checked="true"]
+  ) {
     background: var(--segment-selected);
     box-shadow: 0 1px 3px rgba(0, 0, 0, 0.12), 0 2px 6px rgba(0, 0, 0, 0.06);
   }

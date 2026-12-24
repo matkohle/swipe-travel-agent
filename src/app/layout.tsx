@@ -1,16 +1,7 @@
 import type { Metadata, Viewport } from "next";
-import { Archivo } from "next/font/google";
 import { HOME_DESCRIPTION, HOME_TITLE, shareMetadata } from "@/lib/poster/shareMetadata";
 import { APPLY_THEME_SCRIPT } from "@/lib/preferences/theme";
 import "./globals.css";
-
-/** SIL Open Font License. The width axis is what stretches a place name to its poster. */
-const archivo = Archivo({
-  subsets: ["latin", "latin-ext"],
-  axes: ["wdth"],
-  variable: "--font-archivo",
-  display: "swap",
-});
 
 export const metadata: Metadata = {
   metadataBase: new URL("https://swipe-travel-agent.vercel.app"),
@@ -41,14 +32,14 @@ export const viewport: Viewport = {
   initialScale: 1,
   viewportFit: "cover",
   themeColor: [
-    { media: "(prefers-color-scheme: light)", color: "#eef1f2" },
-    { media: "(prefers-color-scheme: dark)", color: "#0f1214" },
+    { media: "(prefers-color-scheme: light)", color: "#f2f2f7" },
+    { media: "(prefers-color-scheme: dark)", color: "#000000" },
   ],
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
-    <html lang="en" className={`${archivo.variable} h-full antialiased`} suppressHydrationWarning>
+    <html lang="en" className="h-full antialiased" suppressHydrationWarning>
       <body className="min-h-full flex flex-col">
         <script dangerouslySetInnerHTML={{ __html: APPLY_THEME_SCRIPT }} />
         {children}

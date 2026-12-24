@@ -2,7 +2,6 @@
 
 import Link from "next/link";
 import React, { useState } from "react";
-import { PlaceName } from "@/components/PlaceName";
 import { PlacePhoto } from "@/components/PlacePhoto";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { describeCardPrice, formatDateRange, getPriceRanges } from "@/components/cardHelpers";
@@ -17,8 +16,6 @@ import { matchAnswers, type SharedRound } from "@/lib/together/link";
 import type { Departure, SharedPlace } from "@/lib/together/places";
 import type { ItineraryCard } from "@/types/travel";
 
-const nameSize = (width: number) => (width > 500 ? 80 : 68);
-const smallNameSize = () => 36;
 
 interface TogetherResultProps {
   round: SharedRound & { second: boolean[] };
@@ -145,12 +142,12 @@ export function TogetherResult({
           {both.map((place) => (
             <li
               key={place.card.id}
-              className="place flex min-w-0 flex-col"
+              className="apple-card flex min-w-0 flex-col overflow-hidden"
               style={{ "--place": placeColor(place.card) } as React.CSSProperties}
             >
               <PlacePhoto card={place.card} width={1280} className="aspect-[4/3] w-full" />
               <div className="px-4 pt-2">
-                <PlaceName name={place.card.destinationCity} maxSize={nameSize} />
+                <h2 className="t-title-1">{place.card.destinationCity}</h2>
                 <p className="mt-1 t-title-2 tabular-nums">
                   {priceLine(place)}
                 </p>
@@ -181,7 +178,7 @@ export function TogetherResult({
             {list.map((place) => (
               <li
                 key={place.card.id}
-                className="place flex min-w-0 items-center gap-2 pr-2"
+                className="apple-card flex min-w-0 items-center gap-2 overflow-hidden pr-2"
                 style={{ "--place": placeColor(place.card) } as React.CSSProperties}
               >
                 <button
@@ -190,7 +187,7 @@ export function TogetherResult({
                   aria-label={`Details for ${place.card.destinationCity}`}
                   className="min-w-0 flex-1 px-3 py-2 text-left cursor-pointer"
                 >
-                  <PlaceName as="span" name={place.card.destinationCity} maxSize={smallNameSize} />
+                  <span className="block t-headline">{place.card.destinationCity}</span>
                   <span className="block t-footnote tabular-nums">
                     {priceLine(place)}
                     {!place.hasFlight && " for the stay"}
@@ -229,10 +226,11 @@ export function TogetherResult({
 
       <ItineraryDetailSheet
         apiKeys={{}}
-        canLookUpFares={false}
+        canCheckPrices={false}
         card={open?.card ?? null}
-        source="deck"
+        source="together"
         hideFlight={open ? !open.hasFlight : false}
+        onUpdate={(card) => setOpen((now) => now && { ...now, card })}
         onClose={() => setOpen(null)}
         footer={(chosen) => (
           <>

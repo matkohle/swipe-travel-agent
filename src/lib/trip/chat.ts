@@ -5,6 +5,11 @@ import { OpenServerError } from "@/lib/search/open/mcp";
 import { searchTrivago } from "@/lib/search/open/trivago";
 import { findKiwiFlight, liveStayToSummary } from "@/lib/search/travelEngines";
 import { briefOf, checkPrices } from "@/lib/trip/checkPrices";
+import {
+  MAX_STAY_OPTIONS,
+  withNewTotals,
+  withPickedHotel,
+} from "@/lib/trip/pickHotel";
 import { buildFlightBookingLinks, buildStayBookingLinks } from "@/lib/booking/links";
 import { livePrice } from "@/lib/pricing/price";
 import type {
@@ -16,7 +21,6 @@ import type {
   UserApiKeys,
 } from "@/types/travel";
 
-const MAX_HOTELS = 8;
 const MS_PER_DAY = 86_400_000;
 
 const HotelWishSchema = z.object({
@@ -40,7 +44,7 @@ export const TripAnswerSchema = z.object({
     })
     .nullish(),
   /** Numbers of hotels from the list Drift gave, to show for comparison. */
-  showHotels: z.array(z.number().int()).max(MAX_HOTELS).nullish(),
+  showHotels: z.array(z.number().int()).max(MAX_STAY_OPTIONS).nullish(),
   change: z
     .object({
       hotel: z.number().int().nullish(),
@@ -125,7 +129,7 @@ async function lookUpHotels(
   const checkedAt = new Date().toISOString();
   return (await searchTrivago(search, wish))
     .sort((a, b) => (b.rating ?? 0) - (a.rating ?? 0))
-    .slice(0, MAX_HOTELS)
+    .slice(0, MAX_STAY_OPTIONS)
     .map((offer) => ({
       ...liveStayToSummary(
         offer,
@@ -200,32 +204,6 @@ async function lookUpNonstop(card: ItineraryCard): Promise<FlightSummary | null>
       directUrl: offer.bookingUrl,
     }),
   };
-}
-
-/** Totals after flight, stay or things to do changed. The budget stays the same. */
-export function withNewTotals(card: ItineraryCard, before: ItineraryCard): ItineraryCard {
-  const estimatedTotal = getFullTotal(card);
-  return {
-    ...card,
-    estimatedTotal,
-    ...(before.budgetDelta !== undefined
-      ? {
-          budgetDelta: Math.round(
-            before.estimatedTotal + before.budgetDelta - estimatedTotal
-          ),
-        }
-      : {}),
-  };
-}
-
-export function withHotel(card: ItineraryCard, hotel: StaySummary): ItineraryCard {
-  const others = (card.stayOptions ?? []).filter(
-    (stay) => stay.name !== hotel.name && stay.price.basis !== "estimate"
-  );
-  return withNewTotals(
-    { ...card, stay: hotel, stayOptions: [hotel, ...others].slice(0, MAX_HOTELS) },
-    card
-  );
 }
 
 /** A plan for the new length. Things to do on days that are gone are gone, too. */
@@ -312,11 +290,11 @@ export async function chatAboutTrip(params: {
         (await lookUpHotels(checked, {}).catch(() => [])).find(
           ({ name }) => name === wanted
         );
-      next = same ? withHotel(checked, same) : checked;
+      next = same ? withPickedHotel(checked, same) : checked;
       next = withPlan(next, null);
     }
   } else if (hotelAt(change?.hotel)) {
-    next = withHotel(next, hotelAt(change?.hotel)!);
+    next = withPickedHotel(next, hotelAt(change?.hotel)!);
   }
   if (change?.takeNonstopFlight && nonstop) {
     next = withNewTotals({ ...next, flight: nonstop }, next);

@@ -15,7 +15,7 @@ export function TextPage({ title, children }: { title: string; children: ReactNo
           aria-label="Drift, to the trips"
           className="flex min-h-[48px] min-w-[44px] items-center"
         >
-          <DriftLogo />
+          <DriftLogo size="sm" />
         </Link>
       </header>
       <main className="mx-auto w-full max-w-[1080px] flex-1 px-4 pb-10 pt-3 min-[900px]:px-6">

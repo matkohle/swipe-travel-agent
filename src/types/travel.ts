@@ -266,10 +266,8 @@ export const TripBriefSchema = z.preprocess(readOldTravelStyles, z.object({
   /** Empty means anything. */
   tripKinds: z.array(TripKindSchema).default([]),
   includeActivities: z.boolean().default(true),
-  /** Only used by the "A to B with stopover" search. */
+  /** Only used by the layover search. */
   destinationIata: z.string().regex(/^[A-Z]{3}$/).optional(),
-  minStopoverNights: z.number().int().min(1).max(10).optional(),
-  maxStopoverNights: z.number().int().min(1).max(10).optional(),
 }));
 export type TripBrief = z.infer<typeof TripBriefSchema>;
 
@@ -593,107 +591,3 @@ export const PlaceSchema = z.object({
 });
 export type Place = z.infer<typeof PlaceSchema>;
 
-export const StopoverRequestSchema = z
-  .object({
-    origin: PlaceSchema,
-    destination: PlaceSchema,
-    startDate: z.string().regex(/^\d{4}-\d{2}-\d{2}$/),
-    totalNights: z.number().int().min(3).max(21),
-    travelers: z.number().int().min(1).max(9),
-    totalBudget: z.number().min(MIN_BUDGET).max(MAX_BUDGET).optional(),
-    currency: CurrencySchema,
-    minStopoverNights: z.number().int().min(1).max(10).default(1),
-    maxStopoverNights: z.number().int().min(1).max(10).default(4),
-  })
-  .refine((req) => req.origin.iata !== req.destination.iata, {
-    message: "Start and destination must be different.",
-  })
-  .refine((req) => req.minStopoverNights <= req.maxStopoverNights, {
-    message: "Minimum stopover nights cannot exceed the maximum.",
-  })
-  .refine((req) => req.minStopoverNights < req.totalNights, {
-    message: "The stopover must be shorter than the whole trip.",
-  });
-export type StopoverRequest = z.infer<typeof StopoverRequestSchema>;
-
-/** Where a price came from. The AI model is deliberately not a possible source. */
-export const StopoverPriceSourceSchema = z.enum(["live", "demo"]);
-
-export const StopoverFlightSchema = z.object({
-  leg: FlightLegRequestSchema,
-  airline: z.string(),
-  stops: z.number().int().nonnegative().optional(),
-  durationText: z.string(),
-});
-export type StopoverFlight = z.infer<typeof StopoverFlightSchema>;
-
-export const StopoverTicketSchema = z.object({
-  /** Undefined for a multi-city ticket that covers the whole trip. */
-  leg: FlightLegRequestSchema.optional(),
-  price: z.number().nonnegative(),
-  bookingLookup: FlightBookingLookupSchema.optional(),
-  searchUrl: z.string().url(),
-});
-export type StopoverTicket = z.infer<typeof StopoverTicketSchema>;
-
-export const StopoverStaySchema = z.object({
-  name: z.string(),
-  totalPrice: z.number().nonnegative(),
-  nights: z.number().int().positive(),
-  url: z.string().url().optional(),
-});
-export type StopoverStay = z.infer<typeof StopoverStaySchema>;
-
-export const StopoverOptionSchema = z.object({
-  id: z.string(),
-  stopover: PlaceSchema,
-  direction: z.enum(["outbound", "return"]),
-  legs: z.array(FlightLegRequestSchema).length(3),
-  nightsAtStopover: z.number().int().positive(),
-  nightsAtDestination: z.number().int().positive(),
-  ticketType: z.enum(["multi-city", "separate"]),
-  tickets: z.array(StopoverTicketSchema).min(1).max(3),
-  flightPrice: z.number().nonnegative(),
-  /** The other way of ticketing the same flights, when it was priced too. */
-  alternativeFlightPrice: z.number().nonnegative().optional(),
-  firstFlight: StopoverFlightSchema,
-  stopoverStay: StopoverStaySchema.optional(),
-  /** Option minus direct trip: negative means cheaper than the direct trip. */
-  flightDifference: z.number().optional(),
-  addedStayCost: z.number().nonnegative().optional(),
-  /** Cost of the destination nights this option no longer needs. */
-  destinationStaySaved: z.number().nonnegative().optional(),
-  netDifference: z.number().optional(),
-  /** Flights plus every stay that could be priced. */
-  totalCost: z.number().nonnegative(),
-  isFullyPriced: z.boolean(),
-  detourPercent: z.number().int().nonnegative(),
-  reason: z.string(),
-  reasonSource: z.enum(["ai", "route"]),
-});
-export type StopoverOption = z.infer<typeof StopoverOptionSchema>;
-
-export const StopoverResponseSchema = z.object({
-  request: StopoverRequestSchema,
-  baseline: z
-    .object({
-      flightPrice: z.number().nonnegative(),
-      airline: z.string(),
-      stops: z.number().int().nonnegative().optional(),
-      durationText: z.string(),
-      ticket: StopoverTicketSchema,
-      destinationStay: StopoverStaySchema.optional(),
-      totalCost: z.number().nonnegative(),
-    })
-    .nullable(),
-  options: z.array(StopoverOptionSchema),
-  /** Null when there is no direct price to compare with. */
-  beatsBaseline: z.boolean().nullable(),
-  priceSource: StopoverPriceSourceSchema,
-  searchesUsed: z.number().int().nonnegative(),
-  searchLimit: z.number().int().nonnegative(),
-  /** Missing for demo prices, which are estimates. */
-  checkedAt: z.string().optional(),
-  issues: z.array(z.string()),
-});
-export type StopoverResponse = z.infer<typeof StopoverResponseSchema>;

@@ -89,9 +89,10 @@ export function TogetherRound({
 
       <ItineraryDetailSheet
         apiKeys={{}}
-        canLookUpFares={false}
+        canCheckPrices={false}
+        onUpdate={() => {}}
         card={isDetailOpen ? current.card : null}
-        source="deck"
+        source="together"
         hideFlight={!current.hasFlight}
         onClose={closeDetails}
         footer={() => (

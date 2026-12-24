@@ -35,10 +35,13 @@ const DISCOVER_FILTERS: Array<{ id: DiscoverFilter; label: string }> = [
   { id: "for-you", label: "For You" },
   { id: "weekend", label: "Weekend" },
   { id: "under-budget", label: "Under Budget" },
-  { id: "city-culture", label: "City & Culture" },
-  { id: "food-coffee", label: "Food & Coffee" },
-  { id: "beach-sun", label: "Beach & Sun" },
-  { id: "nature-hiking", label: "Nature" },
+  { id: "city", label: "City" },
+  { id: "beach", label: "Beach & Sun" },
+  { id: "culture", label: "Culture" },
+  { id: "food", label: "Food" },
+  { id: "nature", label: "Nature" },
+  { id: "party", label: "Nightlife" },
+  { id: "relaxing", label: "Relaxing" },
   { id: "hidden-gems", label: "Hidden Gems" },
 ];
 
@@ -63,13 +66,13 @@ export function DiscoverFeedView({
 
   const subtitle =
     tasteProfile.totalSwipes >= 2
-      ? `Adapted to your ${tasteProfile.totalSwipes} swipes — scroll freely or refine with AI in Search.`
-      : "Personalized trip ideas ready to scroll — save favorites or open AI Search for custom briefs.";
+      ? `Adapted to your ${tasteProfile.totalSwipes} swipes. Open a trip to check its real prices.`
+      : "Trip ideas for your budget and dates. Open one to check its real prices.";
 
   return (
     <section aria-label="Discover trips" className="space-y-4">
       <header className="px-1 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-0 flex-1">
+        <div className="min-w-[240px] flex-1">
           <h1 className="t-large-title tracking-tight">Discover</h1>
           <p className="t-subhead t-secondary mt-0.5">{subtitle}</p>
         </div>

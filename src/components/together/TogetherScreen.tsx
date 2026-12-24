@@ -72,11 +72,11 @@ function Header({ aside, onLogo }: { aside?: React.ReactNode; onLogo?: () => voi
     >
       {onLogo ? (
         <button type="button" onClick={onLogo} aria-label="Drift, back" className={logo}>
-          <DriftLogo />
+          <DriftLogo size="sm" />
         </button>
       ) : (
         <Link href="/" aria-label="Drift, to the start" className={logo}>
-          <DriftLogo />
+          <DriftLogo size="sm" />
         </Link>
       )}
       {aside}

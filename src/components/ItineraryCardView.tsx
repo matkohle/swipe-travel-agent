@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React from "react";
 import {
   AlertCircle,
   BedDouble,
@@ -19,14 +19,15 @@ import {
   ItineraryCard,
   formatMoney,
 } from "@/types/travel";
-import { generateDestinationFallbackSvg } from "@/lib/constants/images";
+import { PlacePhoto } from "@/components/PlacePhoto";
 import {
-  formatCheckedTime,
-  formatFlightStopsLabel,
+  describeFlight,
+  formatPriceSource,
   getBudgetStatus,
   getLiveGroundingBadge,
   getPriceRanges,
   getStayOptions,
+  showPrice,
 } from "@/components/cardHelpers";
 
 interface ItineraryCardViewProps {
@@ -42,18 +43,6 @@ export function ItineraryCardView({
   showTapHint = true,
   footerSlot,
 }: ItineraryCardViewProps) {
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
-
-  const fallbackSrc =
-    card.heroImageFallbackUrl ||
-    generateDestinationFallbackSvg(
-      card.destinationCity,
-      card.destinationCountry,
-      card.heroAccentColor
-    );
-
-  const activeImageSrc =
-    failedImageUrl === card.heroImageUrl ? fallbackSrc : card.heroImageUrl;
 
   const budgetStatus = getBudgetStatus(card);
   const groundingBadge = getLiveGroundingBadge(card);
@@ -61,20 +50,7 @@ export function ItineraryCardView({
   const ranges = getPriceRanges(card);
   const hasActivities = card.activities.length > 0;
   const guestLabel = card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
-  const stopsLabel = formatFlightStopsLabel(card.flight.stops);
-
-  const flightTimeSegment =
-    card.flight.departureTime && card.flight.arrivalTime
-      ? `${card.flight.departureTime} → ${card.flight.arrivalTime}`
-      : card.flight.durationText;
-
-  const flightPreviewLine = [
-    card.flight.airline,
-    flightTimeSegment,
-    stopsLabel,
-  ]
-    .filter(Boolean)
-    .join(" · ");
+  const flightPreviewLine = describeFlight(card.flight);
 
   const isAirbnbDirect =
     Boolean(card.stay.isDirectListing) &&
@@ -82,9 +58,9 @@ export function ItineraryCardView({
       card.stay.directListingUrl?.includes("airbnb") ||
       card.stay.name.toLowerCase().includes("airbnb"));
 
-  const stayTypeLabel = isAirbnbDirect
-    ? "Exact Airbnb"
-    : ACCOMMODATION_LABELS[card.stay.type];
+  const stayPreviewLine = card.stay.comfortLevel
+    ? card.stay.name
+    : `${isAirbnbDirect ? "Airbnb" : ACCOMMODATION_LABELS[card.stay.type]} · ${card.stay.name}`;
 
   return (
     <article
@@ -97,18 +73,7 @@ export function ItineraryCardView({
         className="relative aspect-[16/10] w-full overflow-hidden cursor-pointer"
         style={{ background: card.heroAccentColor || "#1c1c1e" }}
       >
-        {/* eslint-disable-next-line @next/next/no-img-element -- uses native onError fallback to inline data-URI SVG */}
-        <img
-          src={activeImageSrc}
-          alt={card.heroImageAlt}
-          onError={() => {
-            if (failedImageUrl !== card.heroImageUrl) {
-              setFailedImageUrl(card.heroImageUrl);
-            }
-          }}
-          className="h-full w-full object-cover"
-          draggable={false}
-        />
+        <PlacePhoto card={card} width={1280} className="h-full w-full" />
 
         {/* Strengthened top dimming scrim so clear Liquid Glass badges keep >= 4.5:1 over bright skies */}
         <div
@@ -203,6 +168,7 @@ export function ItineraryCardView({
             )}
           </div>
 
+          {budgetStatus && (
           <span
             className="inline-flex items-center gap-1.5 rounded-full px-3 py-1 t-caption-1 font-semibold tabular-nums"
             style={{
@@ -227,6 +193,7 @@ export function ItineraryCardView({
             )}
             <span>{budgetStatus.label}</span>
           </span>
+          )}
         </div>
 
         {/* Mini Cost Breakdown Pills */}
@@ -241,8 +208,7 @@ export function ItineraryCardView({
               aria-hidden="true"
             />
             <span>
-              Flight{" "}
-              {formatMoney(card.flight.price.amount, card.flight.price.currency)}
+              Flight {showPrice(card.flight.price)}
             </span>
           </span>
 
@@ -258,7 +224,7 @@ export function ItineraryCardView({
             <span>
               {stayOptions.length > 1
                 ? `${stayOptions.length} stays · ${ranges.stayRangeLabel}`
-                : `Stay ${formatMoney(card.stay.price.amount, card.stay.price.currency)}`}
+                : `Stay ${showPrice(card.stay.price)}`}
             </span>
           </span>
 
@@ -273,7 +239,7 @@ export function ItineraryCardView({
                 aria-hidden="true"
               />
               <span>
-                Activities {formatMoney(ranges.activitiesTotal, card.currency)}
+                Activities ~{formatMoney(ranges.activitiesTotal, card.currency)}
               </span>
             </span>
           )}
@@ -321,7 +287,7 @@ export function ItineraryCardView({
                 aria-hidden="true"
               />
               <span className="t-caption-1 font-medium truncate">
-                {stayTypeLabel} · {card.stay.name}
+                {stayPreviewLine}
                 {stayOptions.length > 1 ? ` (+${stayOptions.length - 1} options)` : ""}
               </span>
             </div>
@@ -332,7 +298,10 @@ export function ItineraryCardView({
                   style={{ color: "var(--orange-text)" }}
                   aria-hidden="true"
                 />
-                <span>{card.stay.rating.toFixed(2)}</span>
+                <span>
+                  {card.stay.rating.toFixed(1)}
+                  {card.stay.ratingOutOf ? "/10" : ""}
+                </span>
               </span>
             )}
           </div>
@@ -381,7 +350,7 @@ export function ItineraryCardView({
           style={{ borderTop: "0.5px solid var(--separator)" }}
         >
           <span className="t-caption-1 t-secondary truncate">
-            {card.flight.price.sourceLabel} · {formatCheckedTime(card.checkedAt)}
+            {formatPriceSource(card.flight.price)}
           </span>
 
           {showTapHint && (

@@ -6,13 +6,16 @@ import {
   Award,
   BedDouble,
   Calendar,
+  CalendarPlus,
   Check,
   CheckCircle2,
   Copy,
   ExternalLink,
   Heart,
   MapPin,
+  Loader2,
   Plane,
+  Play,
   Radio,
   Scale,
   ShieldAlert,
@@ -23,31 +26,55 @@ import {
   X,
 } from "lucide-react";
 import {
-  ACCOMMODATION_LABELS,
   CLIMATE_LABELS,
   ItineraryCard,
   PACE_LABELS,
   formatMoney,
+  type AIProviderChoice,
   type UserApiKeys,
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
-import { generateDestinationFallbackSvg } from "@/lib/constants/images";
 import {
-  formatCheckedTime,
   formatDateRange,
+  formatDayLabel,
   formatFlightStopsLabel,
   formatItinerarySummaryText,
   getActivitiesTotal,
   getBudgetStatus,
   getLiveGroundingBadge,
   getPriceRanges,
+  formatPriceSource,
   getStayOptions,
+  showPrice,
+  showUsualRange,
 } from "@/components/cardHelpers";
+import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
+import { TripChat } from "@/components/TripChat";
+import { TripReveal } from "@/components/TripReveal";
+import { useBackToClose } from "@/components/useBackToClose";
+import { useSheetFocus } from "@/components/useSheetFocus";
+import { buildStaySearchLinks } from "@/lib/booking/links";
+import { downloadFile } from "@/lib/browser/downloadFile";
+import { roomsFor } from "@/lib/pricing/stay";
+import { calendarFileName, tripCalendar } from "@/lib/trip/calendar";
+import { withPickedHotel } from "@/lib/trip/pickHotel";
+import { useLivePrices } from "@/lib/trip/useLivePrices";
 
 interface ItineraryDetailSheetProps {
   card: ItineraryCard | null;
-  source: "discover" | "search" | "saved";
+  /** "together" shows a trip from a shared round, with its own buttons. */
+  source: "discover" | "search" | "saved" | "together";
   apiKeys: UserApiKeys;
+  provider?: AIProviderChoice;
+  hasAiKey?: boolean;
+  /** Prices are only looked up for people who are signed in and online. */
+  canCheckPrices: boolean;
+  /** Called with real prices, another hotel or a changed plan. */
+  onUpdate: (card: ItineraryCard) => void;
+  onOpenKeys?: () => void;
+  /** Hidden while it is not known where the person departs. */
+  hideFlight?: boolean;
+  footer?: (card: ItineraryCard) => React.ReactNode;
   onClose: () => void;
   onPass?: (card: ItineraryCard) => void;
   onSave?: (card: ItineraryCard) => void;
@@ -58,26 +85,34 @@ export function ItineraryDetailSheet({
   card,
   source,
   apiKeys,
+  provider = "auto",
+  hasAiKey = false,
+  canCheckPrices,
+  onUpdate,
+  onOpenKeys,
+  hideFlight = false,
+  footer,
   onClose,
   onPass,
   onSave,
   onRemove,
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
-  const [failedImageUrl, setFailedImageUrl] = useState<string | null>(null);
+  const [isRevealing, setIsRevealing] = useState(false);
+  const [calendarNote, setCalendarNote] = useState("");
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [failedStayPhotos, setFailedStayPhotos] = useState<
     Record<string, boolean>
   >({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const [selectedStayByCardId, setSelectedStayByCardId] = useState<
-    Record<string, number>
-  >({});
+  const priceCheck = useLivePrices(card, apiKeys, canCheckPrices, onUpdate);
+  const closeRef = useSheetFocus<HTMLButtonElement>(card !== null);
+  useBackToClose(card !== null, onClose);
 
   useEffect(() => {
     if (!card) return;
     const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
+      if (e.key === "Escape" && !e.defaultPrevented) {
         e.preventDefault();
         onClose();
       }
@@ -90,29 +125,8 @@ export function ItineraryDetailSheet({
 
   if (!card) return null;
 
-  const fallbackSrc =
-    card.heroImageFallbackUrl ||
-    generateDestinationFallbackSvg(
-      card.destinationCity,
-      card.destinationCountry,
-      card.heroAccentColor
-    );
-  const activeImageSrc =
-    failedImageUrl === card.heroImageUrl ? fallbackSrc : card.heroImageUrl;
-
-  const matchedStayIndex = stayOptions.findIndex(
-    (opt) => opt.name === card.stay.name
-  );
-  const defaultStayIndex =
-    matchedStayIndex >= 0
-      ? matchedStayIndex
-      : Math.min(1, Math.max(0, stayOptions.length - 1));
-  const rawStayIndex = selectedStayByCardId[card.id] ?? defaultStayIndex;
-  const activeStayIndex = Math.min(
-    Math.max(0, rawStayIndex),
-    Math.max(0, stayOptions.length - 1)
-  );
-  const selectedStay = stayOptions[activeStayIndex] ?? card.stay;
+  const selectedStay = card.stay;
+  const activeStayIndex = stayOptions.findIndex((option) => option.name === selectedStay.name);
 
   const ranges = getPriceRanges(card);
   const activitiesTotal = getActivitiesTotal(card);
@@ -121,7 +135,6 @@ export function ItineraryDetailSheet({
     card.flight.price.amount + selectedStay.price.amount
   );
   const selectedInclTotal = Math.round(selectedExclTotal + activitiesTotal);
-  const originalBudget = Math.round(card.estimatedTotal + card.budgetDelta);
   const budgetStatus = getBudgetStatus(card, selectedInclTotal);
   const groundingBadge = getLiveGroundingBadge(card);
   const isCopied = copiedId === card.id;
@@ -149,11 +162,26 @@ export function ItineraryDetailSheet({
         }
       : undefined);
 
-  const updatedCardForSelection: ItineraryCard = {
-    ...card,
-    stay: selectedStay,
-    estimatedTotal: selectedInclTotal,
-    budgetDelta: Math.round(originalBudget - selectedInclTotal),
+  const staySearchLinks = buildStaySearchLinks({
+    city: card.destinationCity,
+    country: card.destinationCountry,
+    checkIn: card.resolvedStartDate,
+    checkOut: card.resolvedEndDate,
+    travelers: card.travelers,
+    rooms: roomsFor(card.travelers),
+    currency: card.currency,
+  });
+
+  const addToCalendar = () => {
+    try {
+      downloadFile(
+        new Blob([tripCalendar(card)], { type: "text/calendar;charset=utf-8" }),
+        calendarFileName(card)
+      );
+      setCalendarNote("Calendar file made. Open it to add the trip.");
+    } catch {
+      setCalendarNote("This browser did not let Drift make the file.");
+    }
   };
 
   const handleCopySummary = async () => {
@@ -201,8 +229,8 @@ export function ItineraryDetailSheet({
           }}
         >
           <div className="sheet-grabber sm:hidden" aria-hidden="true" />
-          <div className="flex items-center justify-between gap-3">
-            <div className="min-w-0">
+          <div className="flex items-center justify-between gap-2">
+            <div className="min-w-0 flex-1">
               <h2 id={titleId} className="t-headline truncate">
                 {card.destinationCity}, {card.destinationCountry}
               </h2>
@@ -211,7 +239,19 @@ export function ItineraryDetailSheet({
                 {card.durationDays}d · {guestLabel}
               </p>
             </div>
+            {!hideFlight && (
             <button
+              type="button"
+              onClick={() => setIsRevealing(true)}
+              className="apple-btn apple-btn--tinted shrink-0"
+              style={{ padding: "0 14px", fontSize: "0.9375rem", borderRadius: 999 }}
+            >
+              <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
+              Reveal
+            </button>
+            )}
+            <button
+              ref={closeRef}
               type="button"
               onClick={onClose}
               aria-label="Close itinerary details"
@@ -231,17 +271,7 @@ export function ItineraryDetailSheet({
               className="relative aspect-[16/9] w-full overflow-hidden"
               style={{ background: card.heroAccentColor || "#1c1c1e" }}
             >
-              {/* eslint-disable-next-line @next/next/no-img-element -- uses native onError fallback to inline data-URI SVG */}
-              <img
-                src={activeImageSrc}
-                alt={card.heroImageAlt}
-                onError={() => {
-                  if (failedImageUrl !== card.heroImageUrl) {
-                    setFailedImageUrl(card.heroImageUrl);
-                  }
-                }}
-                className="h-full w-full object-cover"
-              />
+              <PlacePhoto card={card} width={1280} className="h-full w-full" />
               <div
                 className="pointer-events-none absolute inset-x-0 bottom-0 h-32"
                 style={{
@@ -300,18 +330,20 @@ export function ItineraryDetailSheet({
                 </div>
                 <div className="mt-1 flex flex-wrap items-baseline gap-2">
                   <span className="t-title-2 tabular-nums font-bold">
-                    {ranges.exclRangeLabel}
+                    {hideFlight ? ranges.stayRangeLabel : ranges.exclRangeLabel}
                   </span>
-                  <span className="t-footnote t-secondary">excl. activities</span>
+                  <span className="t-footnote t-secondary">
+                    {hideFlight ? "for the stay" : "excl. activities"}
+                  </span>
                 </div>
-                {hasActivities && (
+                {hasActivities && !hideFlight && (
                   <div className="mt-0.5 t-caption-1 t-secondary tabular-nums font-medium">
                     {ranges.inclRangeLabel} incl. activities
                   </div>
                 )}
-                {stayOptions.length > 1 && (
+                {stayOptions.length > 1 && !hideFlight && (
                   <div className="mt-1 t-caption-1 t-secondary tabular-nums">
-                    Selected stay: {formatMoney(selectedExclTotal, card.currency)}
+                    With the chosen stay: {formatMoney(selectedExclTotal, card.currency)}
                     {hasActivities
                       ? ` excl. · ${formatMoney(selectedInclTotal, card.currency)} incl. activities`
                       : ""}
@@ -319,6 +351,7 @@ export function ItineraryDetailSheet({
                 )}
               </div>
 
+              {budgetStatus && !hideFlight && (
               <span
                 className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 t-footnote font-semibold tabular-nums"
                 style={{
@@ -343,6 +376,20 @@ export function ItineraryDetailSheet({
                 )}
                 {budgetStatus.label}
               </span>
+              )}
+              <div className="basis-full space-y-1">
+                <p role="status" className="inline-flex items-center gap-2 t-caption-1 t-secondary">
+                  {priceCheck === "checking" && (
+                    <>
+                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
+                      Checking real prices on Kiwi.com and trivago…
+                    </>
+                  )}
+                  {priceCheck === "failed" &&
+                    "No answer from the price search right now, so these are estimates."}
+                </p>
+                <PhotoCredit card={card} />
+              </div>
             </div>
           </div>
 
@@ -379,6 +426,7 @@ export function ItineraryDetailSheet({
           </div>
 
           {/* Bookable Flight Card */}
+          {!hideFlight && (
           <section
             aria-labelledby={`${titleId}-flight`}
             className="apple-card p-4 space-y-3"
@@ -440,20 +488,18 @@ export function ItineraryDetailSheet({
                     )}
                   </div>
                   <p className="t-footnote t-secondary">
-                    {card.flight.originIata} → {card.flight.destinationIata} ·{" "}
-                    {stopsLabel} · {card.flight.durationText}
+                    {card.flight.originIata} → {card.flight.destinationIata}
+                    {card.flight.stops !== undefined ? ` · ${stopsLabel}` : ""} ·{" "}
+                    {card.flight.durationText}
                   </p>
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <div className="t-headline tabular-nums">
-                  {formatMoney(
-                    card.flight.price.amount,
-                    card.flight.price.currency
-                  )}
+                  {showPrice(card.flight.price)}
                 </div>
                 <div className="t-caption-2 t-secondary">
-                  {card.flight.isLivePrice ? "live round-trip" : "round-trip"}
+                  {showUsualRange(card.flight.price) ?? "round trip, everyone"}
                 </div>
               </div>
             </div>
@@ -474,12 +520,9 @@ export function ItineraryDetailSheet({
               </div>
             )}
 
-            <p className="t-subhead">{card.flight.routeSummary}</p>
-
             <div className="t-caption-1 t-secondary">
               {card.flight.departureDate} → {card.flight.returnDate} ·{" "}
-              {card.flight.price.sourceLabel} ·{" "}
-              {formatCheckedTime(card.flight.price.checkedAt)}
+              {formatPriceSource(card.flight.price)}
             </div>
 
             <FlightBookingActions
@@ -490,6 +533,7 @@ export function ItineraryDetailSheet({
               searchLink={singleFlightLink}
             />
           </section>
+          )}
 
           {/* Bookable Stay Picker (3 Options) & Single Booking Link */}
           <section
@@ -514,15 +558,8 @@ export function ItineraryDetailSheet({
                   {stayOptions.map((option, idx) => {
                     const isSelected = idx === activeStayIndex;
                     const tierLabel =
-                      stayOptions.length === 3
-                        ? idx === 0
-                          ? "Smart Value"
-                          : idx === 1
-                            ? "Boutique Pick"
-                            : "Elevated Stay"
-                        : idx === 0
-                          ? "Value Option"
-                          : `Option ${idx + 1}`;
+                      option.seller ??
+                      (option.price.basis === "estimate" ? "Price level" : "Hotel");
 
                     return (
                       <button
@@ -530,12 +567,7 @@ export function ItineraryDetailSheet({
                         type="button"
                         role="radio"
                         aria-checked={isSelected}
-                        onClick={() =>
-                          setSelectedStayByCardId((prev) => ({
-                            ...prev,
-                            [card.id]: idx,
-                          }))
-                        }
+                        onClick={() => onUpdate(withPickedHotel(card, option))}
                         className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors cursor-pointer"
                         style={{
                           background: "var(--bg-grouped)",
@@ -565,6 +597,7 @@ export function ItineraryDetailSheet({
                                     aria-hidden="true"
                                   />
                                   {option.rating.toFixed(1)}
+                                  {option.ratingOutOf ? "/10" : ""}
                                 </span>
                               )}
                           </div>
@@ -572,18 +605,16 @@ export function ItineraryDetailSheet({
                             {option.name}
                           </div>
                           <div className="t-caption-2 t-secondary truncate">
-                            {ACCOMMODATION_LABELS[option.type]} ·{" "}
-                            {option.neighborhood}
+                            {option.comfortLevel
+                              ? option.highlights[0]
+                              : option.neighborhood}
                           </div>
                         </div>
 
                         <div className="flex items-center gap-2.5 shrink-0">
                           <div className="text-right tabular-nums">
                             <div className="t-subhead font-bold">
-                              {formatMoney(
-                                option.price.amount,
-                                option.price.currency
-                              )}
+                              {showPrice(option.price)}
                             </div>
                             <div className="t-caption-2 t-secondary">
                               {formatMoney(
@@ -646,17 +677,17 @@ export function ItineraryDetailSheet({
                     )}
                   </div>
                   <p className="t-footnote t-secondary">
-                    {ACCOMMODATION_LABELS[selectedStay.type]} ·{" "}
-                    {selectedStay.neighborhood}
+                    {selectedStay.comfortLevel
+                      ? "Drift suggests a level and an area here, not a certain hotel."
+                      : [selectedStay.neighborhood, selectedStay.seller && `sold by ${selectedStay.seller}`]
+                          .filter(Boolean)
+                          .join(" · ")}
                   </p>
                 </div>
               </div>
               <div className="text-right shrink-0">
                 <div className="t-headline tabular-nums">
-                  {formatMoney(
-                    selectedStay.price.amount,
-                    selectedStay.price.currency
-                  )}
+                  {showPrice(selectedStay.price)}
                 </div>
                 <div className="t-caption-2 tabular-nums t-secondary">
                   {selectedStay.nights}n ·{" "}
@@ -687,7 +718,10 @@ export function ItineraryDetailSheet({
                       style={{ color: "var(--orange-text)" }}
                       aria-hidden="true"
                     />
-                    <span>{selectedStay.rating.toFixed(2)}</span>
+                    <span>
+                      {selectedStay.rating.toFixed(1)}
+                      {selectedStay.ratingOutOf ? "/10" : ""}
+                    </span>
                     {typeof selectedStay.reviewCount === "number" &&
                       selectedStay.reviewCount > 0 && (
                         <span className="t-secondary font-normal">
@@ -770,8 +804,10 @@ export function ItineraryDetailSheet({
 
             <div className="t-caption-1 t-secondary">
               Check-in {selectedStay.checkIn} · Check-out {selectedStay.checkOut}{" "}
-              · {selectedStay.price.sourceLabel} ·{" "}
-              {formatCheckedTime(selectedStay.price.checkedAt)}
+              · {formatPriceSource(selectedStay.price)}
+              {showUsualRange(selectedStay.price)
+                ? `, ${showUsualRange(selectedStay.price)}`
+                : ""}
             </div>
 
             {singleStayLink && (
@@ -790,9 +826,35 @@ export function ItineraryDetailSheet({
                     aria-hidden="true"
                   />
                 </a>
+                {staySearchLinks.map((link) => (
+                  <a
+                    key={link.provider}
+                    href={link.url}
+                    target="_blank"
+                    rel="noopener noreferrer"
+                    className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
+                    style={{ padding: "0 14px" }}
+                  >
+                    <span>{link.label}</span>
+                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+                  </a>
+                ))}
               </div>
             )}
           </section>
+
+          {onOpenKeys && (
+          <TripChat
+            key={`${card.destinationIata}-chat`}
+            card={card}
+            apiKeys={apiKeys}
+            provider={provider}
+            hasAiKey={hasAiKey}
+            onChangeTrip={onUpdate}
+            onPickHotel={(hotel) => onUpdate(withPickedHotel(card, hotel))}
+            onOpenKeys={onOpenKeys}
+          />
+          )}
 
           {/* Day-by-Day Plan & Activities */}
           <section aria-labelledby={`${titleId}-plan`} className="space-y-2.5">
@@ -804,7 +866,7 @@ export function ItineraryDetailSheet({
                 Day-by-Day Plan &amp; Activities
               </h3>
               <span className="t-caption-1 t-secondary">
-                {card.dayByDay.length} days
+                {card.durationDays} {card.durationDays === 1 ? "night" : "nights"}
               </span>
             </div>
 
@@ -831,7 +893,7 @@ export function ItineraryDetailSheet({
               {card.dayByDay.map((day) => {
                 const dayActivities = card.activities.filter(
                   (act) =>
-                    day.activityIds.includes(act.id) || act.day === day.day
+                    day.activityIds.includes(act.id)
                 );
 
                 return (
@@ -839,7 +901,7 @@ export function ItineraryDetailSheet({
                     <div className="flex items-start justify-between gap-2">
                       <div>
                         <span className="t-caption-1 font-semibold uppercase tracking-wide t-accent">
-                          Day {day.day}
+                          {formatDayLabel(day)}
                         </span>
                         <h4 className="t-headline">{day.title}</h4>
                       </div>
@@ -882,10 +944,7 @@ export function ItineraryDetailSheet({
                               </div>
                               <div className="text-right shrink-0">
                                 <div className="t-subhead font-semibold tabular-nums">
-                                  {formatMoney(
-                                    act.price.amount,
-                                    act.price.currency
-                                  )}
+                                  {showPrice(act.price)}
                                 </div>
                               </div>
                             </div>
@@ -895,8 +954,7 @@ export function ItineraryDetailSheet({
                             </p>
 
                             <div className="t-caption-2 t-secondary">
-                              {act.price.sourceLabel} ·{" "}
-                              {formatCheckedTime(act.price.checkedAt)}
+                              {formatPriceSource(act.price)}
                             </div>
 
                             <div className="flex flex-wrap gap-2">
@@ -909,7 +967,7 @@ export function ItineraryDetailSheet({
                                   className="apple-btn apple-btn--tinted text-[0.875rem] no-underline"
                                   style={{ padding: "0 12px" }}
                                 >
-                                  <span>Book Activity</span>
+                                  <span>Look up tickets</span>
                                   <ExternalLink
                                     className="h-3.5 w-3.5"
                                     strokeWidth={2}
@@ -926,6 +984,19 @@ export function ItineraryDetailSheet({
                 );
               })}
             </div>
+            <div className="space-y-1.5 px-2">
+              <button
+                type="button"
+                onClick={addToCalendar}
+                className="apple-btn apple-btn--tinted w-full"
+              >
+                <CalendarPlus className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+                Add to calendar
+              </button>
+              <p role="status" className="t-caption-1 t-secondary text-center">
+                {calendarNote || "All-day entries, marked as ideas. Nothing is booked."}
+              </p>
+            </div>
           </section>
 
           {/* Grounded Sources & Honesty Footer */}
@@ -933,7 +1004,7 @@ export function ItineraryDetailSheet({
             {card.sources.length > 0 && (
               <div className="space-y-1.5">
                 <h3 className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                  Grounded Sources
+                  Read more
                 </h3>
                 <div className="divide-y divide-[var(--separator)]">
                   {card.sources.map((src) => (
@@ -967,9 +1038,9 @@ export function ItineraryDetailSheet({
                 aria-hidden="true"
               />
               <p className="t-caption-1 t-secondary leading-relaxed">
-                {formatCheckedTime(card.checkedAt)} — No reservations or fares
-                are held. Verify final totals on partner booking pages before
-                checkout.
+                Nothing is reserved. Prices with “~” are estimates; the others were
+                looked up at the time shown and can change. Meals and getting around are
+                not included.
               </p>
             </div>
           </section>
@@ -984,7 +1055,9 @@ export function ItineraryDetailSheet({
             paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
           }}
         >
-          {source !== "saved" ? (
+          {footer ? (
+            footer(card)
+          ) : source !== "saved" ? (
             <>
               <button
                 type="button"
@@ -1002,7 +1075,7 @@ export function ItineraryDetailSheet({
                 type="button"
                 onClick={() => {
                   onClose();
-                  onSave?.(updatedCardForSelection);
+                  onSave?.(card);
                 }}
                 className="apple-btn apple-btn--prominent flex-1"
               >
@@ -1061,6 +1134,7 @@ export function ItineraryDetailSheet({
           )}
         </footer>
       </div>
+      {isRevealing && <TripReveal card={card} onClose={() => setIsRevealing(false)} />}
     </div>
   );
 }
