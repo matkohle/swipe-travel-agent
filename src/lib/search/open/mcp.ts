@@ -6,8 +6,11 @@
 const PROTOCOL_VERSION = "2025-06-18";
 
 export class OpenServerError extends Error {
-  /** "paused" means nobody asked, because the server has just failed several times. */
-  readonly reason: "unreachable" | "timeout" | "refused" | "unreadable" | "paused";
+  /**
+   * "limited": the server wants fewer requests. "paused": nobody asked, because the server
+   * is given a rest after a limit or several failures.
+   */
+  readonly reason: "unreachable" | "timeout" | "refused" | "unreadable" | "limited" | "paused";
 
   constructor(reason: OpenServerError["reason"], host: string) {
     super(`${host}: ${reason}`);
@@ -29,14 +32,18 @@ interface RpcReply {
 /** After a server could not be reached several times in a row, nobody waits for it for a while. */
 const FAILURES_BEFORE_PAUSE = 6;
 const PAUSE_AFTER_FAILURE_MS = 10_000;
+const MAX_REST_MS = 60_000;
 const failures = new Map<string, number>();
 const downUntil = new Map<string, number>();
 
+/** Per server that was greeted, its session. Empty if it gave none, as Kiwi.com does. */
 const sessionIds = new Map<string, string>();
+const greetings = new Map<string, Promise<void>>();
 let nextId = 0;
 
 export function forgetOpenSessions(): void {
   sessionIds.clear();
+  greetings.clear();
   downUntil.clear();
   failures.clear();
 }
@@ -97,8 +104,27 @@ async function open(url: string, signal: AbortSignal): Promise<void> {
     signal
   );
   await response.text();
-  if (!response.ok) throw new OpenServerError("refused", new URL(url).host);
+  if (!response.ok) throw refusal(response, new URL(url).host);
+  if (!sessionIds.has(url)) sessionIds.set(url, "");
   await (await post(url, { method: "notifications/initialized" }, signal)).text();
+}
+
+/** Greets a server once, however many searches start at the same time. */
+function greet(url: string, signal: AbortSignal): Promise<void> {
+  const running = greetings.get(url);
+  if (running) return running;
+  const greeting = open(url, signal).finally(() => greetings.delete(url));
+  greetings.set(url, greeting);
+  return greeting;
+}
+
+/** An error for an HTTP status. A limit is respected by everybody at once. */
+function refusal(response: Response, host: string): OpenServerError {
+  if (response.status !== 429) return new OpenServerError("refused", host);
+  const seconds = Number(response.headers.get("retry-after"));
+  const restMs = seconds > 0 ? Math.min(MAX_REST_MS, seconds * 1000) : PAUSE_AFTER_FAILURE_MS;
+  downUntil.set(host, Date.now() + restMs);
+  return new OpenServerError("limited", host);
 }
 
 /** Calls one tool and returns its data. Throws OpenServerError. */
@@ -112,7 +138,7 @@ export async function callOpenTool(
   if ((downUntil.get(host) ?? 0) > Date.now()) throw new OpenServerError("paused", host);
   const signal = AbortSignal.timeout(timeoutMs);
   try {
-    if (!sessionIds.has(url)) await open(url, signal);
+    if (!sessionIds.has(url)) await greet(url, signal);
     const id = ++nextId;
     const response = await post(
       url,
@@ -123,8 +149,8 @@ export async function callOpenTool(
     failures.delete(host);
     if (!response.ok) {
       // An expired session looks like this. The caller's next try opens a new one.
-      sessionIds.delete(url);
-      throw new OpenServerError("refused", host);
+      if (sessionIds.get(url)) sessionIds.delete(url);
+      throw refusal(response, host);
     }
     const result = readReply(text, id)?.result;
     if (!result || result.isError) throw new OpenServerError("refused", host);
