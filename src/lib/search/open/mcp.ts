@@ -4,13 +4,22 @@
  * that tell an assistant how to behave are never used.
  */
 const PROTOCOL_VERSION = "2025-06-18";
+const IS_BROWSER = typeof window !== "undefined";
 
 export class OpenServerError extends Error {
   /**
    * "limited": the server wants fewer requests. "paused": nobody asked, because the server
-   * is given a rest after a limit or several failures.
+   * is given a rest after a limit or several failures. "stopped": nobody wants the answer
+   * any more.
    */
-  readonly reason: "unreachable" | "timeout" | "refused" | "unreadable" | "limited" | "paused";
+  readonly reason:
+    | "unreachable"
+    | "timeout"
+    | "refused"
+    | "unreadable"
+    | "limited"
+    | "paused"
+    | "stopped";
 
   constructor(reason: OpenServerError["reason"], host: string) {
     super(`${host}: ${reason}`);
@@ -77,9 +86,12 @@ async function post(
     headers: {
       "Content-Type": "application/json",
       Accept: "application/json, text/event-stream",
-      "MCP-Protocol-Version": PROTOCOL_VERSION,
+      // Browsers may send only what the server lists, and Kiwi.com does not list these.
+      ...(IS_BROWSER ? {} : { "MCP-Protocol-Version": PROTOCOL_VERSION }),
       ...(sessionId ? { "Mcp-Session-Id": sessionId } : {}),
     },
+    credentials: "omit",
+    referrerPolicy: "no-referrer",
     body: JSON.stringify({ jsonrpc: "2.0", ...message }),
     cache: "no-store",
     signal,
@@ -125,6 +137,19 @@ function refusal(response: Response, host: string): OpenServerError {
   const restMs = seconds > 0 ? Math.min(MAX_REST_MS, seconds * 1000) : PAUSE_AFTER_FAILURE_MS;
   downUntil.set(host, Date.now() + restMs);
   return new OpenServerError("limited", host);
+}
+
+const GREETING_TIMEOUT_MS = 10_000;
+
+/** False if nothing gets through to a server from here. A slow or unwilling one counts as reached. */
+export async function canReach(url: string): Promise<boolean> {
+  if (sessionIds.has(url)) return true;
+  try {
+    await greet(url, AbortSignal.timeout(GREETING_TIMEOUT_MS));
+    return true;
+  } catch (error) {
+    return !(error instanceof TypeError);
+  }
 }
 
 /** Whether a server is given a rest, so that a call would fail without asking it. */

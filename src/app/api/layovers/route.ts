@@ -1,5 +1,6 @@
 import { readSessionFromRequest } from "@/lib/auth/session";
 import { findLayovers } from "@/lib/layover/findLayovers";
+import { describeLayoverError, NO_FLIGHT_MESSAGE } from "@/lib/layover/messages";
 import { LayoverRequestSchema, type LayoverUpdate } from "@/lib/layover/types";
 import { searchKiwi } from "@/lib/search/open/kiwi";
 import { OpenServerError } from "@/lib/search/open/mcp";
@@ -9,7 +10,10 @@ export const maxDuration = 120;
 const reply = (body: unknown, status = 200) =>
   Response.json(body, { status, headers: { "Cache-Control": "no-store" } });
 
-/** Stops on the way from A to B with real fares from Kiwi.com, one line of JSON per update. */
+/**
+ * Stops on the way from A to B with real fares from Kiwi.com, one line of JSON per update.
+ * For browsers that cannot reach Kiwi.com themselves, see `searchLayovers`.
+ */
 export async function POST(request: Request) {
   if (!readSessionFromRequest(request)) {
     return reply({ error: "Sign in with Google to compare layovers." }, 401);
@@ -42,20 +46,13 @@ export async function POST(request: Request) {
         send(
           result
             ? { result, isDone: true }
-            : { error: "Kiwi.com has no flight for this route in these days." }
+            : { error: NO_FLIGHT_MESSAGE }
         );
       } catch (error) {
         if (!(error instanceof OpenServerError)) {
           console.error("[POST /api/layovers] Unexpected error");
         }
-        send({
-          error:
-            !(error instanceof OpenServerError)
-              ? "Could not compare layovers."
-              : error.reason === "limited"
-                ? "Kiwi.com wants Drift to ask less often. Please try again in a few minutes."
-                : "Kiwi.com is not answering right now. Please try again in a minute.",
-        });
+        send({ error: describeLayoverError(error) });
       }
       try {
         controller.close();

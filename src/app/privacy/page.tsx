@@ -75,11 +75,17 @@ export default function PrivacyPage() {
 
       <Part title="When you look up real prices">
         <p className="t-body">
-          Opening a trip, searching and comparing layovers sends places, dates, the number of
-          people, the currency and a price limit through the Drift server to Kiwi.com and
-          trivago. Open-Meteo gets the name of the place. None of them gets your name, your
-          email address or your IP address from Drift. Hotel photos come from trivago, which
+          Opening a trip and searching sends places, dates, the number of people, the currency
+          and a price limit through the Drift server to Kiwi.com and trivago. Open-Meteo gets
+          the name of the place. None of them gets your name, your email address or your IP
+          address from Drift. Hotel photos come from trivago, which
           then receives your IP address like any site that delivers a picture.
+        </p>
+        <p className="t-body">
+          When you compare layovers, your browser asks Kiwi.com directly. Kiwi.com then receives
+          your IP address together with the cities, dates, number of people and currency, but no
+          name, email address or cookie. Only if your browser cannot reach Kiwi.com does the
+          Drift server ask instead.
         </p>
       </Part>
 
