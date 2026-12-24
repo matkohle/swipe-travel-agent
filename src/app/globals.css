@@ -87,7 +87,11 @@
     --place-c: 0.095;
   }
 }
+:root[data-theme="light"] {
+  color-scheme: light;
+}
 :root[data-theme="dark"] {
+  color-scheme: dark;
   --bg-grouped: #0f1214;
   --bg-cell: #1a1f22;
   --label: #f2f5f6;

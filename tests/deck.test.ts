@@ -1,6 +1,6 @@
 import assert from "node:assert/strict";
 import { afterEach, beforeEach, describe, test } from "node:test";
-import { getBudgetFit, formatItinerarySummaryText } from "@/components/cardHelpers";
+import { getBudgetFit, formatItinerarySummaryText, withStayForBudget } from "@/components/cardHelpers";
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
@@ -115,10 +115,9 @@ describe("without a budget", () => {
     assert.match(notice ?? "", /None of these trips is likely to fit €100/);
     const costs = itineraries.map((card) => getTripCost(card).cheapestTotal);
     assert.deepEqual(costs, [...costs].sort((a, b) => a - b));
-    assert.equal(
-      reasonOf(itineraries[0], { totalBudget: 100 }),
-      `€${getTripCost(itineraries[0]).cheapestLow} – €${getTripCost(itineraries[0]).cheapestHigh} with the cheapest stay: over your €100.`
-    );
+    const shown = withStayForBudget(itineraries[0]);
+    assert.equal(getTripCost(shown).total, costs[0]);
+    assert.match(reasonOf(shown, { totalBudget: 100 }), / Over your €100\.$/);
   });
 });
 
@@ -191,7 +190,7 @@ describe("the one reason on a card", () => {
   const split = cardFor("SPU");
 
   test("names the wish it meets, and says when it does not", () => {
-    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^The beach you asked for\. About \dh \d\dm in the air from Munich\. June is one of its good months\.$/);
+    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^Good for the beach, as you asked\. June is one of its good months\.$/);
     assert.match(reasonOf(split, { tripKinds: ["shopping"] }), /^Not what you asked for, but good for /);
   });
 
@@ -206,8 +205,31 @@ describe("the one reason on a card", () => {
   test("puts the budget first when it is a problem", () => {
     const { total, cheapestTotal } = getTripCost(split);
     const tight = Math.round((total + cheapestTotal) / 2);
-    assert.match(reasonOf(split, { totalBudget: tight }), /^€[\d,]+ – €[\d,]+ with the cheapest stay: might fit your €[\d,]+\.$/);
+    const found = search({ totalBudget: tight }).itineraries.find(
+      (card) => card.destinationIata === "SPU"
+    )!;
+    const shown = withStayForBudget(found);
+    assert.match(reasonOf(shown, { totalBudget: tight }), / Might fit your €[\d,]+\.$/);
     assert.match(reasonOf(split, { totalBudget: total }), /^Good for/);
+  });
+
+  test("a tight budget starts from the simple stay, at its usual price", () => {
+    const pick = (totalBudget?: number) =>
+      search({ totalBudget }).itineraries.find((card) => card.destinationIata === "SPU")!;
+    const { total, cheapestTotal } = getTripCost(pick());
+    const tight = pick(Math.round((total + cheapestTotal) / 2));
+    const shown = withStayForBudget(tight);
+    assert.equal(shown.stay.comfortLevel, "simple");
+    assert.deepEqual(shown.stay.price, pick().stayOptions![0].price);
+    assert.deepEqual(shown.flight.price, pick().flight.price);
+    assert.equal(
+      shown.estimatedTotal + shown.budgetDelta!,
+      tight.estimatedTotal + tight.budgetDelta!
+    );
+    assert.deepEqual(withStayForBudget(shown), shown);
+    for (const roomy of [pick(), pick(total + 1)]) {
+      assert.equal(withStayForBudget(roomy).stay.comfortLevel, "comfortable");
+    }
   });
 });
 
@@ -309,7 +331,7 @@ describe("beach season", () => {
     const barcelona = search(inMonth("07")).itineraries.find(
       (card) => card.destinationIata === "BCN"
     )!;
-    assert.match(barcelona.whyThisFits, /The beach you asked for/);
+    assert.match(barcelona.whyThisFits, /Good for the beach, as you asked/);
   });
 
   test("a cold beach is not given as a reason when it was not asked for", () => {
@@ -546,4 +568,52 @@ test("cards of one search do not all start the same", () => {
   );
   assert.equal(new Set(reasons).size, reasons.length);
   assert.ok(reasons.every((reason) => !/asked for/.test(reason)));
+});
+
+describe("a plan and its flights", () => {
+  const planOf = (iata: string, from: string, startDate: string, endDate: string) => {
+    const card = search({ originIata: from, startDate, endDate }).itineraries.find(
+      ({ destinationIata }) => destinationIata === iata
+    )!;
+    return { card, titles: card.dayByDay.map(({ title }) => title) };
+  };
+
+  test("a morning in town does not follow a long flight, if there is a day to spare", () => {
+    const { card, titles } = planOf("BKK", "PEK", "2027-01-15", "2027-01-20");
+    assert.equal(titles[0], "Arrive and settle in");
+    assert.ok(card.activities.every(({ day }) => day > 1));
+    // From close by, the same plan starts at once.
+    assert.notEqual(planOf("BKK", "SIN", "2027-01-15", "2027-01-20").titles[0], "Arrive and settle in");
+  });
+
+  test("a long outing moves off the day of the flight home, if there is a day to spare", () => {
+    for (const endDate of ["2027-01-20", "2027-01-24"]) {
+      for (const card of search({ startDate: "2027-01-14", endDate }).itineraries) {
+        const home = card.stay.nights + 1;
+        const hasSpareDay = card.dayByDay.some(({ title }) => /free day/.test(title));
+        if (!hasSpareDay) continue;
+        for (const { day, durationText, title } of card.activities) {
+          assert.ok(day < home || parseFloat(durationText) < 3, `${card.destinationCity}: ${title}`);
+        }
+      }
+    }
+  });
+
+  test("every day of every plan is there once", () => {
+    for (const nights of [2, 3, 4, 5, 6, 10, 21]) {
+      const endDate = new Date(Date.UTC(2027, 0, 14 + nights)).toISOString().slice(0, 10);
+      for (const card of search({ startDate: "2027-01-14", endDate }).itineraries) {
+        const days = card.dayByDay.flatMap(({ day, lastDay }) =>
+          Array.from({ length: (lastDay ?? day) - day + 1 }, (_, index) => day + index)
+        );
+        assert.deepEqual(days, Array.from({ length: nights + 1 }, (_, index) => index + 1), card.destinationCity);
+      }
+    }
+  });
+});
+
+test("among equal wishes, good months come first", () => {
+  const cards = search({ startDate: "2027-01-14", endDate: "2027-01-24", tripKinds: ["beach"] }).itineraries;
+  const early = cards.slice(0, 6).map((card) => reasonOf(card, { tripKinds: ["beach"] }));
+  assert.ok(early.every((reason) => !/is not one of/.test(reason)), early.join(" | "));
 });

@@ -1,9 +1,10 @@
 "use client";
 
-import React, { useEffect, useRef } from "react";
+import React, { useEffect, useMemo, useRef } from "react";
 import type { MotionValue } from "framer-motion";
 import { X } from "lucide-react";
 import { SwipeStage, UndoButton, useSwipe } from "@/components/SwipeStage";
+import { withStayForBudget } from "@/components/cardHelpers";
 import { getTripCost } from "@/lib/pricing/budget";
 import { getTripReason } from "@/lib/preferences/reason";
 import {
@@ -65,7 +66,7 @@ function DeckMessage({
 }
 
 export function SwipeDeck({
-  deck,
+  deck: found,
   brief,
   tasteProfile,
   savedCount,
@@ -91,6 +92,7 @@ export function SwipeDeck({
   onSwipeTogether,
   onDismissNotice,
 }: SwipeDeckProps) {
+  const deck = useMemo(() => found.map(withStayForBudget), [found]);
   const topCard = deck[0];
   const { direction, swipe } = useSwipe({
     topCard,

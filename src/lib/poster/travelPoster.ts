@@ -2,6 +2,7 @@
  * The travel profile as a picture: how many countries and territories, and which.
  * Nothing about the person is drawn.
  */
+import { downloadFile } from "@/lib/browser/downloadFile";
 import { COUNTRY_CODES, countryName } from "@/data/countries";
 import { START_COLORS } from "@/lib/constants/images";
 
@@ -93,14 +94,6 @@ async function drawPoster(codes: string[]): Promise<HTMLCanvasElement> {
   return canvas;
 }
 
-function download(blob: Blob, name: string) {
-  const link = document.createElement("a");
-  link.href = URL.createObjectURL(blob);
-  link.download = name;
-  link.click();
-  window.setTimeout(() => URL.revokeObjectURL(link.href), 60_000);
-}
-
 /** Shares the picture where the device can, and downloads it otherwise. */
 export async function savePoster(codes: string[]): Promise<void> {
   const canvas = await drawPoster(codes);
@@ -120,5 +113,5 @@ export async function savePoster(codes: string[]): Promise<void> {
       if (name !== "NotAllowedError") throw error;
     }
   }
-  download(blob, file.name);
+  downloadFile(blob, file.name);
 }

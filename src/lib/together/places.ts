@@ -95,7 +95,7 @@ export function sharedPlaces(places: string[], brief: TripBrief): SharedPlace[] 
   return buildPlaceCards(places, brief).map((card) => {
     const hasFlight = card.flight.originIata !== "";
     const { nights } = card.stay;
-    const stay = `Estimate for ${TOGETHER_TRAVELERS} people: ${nights} ${nights === 1 ? "night" : "nights"}`;
+    const stay = `Estimate for ${TOGETHER_TRAVELERS} people: ${nights} ${nights === 1 ? "night" : "nights"}, comfortable stay`;
     return {
       card,
       hasFlight,
