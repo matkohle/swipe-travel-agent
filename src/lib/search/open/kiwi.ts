@@ -78,6 +78,8 @@ export interface KiwiSearch {
   onePerCity?: boolean;
   /** How long to keep trying, even while the server is given a rest. */
   patienceMs?: number;
+  /** Stops trying once nobody wants the answer any more. */
+  signal?: AbortSignal;
 }
 
 const cache = createSharedCache<KiwiFlight[]>();
@@ -143,6 +145,7 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
           await pause(Math.min(maxMs, firstMs + attempt * stepMs));
         }
         if (!isResting(KIWI_URL)) await takeTurn();
+        if (search.signal?.aborted) throw new OpenServerError("stopped", "mcp.kiwi.com");
         try {
           const raw = await callOpenTool(KIWI_URL, "search-flight", args, timeoutMs);
           return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);

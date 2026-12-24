@@ -24,7 +24,6 @@ import { photoAtWidth } from "@/lib/constants/images";
 import { AIRPORTS } from "@/lib/constants/airports";
 import {
   LayoverRequestSchema,
-  LayoverUpdateSchema,
   MAX_STOP_DAYS,
   MAX_WINDOW_DAYS,
   type LayoverChoice,
@@ -34,6 +33,7 @@ import {
   type LayoverTicket,
 } from "@/lib/layover/types";
 import { addDays, shortlistStopovers } from "@/lib/layover/hubs";
+import { LayoverSearchError, searchLayovers } from "@/lib/layover/searchLayovers";
 import { buildStaySearchLinks } from "@/lib/booking/links";
 import { roomsFor } from "@/lib/pricing/stay";
 import { formatMoney, type Place, type TripBrief } from "@/types/travel";
@@ -607,7 +607,8 @@ function Results({
       )}
       {isDone && options.length === 0 && (
         <p className="apple-card p-5 t-subhead">
-          Drift found no stop with a price for these days. Try a wider window or a longer stop.
+          Drift got no price for a stop on these days. Check again, or try a wider window or a
+          longer stop.
         </p>
       )}
     </>
@@ -700,22 +701,6 @@ function Results({
   );
 }
 
-/** Splits a streamed answer into its lines. */
-async function* readLines(body: ReadableStream<Uint8Array>): AsyncGenerator<string> {
-  const reader = body.getReader();
-  const decoder = new TextDecoder();
-  let rest = "";
-  for (;;) {
-    const { done, value } = await reader.read();
-    rest += decoder.decode(value, { stream: !done });
-    const lines = rest.split("\n");
-    rest = lines.pop() ?? "";
-    for (const line of lines) if (line.trim()) yield line;
-    if (done) break;
-  }
-  if (rest.trim()) yield rest;
-}
-
 type State =
   | { status: "form" }
   | { status: "loading" }
@@ -757,53 +742,23 @@ export function LayoverView({
     const abort = new AbortController();
     abortRef.current = abort;
     try {
-      const response = await fetch("/api/layovers", {
-        method: "POST",
-        headers: { "Content-Type": "application/json" },
-        body: JSON.stringify(request),
-        signal: abort.signal,
-      });
-      if (!response.ok || !response.body) {
-        const body = (await response.json().catch(() => null)) as { error?: unknown } | null;
-        setState({
-          status: "failed",
-          message:
-            typeof body?.error === "string"
-              ? body.error
-              : "That did not work. Please try again.",
-        });
-        return;
-      }
-      let isAnswered = false;
-      for await (const line of readLines(response.body)) {
-        const update = LayoverUpdateSchema.safeParse(JSON.parse(line));
-        if (abort.signal.aborted) return;
-        if (!update.success) continue;
-        if ("error" in update.data) {
-          setState({ status: "failed", message: update.data.error });
-          return;
-        }
-        const { result, isDone } = update.data;
-        isAnswered = isDone;
+      await searchLayovers(request, abort.signal, (result, isDone) =>
         setState((now) => ({
           status: "ready",
           result: inOrder(result),
           isDone,
           isRevealed: isRevealed || (now.status === "ready" && now.isRevealed),
-        }));
-      }
-      if (!isAnswered) {
-        // The connection ended early. What was found so far is still right.
-        setState((now) =>
-          now.status === "ready"
-            ? { ...now, isDone: true }
-            : { status: "failed", message: "That did not work. Please try again." }
-        );
-      }
-    } catch {
-      if (!abort.signal.aborted) {
-        setState({ status: "failed", message: "Could not reach Drift. Check your connection." });
-      }
+        }))
+      );
+    } catch (error) {
+      if (abort.signal.aborted) return;
+      setState({
+        status: "failed",
+        message:
+          error instanceof LayoverSearchError
+            ? error.message
+            : "That did not work. Please try again.",
+      });
     }
   };
 
@@ -821,7 +776,9 @@ export function LayoverView({
             under Profile → Settings.
           </p>
         )}
-        <LayoverForm brief={brief} last={last} onSubmit={(request) => void search(request)} />
+        {!isOffline && (
+          <LayoverForm brief={brief} last={last} onSubmit={(request) => void search(request)} />
+        )}
       </div>
     );
   }
