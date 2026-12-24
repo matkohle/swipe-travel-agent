@@ -1,16 +1,12 @@
 import {
-  ACCOMMODATION_LABELS,
   CLIMATE_LABELS,
   DISLIKE_REASON_LABELS,
   PACE_LABELS,
   TRAVEL_STYLE_LABELS,
   DislikeReasonSchema,
-  type AccommodationType,
-  type Climate,
   type DislikeReason,
   type ItineraryCard,
   type LearnedTasteProfile,
-  type Pace,
   type SwipeSignal,
   type TravelStyle,
 } from "@/types/travel";
@@ -24,31 +20,13 @@ const MIN_SCORE = -10;
 const MAX_SCORE = 10;
 const MAX_RECENT_SIGNALS = 20;
 
-export interface TasteBarItem {
-  key: string;
-  label: string;
-  score: number;
-  strengthPercent: number;
-}
-
+/** What the swipes say, as labels, the strongest first. */
 export interface TasteInsights {
-  learningStage: "Warming up" | "Learning your taste" | "Tuned to you";
-  stageDescription: string;
-  topStyles: TasteBarItem[];
-  avoidedStyles: TasteBarItem[];
-  topClimates: TasteBarItem[];
-  topPaces: TasteBarItem[];
-  topAccommodations: TasteBarItem[];
-  dislikeBreakdown: Array<{
-    reason: DislikeReason;
-    label: string;
-    count: number;
-  }>;
-  budgetSplit: {
-    flightPercent: number;
-    stayPercent: number;
-    activitiesPercent: number;
-  };
+  liked: string[];
+  avoided: string[];
+  climates: string[];
+  paces: string[];
+  reasons: Array<{ label: string; count: number }>;
 }
 
 function clampScore(value: number): number {
@@ -325,147 +303,30 @@ export function applyDislikeReason(
   };
 }
 
-function buildPositiveBars<K extends string>(
+function labelsByScore<K extends string>(
   scores: Record<K, number>,
-  labels: Record<K, string>
-): TasteBarItem[] {
-  const positives = (Object.entries(scores) as Array<[K, number]>)
-    .filter(([, score]) => score > 0)
-    .sort(([, a], [, b]) => b - a);
-
-  if (positives.length === 0) {
-    return [];
-  }
-
-  const maxScore = positives[0][1];
-  return positives.map(([key, score]) => ({
-    key,
-    label: labels[key] ?? key,
-    score: Math.round(score * 100) / 100,
-    strengthPercent:
-      maxScore > 0
-        ? Math.min(100, Math.max(0, Math.round((score / maxScore) * 100)))
-        : 0,
-  }));
+  labels: Record<K, string>,
+  sign: 1 | -1 = 1
+): string[] {
+  return (Object.entries(scores) as Array<[K, number]>)
+    .filter(([, score]) => score * sign > 0)
+    .sort(([, x], [, y]) => (y - x) * sign)
+    .map(([key]) => labels[key] ?? key);
 }
 
-function buildNegativeBars<K extends string>(
-  scores: Record<K, number>,
-  labels: Record<K, string>
-): TasteBarItem[] {
-  const negatives = (Object.entries(scores) as Array<[K, number]>)
-    .filter(([, score]) => score < 0)
-    .sort(([, a], [, b]) => a - b);
-
-  if (negatives.length === 0) {
-    return [];
-  }
-
-  const maxAbs = Math.abs(negatives[0][1]);
-  return negatives.map(([key, score]) => ({
-    key,
-    label: labels[key] ?? key,
-    score: Math.round(score * 100) / 100,
-    strengthPercent:
-      maxAbs > 0
-        ? Math.min(
-            100,
-            Math.max(0, Math.round((Math.abs(score) / maxAbs) * 100))
-          )
-        : 0,
-  }));
-}
-
-function weightsToPercentages(
-  split: LearnedTasteProfile["budgetSplitPreference"]
-): TasteInsights["budgetSplit"] {
-  const total =
-    split.flightWeight + split.stayWeight + split.activitiesWeight;
-  const weights =
-    total > 0
-      ? [
-          split.flightWeight / total,
-          split.stayWeight / total,
-          split.activitiesWeight / total,
-        ]
-      : [0.34, 0.48, 0.18];
-
-  const raw = weights.map((w) => w * 100);
-  const floored = raw.map((val) => Math.floor(val));
-  let remainder = 100 - (floored[0] + floored[1] + floored[2]);
-
-  const order = raw
-    .map((val, idx) => ({ idx, frac: val - floored[idx] }))
-    .sort((a, b) => b.frac - a.frac);
-
-  for (const item of order) {
-    if (remainder <= 0) break;
-    floored[item.idx] += 1;
-    remainder -= 1;
-  }
-
+export function computeTasteInsights(profile: LearnedTasteProfile): TasteInsights {
   return {
-    flightPercent: floored[0],
-    stayPercent: floored[1],
-    activitiesPercent: floored[2],
-  };
-}
-
-/**
- * Computes human-readable insights, learning stage, normalized preference bars,
- * dislike breakdown, and budget allocation percentages from a LearnedTasteProfile.
- */
-export function computeTasteInsights(
-  profile: LearnedTasteProfile
-): TasteInsights {
-  let learningStage: TasteInsights["learningStage"];
-  let stageDescription: string;
-
-  if (profile.totalSwipes <= 2) {
-    learningStage = "Warming up";
-    stageDescription =
-      "Swipe a few trips and Drift starts to learn what you like.";
-  } else if (profile.totalSwipes <= 5) {
-    learningStage = "Learning your taste";
-    stageDescription =
-      "Drift has a first idea of what you like.";
-  } else {
-    learningStage = "Tuned to you";
-    stageDescription =
-      "What you saved and passed on now decides which trips come first.";
-  }
-
-  const dislikeBreakdown = DislikeReasonSchema.options
-    .map((reason) => ({
-      reason,
-      label: DISLIKE_REASON_LABELS[reason],
-      count: profile.dislikeReasonCounts[reason] ?? 0,
-    }))
-    .filter((entry) => entry.count > 0)
-    .sort((a, b) => b.count - a.count);
-
-  return {
-    learningStage,
-    stageDescription,
-    topStyles: buildPositiveBars<TravelStyle>(
-      profile.styleScores,
-      TRAVEL_STYLE_LABELS
-    ),
-    avoidedStyles: buildNegativeBars<TravelStyle>(
-      profile.styleScores,
-      TRAVEL_STYLE_LABELS
-    ),
-    topClimates: buildPositiveBars<Climate>(
-      profile.climateScores,
-      CLIMATE_LABELS
-    ),
-    topPaces: buildPositiveBars<Pace>(profile.paceScores, PACE_LABELS),
-    topAccommodations: buildPositiveBars<AccommodationType>(
-      profile.accommodationScores,
-      ACCOMMODATION_LABELS
-    ),
-    dislikeBreakdown,
-    budgetSplit: weightsToPercentages(profile.budgetSplitPreference),
+    liked: labelsByScore(profile.styleScores, TRAVEL_STYLE_LABELS),
+    avoided: labelsByScore(profile.styleScores, TRAVEL_STYLE_LABELS, -1),
+    climates: labelsByScore(profile.climateScores, CLIMATE_LABELS),
+    paces: labelsByScore(profile.paceScores, PACE_LABELS),
+    reasons: DislikeReasonSchema.options
+      .map((reason) => ({
+        label: DISLIKE_REASON_LABELS[reason],
+        count: profile.dislikeReasonCounts[reason] ?? 0,
+      }))
+      .filter(({ count }) => count > 0)
+      .sort((x, y) => y.count - x.count),
   };
 }
 

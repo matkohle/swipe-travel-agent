@@ -346,14 +346,12 @@ export default function HomePage() {
             onSelectSection={setProfileSection}
             onSignOut={handleSignOut}
             onDeleteData={handleDeleteData}
-            brief={brief}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
             savedCount={savedTrips.length}
             beenThere={beenThere}
             onToggleCountry={toggleCountry}
             onSetOnlyNew={setOnlyNew}
-            onEditBrief={openBriefEditor}
             onResetTaste={resetTaste}
             advanced={{
               hasSession,
