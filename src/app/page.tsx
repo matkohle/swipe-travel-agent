@@ -200,8 +200,11 @@ export default function HomePage() {
 
   return (
     <>
-      {/* Out of reach while Swipe together lies over it. */}
-      <div className="contents" inert={isSwipingTogether}>
+      {/* Out of reach while something lies over it. */}
+      <div
+        className="contents"
+        inert={isSwipingTogether || isEditorOpen || detailTarget !== null}
+      >
       <AppShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}

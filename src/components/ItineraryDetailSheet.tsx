@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
   Award,
   BedDouble,
@@ -23,6 +23,7 @@ import {
   type UserApiKeys,
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
+import { useSheetFocus } from "@/components/useSheetFocus";
 import { PlaceName } from "@/components/PlaceName";
 import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
 import { placeColor } from "@/lib/constants/images";
@@ -74,17 +75,7 @@ export function ItineraryDetailSheet({
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
   const isOpen = card !== null;
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  // Closing puts the focus back on what opened the details.
-  useLayoutEffect(() => {
-    if (!isOpen) return;
-    const opener = document.activeElement;
-    closeRef.current?.focus();
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, [isOpen]);
+  const closeRef = useSheetFocus<HTMLButtonElement>(isOpen);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [failedStayPhotos, setFailedStayPhotos] = useState<
     Record<string, boolean>

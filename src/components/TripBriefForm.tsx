@@ -5,6 +5,7 @@ import { Check, X } from "lucide-react";
 import { AirportPicker } from "@/components/AirportPicker";
 import { ExactDates } from "@/components/ExactDates";
 import { OnlyNewSwitch } from "@/components/OnlyNewSwitch";
+import { useSheetFocus } from "@/components/useSheetFocus";
 import { StepperRow } from "@/components/StepperRow";
 import {
   DEFAULT_WINDOW,
@@ -81,6 +82,7 @@ export function TripBriefForm({
   onOpenStopover,
 }: TripBriefFormProps) {
   const id = useId();
+  const closeRef = useSheetFocus<HTMLButtonElement>();
   const [draft, setDraft] = useState<TripBrief>(initialBrief);
   const [onlyNew, setOnlyNew] = useState(initialOnlyNew);
   const [budgetText, setBudgetText] = useState(String(initialBrief.totalBudget ?? ""));
@@ -148,7 +150,7 @@ export function TripBriefForm({
           <button
             type="button"
             onClick={onClose}
-            autoFocus
+            ref={closeRef}
             aria-label="Close without changes"
             className="flex h-[48px] w-[48px] items-center justify-center -outline-offset-4 cursor-pointer"
           >

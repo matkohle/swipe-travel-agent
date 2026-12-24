@@ -1,7 +1,8 @@
 "use client";
 
-import React, { useEffect, useLayoutEffect, useState } from "react";
+import React, { useEffect, useState } from "react";
 import { DepartureQuestion } from "@/components/together/DepartureQuestion";
+import { useSheetFocus } from "@/components/useSheetFocus";
 import { SendLink } from "@/components/together/SendLink";
 import { CloseButton, StepHeading, TogetherScreen } from "@/components/together/TogetherScreen";
 import { TogetherRound } from "@/components/together/TogetherRound";
@@ -59,15 +60,8 @@ export function FirstRound({
   );
   const [round, setRound] = useState<SharedRound | null>(null);
 
-  // Closing puts the focus back on the button that opened this.
-  useLayoutEffect(() => {
-    const opener = document.activeElement;
-    return () => {
-      if (opener instanceof HTMLElement) {
-        window.setTimeout(() => opener.isConnected && opener.focus());
-      }
-    };
-  }, []);
+  // Each step inside takes the focus itself, so there is no first element here.
+  useSheetFocus();
 
   // Once the link is there, Escape closes. Before that it would throw answers away.
   useEffect(() => {
