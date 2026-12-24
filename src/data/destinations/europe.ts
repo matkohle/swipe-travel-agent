@@ -477,7 +477,7 @@ export const EUROPE_SOUTH: Entry[] = [
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Costa Adeje", roomFactor: 1.02,
     tagline: "Winter sun under a very tall volcano",
     tags: ["Teide", "Winter sun", "Black sand"], contrast: "a volcano above winter beaches",
-    downside: "The resort strip in the south is built up and feels much like any other.",
+    downside: "The resort strip in the south is built up and feels much like any other. The sea is cool from January to April.",
     activities: [
       act("teide", "Morning", "7h", 45, "Teide National Park", "Lava landscape and a cable car toward the summit, weather permitting."),
       act("whale", "Morning", "3h", 35, "Whale watching", "Boat from the south coast to look for pilot whales."),
@@ -485,7 +485,7 @@ export const EUROPE_SOUTH: Entry[] = [
     ],
     days: [
       day("South beaches", "Settle in and swim at Playa del Duque.", ["Costa Adeje"]),
-      day("Teide", "Drive up to the volcano. It is cold up there.", ["Teide"], ["teide"]),
+      day("Teide", "Up the volcano by hire car or tour. It is cold up there.", ["Teide"], ["teide"]),
       day("La Laguna and Anaga", "Old town of La Laguna, then the laurel forest.", ["La Laguna", "Anaga"], ["anaga"]),
       day("Sea morning", "Whales from the boat or one more swim.", ["Los Cristianos"], ["whale"]),
     ],
@@ -497,7 +497,7 @@ export const EUROPE_SOUTH: Entry[] = [
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Maspalomas", roomFactor: 0.93,
     tagline: "Dunes, mountain villages and a lively south",
     tags: ["Dunes", "Winter sun", "Las Palmas"], contrast: "sand dunes and green ravines",
-    downside: "The south is often windy and the resorts are large.",
+    downside: "The south is often windy and the resorts are large. The sea is cool from January to April.",
     activities: [
       act("dunes", "Afternoon", "2h", 0, "Maspalomas dunes", "Walk the marked paths through the dune reserve."),
       act("tejeda", "Morning", "7h", 25, "Tejeda and Roque Nublo", "Mountain village and a walk to the rock."),
@@ -505,7 +505,7 @@ export const EUROPE_SOUTH: Entry[] = [
     ],
     days: [
       day("Dunes", "Swim at Maspalomas and walk the dunes to the lighthouse.", ["Maspalomas"], ["dunes"]),
-      day("Mountains", "Drive up to Tejeda and Roque Nublo.", ["Tejeda"], ["tejeda"]),
+      day("Mountains", "Up to Tejeda and Roque Nublo by hire car or tour.", ["Tejeda"], ["tejeda"]),
       day("Las Palmas", "Old quarter of Vegueta and Las Canteras beach.", ["Vegueta", "Las Canteras"]),
       day("South coast", "Harbour of Puerto de Mogán, then a night out in Playa del Inglés.", ["Puerto de Mogán", "Playa del Inglés"], ["night"]),
     ],
@@ -517,7 +517,7 @@ export const EUROPE_SOUTH: Entry[] = [
     climate: "warm", pace: "relaxed", stayType: "resort-villa", stayArea: "Corralejo", roomFactor: 0.9,
     tagline: "Long pale beaches, dunes and a steady wind",
     tags: ["Long beaches", "Dunes", "Surf"], contrast: "empty sand and open sky",
-    downside: "It is windy, sometimes too windy for lying on the sand.",
+    downside: "It is windy, sometimes too windy for lying on the sand. The sea is cool from January to April.",
     activities: [
       act("lobos", "Morning", "5h", 20, "Isla de Lobos", "Short ferry to a small protected island."),
       act("betancuria", "Afternoon", "4h", 10, "Betancuria", "The island's old capital in the hills."),
@@ -526,7 +526,7 @@ export const EUROPE_SOUTH: Entry[] = [
     days: [
       day("Dunes", "Swim at the Corralejo dunes.", ["Corralejo"]),
       day("Lobos", "Walk round Isla de Lobos and swim in its cove.", ["Isla de Lobos"], ["lobos"]),
-      day("Inland", "Drive to Betancuria and Ajuy.", ["Betancuria", "Ajuy"], ["betancuria"]),
+      day("Inland", "To Betancuria and Ajuy by hire car or tour.", ["Betancuria", "Ajuy"], ["betancuria"]),
       day("El Cotillo", "Lagoons at El Cotillo before you leave.", ["El Cotillo"], ["surf"]),
     ],
     sources: [WK + "Fuerteventura", WP + "Fuerteventura"],

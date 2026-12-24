@@ -252,8 +252,8 @@ export function ItineraryDetailSheet({
                   )}
                   {budgetFit && (
                     <p className="mt-1 t-subhead font-semibold tabular-nums">
-                      With the stay chosen below: {budgetFit}.
-                      {cheapestFit !== budgetFit && ` With the cheapest one: ${cheapestFit}.`}
+                      Flight and the stay chosen below: {budgetFit}.
+                      {cheapestFit !== budgetFit && ` With the cheapest stay: ${cheapestFit}.`}
                     </p>
                   )}
                 </>

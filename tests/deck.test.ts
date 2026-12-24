@@ -190,7 +190,7 @@ describe("the one reason on a card", () => {
   const split = cardFor("SPU");
 
   test("names the wish it meets, and says when it does not", () => {
-    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^The beach you asked for\. About \dh \d\dm in the air from Munich\. June is one of its good months\.$/);
+    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^Good for the beach, as you asked\. June is one of its good months\.$/);
     assert.match(reasonOf(split, { tripKinds: ["shopping"] }), /^Not what you asked for, but good for /);
   });
 
@@ -331,7 +331,7 @@ describe("beach season", () => {
     const barcelona = search(inMonth("07")).itineraries.find(
       (card) => card.destinationIata === "BCN"
     )!;
-    assert.match(barcelona.whyThisFits, /The beach you asked for/);
+    assert.match(barcelona.whyThisFits, /Good for the beach, as you asked/);
   });
 
   test("a cold beach is not given as a reason when it was not asked for", () => {
@@ -568,4 +568,52 @@ test("cards of one search do not all start the same", () => {
   );
   assert.equal(new Set(reasons).size, reasons.length);
   assert.ok(reasons.every((reason) => !/asked for/.test(reason)));
+});
+
+describe("a plan and its flights", () => {
+  const planOf = (iata: string, from: string, startDate: string, endDate: string) => {
+    const card = search({ originIata: from, startDate, endDate }).itineraries.find(
+      ({ destinationIata }) => destinationIata === iata
+    )!;
+    return { card, titles: card.dayByDay.map(({ title }) => title) };
+  };
+
+  test("a morning in town does not follow a long flight, if there is a day to spare", () => {
+    const { card, titles } = planOf("BKK", "PEK", "2027-01-15", "2027-01-20");
+    assert.equal(titles[0], "Arrive and settle in");
+    assert.ok(card.activities.every(({ day }) => day > 1));
+    // From close by, the same plan starts at once.
+    assert.notEqual(planOf("BKK", "SIN", "2027-01-15", "2027-01-20").titles[0], "Arrive and settle in");
+  });
+
+  test("a long outing moves off the day of the flight home, if there is a day to spare", () => {
+    for (const endDate of ["2027-01-20", "2027-01-24"]) {
+      for (const card of search({ startDate: "2027-01-14", endDate }).itineraries) {
+        const home = card.stay.nights + 1;
+        const hasSpareDay = card.dayByDay.some(({ title }) => /free day/.test(title));
+        if (!hasSpareDay) continue;
+        for (const { day, durationText, title } of card.activities) {
+          assert.ok(day < home || parseFloat(durationText) < 3, `${card.destinationCity}: ${title}`);
+        }
+      }
+    }
+  });
+
+  test("every day of every plan is there once", () => {
+    for (const nights of [2, 3, 4, 5, 6, 10, 21]) {
+      const endDate = new Date(Date.UTC(2027, 0, 14 + nights)).toISOString().slice(0, 10);
+      for (const card of search({ startDate: "2027-01-14", endDate }).itineraries) {
+        const days = card.dayByDay.flatMap(({ day, lastDay }) =>
+          Array.from({ length: (lastDay ?? day) - day + 1 }, (_, index) => day + index)
+        );
+        assert.deepEqual(days, Array.from({ length: nights + 1 }, (_, index) => index + 1), card.destinationCity);
+      }
+    }
+  });
+});
+
+test("among equal wishes, good months come first", () => {
+  const cards = search({ startDate: "2027-01-14", endDate: "2027-01-24", tripKinds: ["beach"] }).itineraries;
+  const early = cards.slice(0, 6).map((card) => reasonOf(card, { tripKinds: ["beach"] }));
+  assert.ok(early.every((reason) => !/is not one of/.test(reason)), early.join(" | "));
 });

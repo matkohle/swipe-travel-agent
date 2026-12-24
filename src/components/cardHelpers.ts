@@ -154,7 +154,7 @@ export function describeCardPrice(card: ItineraryCard): string {
   const people = card.travelers === 1 ? "1 person" : `${card.travelers} people`;
   const { nights, comfortLevel } = card.stay;
   return `${isLive ? "Live price" : "Estimate"} for ${people}: flight and ${nights} ${nights === 1 ? "night" : "nights"}${
-    comfortLevel && comfortLevel !== "comfortable" ? `, ${comfortLevel} stay` : ""
+    comfortLevel ? `, ${comfortLevel} stay` : ""
   }`;
 }
 

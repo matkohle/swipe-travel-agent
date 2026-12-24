@@ -15,20 +15,14 @@ import {
  * person's own choices and swipes, the trip's estimated cost, the distance and
  * the good months listed in our catalogue.
  */
-const ASKED_FOR: Record<TripKind, string> = {
-  city: "city trip",
-  beach: "beach",
+const GOOD_FOR: Record<TripKind, string> = {
+  city: "city walks",
+  beach: "the beach",
   party: "nightlife",
   culture: "culture",
   food: "food",
   nature: "nature",
   shopping: "shopping",
-  relaxing: "slow pace",
-};
-const GOOD_FOR: Record<TripKind, string> = {
-  ...ASKED_FOR,
-  city: "city walks",
-  beach: "the beach",
   relaxing: "slowing down",
 };
 
@@ -50,7 +44,7 @@ function describeMatch(
   if (brief.tripKinds.length > 0) {
     const matched = brief.tripKinds.filter((kind) => kinds.includes(kind));
     if (matched.length > 0) {
-      return `The ${joinTwo(matched.map((kind) => ASKED_FOR[kind]))} you asked for.`;
+      return `Good for ${joinTwo(matched.map((kind) => GOOD_FOR[kind]))}, as you asked.`;
     }
     return kinds.length > 0
       ? `Not what you asked for, but g${goodFor}`
@@ -74,7 +68,7 @@ export function getTripReason(params: {
   /** YYYY-MM-DD, to tell whether a beach is in season. */
   startDate: string;
   nights: number;
-  /** Said in place of "you asked for", which would be the same on every card of a deck. */
+  /** Said in place of "as you asked", which would be the same on every card of a deck. */
   tagline?: string;
   brief: TripBrief;
   taste?: LearnedTasteProfile;
