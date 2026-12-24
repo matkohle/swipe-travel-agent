@@ -47,10 +47,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Chip({
+  label,
   isActive,
   onClick,
   children,
 }: {
+  /** The full words, where the chip shows short ones. */
+  label?: string;
   isActive: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -58,6 +61,7 @@ function Chip({
   return (
     <button
       type="button"
+      aria-label={label}
       aria-pressed={isActive}
       onClick={onClick}
       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-sm)] px-3.5 t-subhead font-medium cursor-pointer"
@@ -174,12 +178,13 @@ export function TripBriefForm({
               {windows.map((option) => (
                 <Chip
                   key={option}
+                  label={option}
                   isActive={!isExact && draft.flexibleWindow === option}
                   onClick={() =>
                     change({ timeframeMode: "flexible", flexibleWindow: option })
                   }
                 >
-                  {option === DEFAULT_WINDOW ? "Next 3 months" : option}
+                  {option === DEFAULT_WINDOW ? "Next 3 months" : option.slice(0, 3)}
                 </Chip>
               ))}
               <Chip

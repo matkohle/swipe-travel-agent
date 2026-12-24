@@ -242,10 +242,14 @@ describe("start flow", () => {
     assert.equal(iatas("Antarctica/Troll").length, 6);
   });
 
-  test("offers soon and the next four months, across the new year", () => {
-    assert.deepEqual(getTravelWindows(new Date(2026, 10, 30)), [
-      "Next 3 months", "December", "January", "February", "March",
-    ]);
+  test("offers soon and each coming month once, across the new year", () => {
+    const windows = getTravelWindows(new Date(2026, 10, 30));
+    assert.deepEqual(windows.slice(0, 4), ["Next 3 months", "December", "January", "February"]);
+    assert.equal(windows.at(-1), "October");
+    assert.equal(new Set(windows).size, 12);
+    for (const day of [28, 29, 30, 31]) {
+      assert.equal(getTravelWindows(new Date(2027, 0, day))[1], "February");
+    }
   });
 
   test("explains unusable dates", () => {
