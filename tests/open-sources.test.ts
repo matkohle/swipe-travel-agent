@@ -18,6 +18,7 @@ import { fakeFetch } from "./helpers/fakeProviders";
 const realFetch = globalThis.fetch;
 beforeEach(() => {
   retryPace.maxMs = 0;
+  retryPace.pausedMs = 0;
   clearKiwiCache();
   clearTrivagoCache();
   forgetOpenSessions();
@@ -121,6 +122,19 @@ describe("Kiwi.com", () => {
       currency: "EUR" as const,
     };
     assert.equal(await findKiwiFlight(spec), null);
+  });
+
+  test("a search with patience outlasts several timeouts", async () => {
+    let calls = 0;
+    fakeFetch((_, init) => {
+      const { id, method } = bodyOf(init);
+      if (method !== "tools/call") return { status: 200, body: { id, result: {} } };
+      calls += 1;
+      if (calls <= 5) return Object.assign(new Error("slow"), { name: "TimeoutError" });
+      return { status: 200, body: { id, result: { structuredContent: { currency: "EUR", itineraries: [nonstop] } } } };
+    });
+    assert.equal((await searchKiwi({ ...search, patienceMs: 20_000 })).length, 1);
+    assert.equal(calls, 6);
   });
 
   test("prices in another currency than asked for are not used", async () => {
@@ -418,6 +432,56 @@ describe("AI", () => {
     assert.equal(changed.stay.name, "Best");
     assert.equal(changed.stay.price.amount, 700);
     assert.equal(changed.estimatedTotal + changed.budgetDelta!, card.estimatedTotal + card.budgetDelta!);
+  });
+
+  const nextDates = { change: { hotel: 1, nights: 2 }, reply: "I switched you to Best, 700 EUR." };
+  const ask = (text: string) => chatAboutTrip({ card, keys, turns: [{ role: "user", text }] });
+
+  test("after a change of dates the reply is written from the result", async () => {
+    let isLater = false;
+    const prompts = fakeAi(
+      [{ lookUp: { hotels: {} } }, nextDates, { reply: "Best has no price then, so it is Other." }],
+      (tool) => {
+        if (tool === "search-flight") {
+          isLater = true;
+          return { currency: "EUR", itineraries: [] };
+        }
+        return { accommodations: [isLater ? hotel("Other", "€300", "8.0") : hotel("Best", "€700", "9.6")] };
+      }
+    );
+    const answer = await ask("Take the best and make it two nights");
+    assert.equal(answer.card?.durationDays, 2);
+    assert.notEqual(answer.card?.stay.name, "Best");
+    assert.equal(answer.reply, "Best has no price then, so it is Other.");
+    assert.match(prompts.at(-1)!, /Best\W+has no price for these dates/);
+    assert.ok(prompts.at(-1)!.includes(answer.card!.stay.name), "names the hotel that is in the trip now");
+  });
+
+  test("a wanted hotel is kept for new dates although many are rated better", async () => {
+    const many = Array.from({ length: 20 }, (_, index) => hotel(`Top ${index}`, "€900", "9.9"));
+    const prompts = fakeAi([{ lookUp: { hotels: {} } }, nextDates, { reply: "Done." }], (tool) =>
+      tool === "search-flight"
+        ? { currency: "EUR", itineraries: [] }
+        : { accommodations: prompts.length < 2 ? [hotel("Best", "€700", "6.0")] : [...many, hotel("Best", "€350", "6.0")] }
+    );
+    const answer = await ask("Take the best and make it two nights");
+    assert.equal(answer.card?.stay.name, "Best");
+    assert.equal(answer.card?.stay.price.amount, 350);
+    assert.doesNotMatch(prompts.at(-1)!, /has no price for these dates/);
+  });
+
+  test("a flight search that nobody answers is not called 'no flight'", async () => {
+    const lookUp = { lookUp: { nonstopFlight: true } };
+    const silent = fakeAi([lookUp, { reply: "I could not check." }], () => ({ error: "Something went wrong." }));
+    await ask("Is there a nonstop flight?");
+    assert.match(silent[1], /search for nonstop flights/);
+    assert.match(silent[1], /Never say that there is none/);
+    assert.doesNotMatch(silent[1], /none found for these dates/);
+
+    clearKiwiCache();
+    const empty = fakeAi([lookUp, { reply: "There is none." }], () => ({ currency: "EUR", itineraries: [] }));
+    await ask("Is there a nonstop flight?");
+    assert.match(empty[1], /none found for these dates/);
   });
 
   test("a hotel the AI makes up cannot get into the trip", async () => {

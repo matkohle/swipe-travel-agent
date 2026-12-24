@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { ArrowUp, BedDouble, KeyRound, Loader2, MessageCircle, Star, X } from "lucide-react";
 import { z } from "zod";
+import { formatDateRange, showPrice } from "@/components/cardHelpers";
 import { buildByokHeaders } from "@/lib/api/byokHeaders";
 import {
   ItineraryCardSchema,
@@ -24,7 +25,8 @@ interface Message {
   role: "user" | "assistant";
   text: string;
   hotels?: StaySummary[];
-  hasChangedTrip?: boolean;
+  /** What the trip is now, taken from the trip itself and not from the AI. */
+  tripNow?: string;
 }
 
 const SUGGESTIONS = [
@@ -36,6 +38,13 @@ const SUGGESTIONS = [
 ];
 /** Enough for the model to follow the conversation, without paying for all of it each time. */
 const TURNS_TO_SEND = 12;
+
+const describeNow = ({ resolvedStartDate, resolvedEndDate, stay, flight }: ItineraryCard) =>
+  [
+    formatDateRange(resolvedStartDate, resolvedEndDate),
+    `${stay.name} ${showPrice(stay.price)}`,
+    `flight ${showPrice(flight.price)}`,
+  ].join(" · ");
 
 /** Ask about a trip, or change it. Hotels and flights in the answers were really looked up. */
 export function TripChat({
@@ -109,7 +118,12 @@ export function TripChat({
       if (changed) onChangeTrip(changed);
       setMessages([
         ...next,
-        { role: "assistant", text: reply, hotels, hasChangedTrip: Boolean(changed) },
+        {
+          role: "assistant",
+          text: reply,
+          hotels,
+          ...(changed ? { tripNow: describeNow(changed) } : {}),
+        },
       ]);
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
@@ -190,9 +204,9 @@ export function TripChat({
                 >
                   {message.text}
                 </p>
-                {message.hasChangedTrip && (
+                {message.tripNow && (
                   <p className="px-1 t-caption-1 font-semibold" style={{ color: "var(--green-text)" }}>
-                    The trip is updated.
+                    Your trip now: {message.tripNow}
                   </p>
                 )}
                 {message.hotels?.map((hotel) => {

@@ -10,11 +10,11 @@ const TIMEOUT_MS = 15_000;
 /**
  * The server often answers "Something went wrong" within half a second and succeeds a
  * moment later. Measured on 24 December 2026: 18 of 18 searches succeeded, after 1 to 14 tries
- * and up to 29 seconds.
+ * and up to 29 seconds. On a slow day one answer takes 6 to 12 seconds, some more than 15.
  */
 const TRIES = 30;
 /** Wait before the next try. Tests set it to nothing. */
-export const retryPace = { firstMs: 450, stepMs: 60, maxMs: 900 };
+export const retryPace = { firstMs: 450, stepMs: 60, maxMs: 900, pausedMs: 2_500 };
 const PATIENCE_MS = 24_000;
 const PARALLEL_SEARCHES = 7;
 
@@ -68,7 +68,7 @@ export interface KiwiSearch {
   travelers: number;
   currency: Currency;
   nonstopOnly?: boolean;
-  /** How long to keep trying. */
+  /** How long to keep trying, even while the server is given a rest. */
   patienceMs?: number;
 }
 
@@ -127,7 +127,11 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
         } catch (error) {
           if (!(error instanceof OpenServerError)) throw error;
           failure = error;
-          if (error.reason === "timeout" || error.reason === "paused") break;
+          if (error.reason === "paused") {
+            // Someone looking at one price should not wait for a server that is down.
+            if (!search.patienceMs) break;
+            await pause(retryPace.pausedMs);
+          }
         }
       }
       throw failure;
