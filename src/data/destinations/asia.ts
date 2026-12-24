@@ -20,7 +20,7 @@ export const ASIA: Entry[] = [
       day("Higashiyama", "Kiyomizu-dera, old lanes and Gion at dusk.", ["Higashiyama", "Gion"]),
       day("Shrine gates", "Fushimi Inari in the morning, the market after.", ["Fushimi", "Nakagyo"], ["fushimi", "nishiki"]),
       day("Arashiyama", "Bamboo grove, Tenryu-ji and the river.", ["Arashiyama"]),
-      day("Uji", "Tea town by train before you leave.", ["Uji"], ["uji"]),
+      day("Uji", "Tea town, a short train ride away.", ["Uji"], ["uji"]),
     ],
     sources: [WK + "Kyoto", WP + "Kyoto"],
   },

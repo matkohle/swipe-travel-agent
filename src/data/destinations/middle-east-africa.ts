@@ -146,7 +146,7 @@ export const MIDDLE_EAST_AFRICA: Entry[] = [
       day("Amman", "Citadel, Roman theatre and Rainbow Street.", ["Downtown", "Jabal Amman"]),
       day("Dead Sea", "Down to the lowest shore on Earth.", ["Dead Sea"], ["dead"]),
       day("Petra", "The full site.", ["Wadi Musa"], ["petra"]),
-      day("Desert", "Wadi Rum before the way back.", ["Wadi Rum"], ["rum"]),
+      day("Desert", "Rock and sand in Wadi Rum.", ["Wadi Rum"], ["rum"]),
     ],
     sources: [WK + "Amman", WK + "Petra"],
   },

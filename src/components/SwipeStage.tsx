@@ -27,7 +27,7 @@ export interface SwipeLabels {
 export interface StageCard {
   card: ItineraryCard;
   reason: string;
-  noPrice?: string;
+  stayOnly?: string;
 }
 
 const SWIPE_DISTANCE = 100;
@@ -49,7 +49,7 @@ const cardVariants = {
 function SwipeCard({
   card,
   reason,
-  noPrice,
+  stayOnly,
   labels,
   isTop,
   isCalm,
@@ -59,7 +59,7 @@ function SwipeCard({
 }: {
   card: ItineraryCard;
   reason: string;
-  noPrice?: string;
+  stayOnly?: string;
   labels: SwipeLabels;
   isTop: boolean;
   isCalm: boolean;
@@ -112,7 +112,7 @@ function SwipeCard({
       <TripCard
         card={card}
         reason={reason}
-        noPrice={noPrice}
+        stayOnly={stayOnly}
         onOpenDetails={() => {
           if (!isDraggingRef.current) onOpenDetails();
         }}
@@ -234,12 +234,12 @@ export function SwipeStage({
     <>
       <div className="relative mx-auto min-h-0 w-full max-w-[1080px] flex-1">
         <AnimatePresence custom={{ direction, isCalm }}>
-          {cards.slice(0, 2).map(({ card, reason, noPrice }, index) => (
+          {cards.slice(0, 2).map(({ card, reason, stayOnly }, index) => (
             <SwipeCard
               key={card.id}
               card={card}
               reason={reason}
-              noPrice={noPrice}
+              stayOnly={stayOnly}
               labels={labels}
               isTop={index === 0}
               isCalm={isCalm}

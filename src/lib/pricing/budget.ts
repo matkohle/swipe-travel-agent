@@ -13,9 +13,12 @@ import {
 export interface TripCost {
   /** With the stay the trip is shown with. */
   total: number;
+  /** The range that total is the middle of. */
+  shownLow: number;
+  shownHigh: number;
   /** With the cheapest of its stay options. */
   cheapestTotal: number;
-  /** The range that total is the middle of. */
+  /** The range that cheapestTotal is the middle of. */
   cheapestLow: number;
   cheapestHigh: number;
 }
@@ -29,6 +32,8 @@ export function getTripCost(
     .reduce((best, price) => (price.amount < best.amount ? price : best));
   return {
     total: Math.round(base + card.stay.price.amount),
+    shownLow: card.flight.price.low + card.stay.price.low,
+    shownHigh: card.flight.price.high + card.stay.price.high,
     cheapestTotal: Math.round(base + cheapest.amount),
     cheapestLow: card.flight.price.low + cheapest.low,
     cheapestHigh: card.flight.price.high + cheapest.high,

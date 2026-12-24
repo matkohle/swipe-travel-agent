@@ -35,7 +35,7 @@ export function DepartureQuestion({
     >
       <div>
         <p className="t-title-3">Where do you fly from?</p>
-        <p className="t-footnote t-secondary">For flight prices. You can skip this.</p>
+        <p className="t-footnote t-secondary">Then prices include the flight. You can add it later.</p>
       </div>
       <AirportPicker
         label="Departure city or airport code"

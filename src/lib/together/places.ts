@@ -87,13 +87,15 @@ export interface SharedPlace {
   hasFlight: boolean;
   /** The line on the card. */
   reason: string;
-  /** Says why there is no price, when there is none. */
-  noPrice?: string;
+  /** What the price covers, when there is no flight in it. */
+  stayOnly?: string;
 }
 
 export function sharedPlaces(places: string[], brief: TripBrief): SharedPlace[] {
   return buildPlaceCards(places, brief).map((card) => {
     const hasFlight = card.flight.originIata !== "";
+    const { nights } = card.stay;
+    const stay = `Estimate for ${TOGETHER_TRAVELERS} people: ${nights} ${nights === 1 ? "night" : "nights"}`;
     return {
       card,
       hasFlight,
@@ -101,10 +103,10 @@ export function sharedPlaces(places: string[], brief: TripBrief): SharedPlace[] 
       ...(hasFlight
         ? {}
         : {
-            noPrice:
+            stayOnly:
               card.destinationIata === brief.originIata
-                ? "You start here"
-                : "No price without your city",
+                ? `${stay}. You start here.`
+                : `${stay}, without the flight`,
           }),
     };
   });

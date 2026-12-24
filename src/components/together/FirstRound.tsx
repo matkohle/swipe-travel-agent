@@ -1,6 +1,7 @@
 "use client";
 
 import React, { useEffect, useState } from "react";
+import { formatDateRange } from "@/components/cardHelpers";
 import { DepartureQuestion } from "@/components/together/DepartureQuestion";
 import { useSheetFocus } from "@/components/useSheetFocus";
 import { SendLink } from "@/components/together/SendLink";
@@ -58,6 +59,8 @@ export function FirstRound({
       ? buildDeck({ city: brief.originCity, iata: brief.originIata, currency: brief.currency })
       : null
   );
+  /** Someone with a search first sees what this is and what it uses. */
+  const [hasStarted, setHasStarted] = useState(false);
   const [round, setRound] = useState<SharedRound | null>(null);
 
   // Each step inside takes the focus itself, so there is no first element here.
@@ -106,7 +109,7 @@ export function FirstRound({
             </button>
           </div>
         </TogetherScreen>
-      ) : deck && !isTooFew ? (
+      ) : deck && !isTooFew && hasStarted ? (
         <TogetherRound
           places={deck.places}
           onClose={onClose}
@@ -135,12 +138,38 @@ export function FirstRound({
                   Say yes or no to ten places, then send your friend a link. You both see
                   where you want to go.
                 </p>
-                <DepartureQuestion
-                  initial={null}
-                  submitLabel="Start swiping"
-                  skipLabel="Start without a city"
-                  onSubmit={(departure) => setDeck(buildDeck(departure))}
-                />
+                {deck ? (
+                  <div className="max-w-[480px] space-y-3">
+                    <p className="t-subhead font-semibold">
+                      From {deck.brief.originCity},{" "}
+                      {formatDateRange(
+                        deck.places[0].card.resolvedStartDate,
+                        deck.places[0].card.resolvedEndDate
+                      )}
+                      . Prices are for 2 people.
+                    </p>
+                    {brief.totalBudget !== undefined && (
+                      <p className="t-footnote">Your budget is not used here, and not in the link.</p>
+                    )}
+                    <button
+                      type="button"
+                      onClick={() => setHasStarted(true)}
+                      className="apple-btn apple-btn--prominent w-full"
+                    >
+                      Start swiping
+                    </button>
+                  </div>
+                ) : (
+                  <DepartureQuestion
+                    initial={null}
+                    submitLabel="Start swiping"
+                    skipLabel="Start without a city"
+                    onSubmit={(departure) => {
+                      setDeck(buildDeck(departure));
+                      setHasStarted(true);
+                    }}
+                  />
+                )}
               </>
             )}
           </div>
