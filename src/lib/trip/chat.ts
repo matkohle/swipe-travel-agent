@@ -255,7 +255,7 @@ async function describeChange(
   params: { turns: ChatTurn[]; keys: UserApiKeys; provider?: AIProviderChoice }
 ): Promise<string> {
   const missing = missingHotel
-    ? `"${missingHotel}" has no price for these dates, so the trip now has "${card.stay.name}" instead. Say this.`
+    ? `Drift found no price for "${missingHotel}" on these dates, so the trip now has "${card.stay.name}" instead. Say this.`
     : "";
   const answer = await askModel({
     ...params,
@@ -264,7 +264,7 @@ async function describeChange(
   }).catch(() => null);
   if (answer) return answer.reply;
   return missingHotel
-    ? `The dates are changed. ${missingHotel} has no price for them, so ${card.stay.name} is chosen for now.`
+    ? `The dates are changed. Drift found no price for ${missingHotel} on them, so ${card.stay.name} is chosen for now.`
     : "The dates are changed.";
 }
 
