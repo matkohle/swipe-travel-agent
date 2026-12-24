@@ -1,7 +1,7 @@
 import { z } from "zod";
 import { sanitizeExternalUrl } from "@/lib/booking/links";
 import { createQueue, createSharedCache, pause } from "@/lib/search/open/cache";
-import { callOpenTool, OpenServerError } from "@/lib/search/open/mcp";
+import { callOpenTool, isResting, OpenServerError } from "@/lib/search/open/mcp";
 import type { Currency } from "@/types/travel";
 
 /** Kiwi.com's own public server for assistants: https://www.kiwi.com/en/pages/mcp/ */
@@ -11,20 +11,20 @@ const TIMEOUT_MS = 15_000;
 const PATIENT_TIMEOUT_MS = 30_000;
 /**
  * The server often answers "Something went wrong" within half a second and succeeds a
- * moment later. Measured on 24 December 2026: 18 of 18 searches succeeded, after 1 to 14 tries
- * and up to 29 seconds. On a slow day one answer takes 6 to 12 seconds, some more than 15.
+ * moment later. Measured on 24 December 2026: for minutes every try succeeds, then only one
+ * every five to seven seconds, whatever is asked. Asking 86 times in 27 seconds brought four
+ * answers, asking 18 times brought four as well. So Drift asks calmly, and a good result
+ * must need few answers.
  */
-const TRIES = 30;
-/** Wait before the next try. Tests set it to nothing. */
-export const retryPace = { firstMs: 450, stepMs: 60, calmMs: 2_500, maxMs: 2_500, pausedMs: 2_500 };
-/** Failures come in phases. After this many tries, waiting helps more than asking. */
-const QUICK_TRIES = 10;
+const TRIES = 60;
+/** Wait before the next try, and between any two requests. Tests set it to nothing. */
+export const retryPace = { firstMs: 450, stepMs: 60, maxMs: 900, gapMs: 500, pausedMs: 2_500 };
 const PATIENCE_MS = 24_000;
-/** With more at a time each answer takes longer: 2 to 4 seconds with three, 11 to 13 with seven. */
 const PARALLEL_SEARCHES = 4;
 
 const SegmentSchema = z.object({
   from: z.string(),
+  fromCity: z.string().optional(),
   to: z.string(),
   toCity: z.string().optional(),
   toCountry: z.string().optional(),
@@ -63,6 +63,7 @@ export interface KiwiFlight {
 }
 
 export interface KiwiSearch {
+  /** An airport or city code, or several with commas between them. */
   from: string;
   to: string;
   /** ISO dates. */
@@ -73,6 +74,8 @@ export interface KiwiSearch {
   travelers: number;
   currency: Currency;
   nonstopOnly?: boolean;
+  /** Only the cheapest flight to each destination, instead of the cheapest of all. */
+  onePerCity?: boolean;
   /** How long to keep trying, even while the server is given a rest. */
   patienceMs?: number;
 }
@@ -80,6 +83,15 @@ export interface KiwiSearch {
 const cache = createSharedCache<KiwiFlight[]>();
 const queue = createQueue(PARALLEL_SEARCHES);
 export const clearKiwiCache = () => cache.clear();
+
+let nextTurnAt = 0;
+/** Keeps a distance between requests, whoever makes them. */
+async function takeTurn(): Promise<void> {
+  const now = Date.now();
+  const turnAt = Math.max(now, nextTurnAt);
+  nextTurnAt = turnAt + retryPace.gapMs;
+  if (turnAt > now) await pause(turnAt - now);
+}
 
 const toKiwiDate = (iso: string) => iso.split("-").reverse().join("/");
 
@@ -112,6 +124,7 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
       : {}),
     ...(search.returnDate ? { returnDate: toKiwiDate(search.returnDate) } : {}),
     ...(search.nonstopOnly ? { max_sector_stopovers: 0 } : {}),
+    ...(search.onePerCity ? { one_for_city: true } : {}),
     adults: search.travelers,
     currency: search.currency,
     // Connections the traveller would have to manage alone are never suggested silently.
@@ -126,11 +139,10 @@ export function searchKiwi(search: KiwiSearch): Promise<KiwiFlight[]> {
       const giveUpAt = Date.now() + (search.patienceMs ?? PATIENCE_MS);
       for (let attempt = 0; attempt < TRIES && Date.now() < giveUpAt; attempt += 1) {
         if (attempt > 0) {
-          const { firstMs, stepMs, calmMs, maxMs } = retryPace;
-          await pause(
-            Math.min(maxMs, attempt > QUICK_TRIES ? calmMs : firstMs + attempt * stepMs)
-          );
+          const { firstMs, stepMs, maxMs } = retryPace;
+          await pause(Math.min(maxMs, firstMs + attempt * stepMs));
         }
+        if (!isResting(KIWI_URL)) await takeTurn();
         try {
           const raw = await callOpenTool(KIWI_URL, "search-flight", args, timeoutMs);
           return readFlights(raw, search.currency).sort((a, b) => a.price - b.price);
