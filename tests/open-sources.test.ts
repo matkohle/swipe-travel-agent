@@ -137,6 +137,38 @@ describe("Kiwi.com", () => {
     assert.equal(calls, 6);
   });
 
+  test("greets a server without sessions once, not before every try", async () => {
+    const methods: string[] = [];
+    fakeFetch((_, init) => {
+      const { id, method } = bodyOf(init);
+      methods.push(method);
+      if (method !== "tools/call") return { status: 200, body: { id, result: {} } };
+      const isLate = methods.filter((name) => name === "tools/call").length > 4;
+      return {
+        status: 200,
+        body: { id, result: { structuredContent: isLate ? { currency: "EUR", itineraries: [nonstop] } : { error: "Something went wrong." } } },
+      };
+    });
+    await Promise.all([searchKiwi(search), searchKiwi({ ...search, from: "BER" })]);
+    assert.equal(methods.filter((name) => name === "initialize").length, 1);
+    assert.equal(methods.filter((name) => name === "notifications/initialized").length, 1);
+  });
+
+  test("a limit is respected by everybody and named as the reason", async () => {
+    let calls = 0;
+    fakeFetch((_, init) => {
+      const { id, method } = bodyOf(init);
+      if (method !== "tools/call") return { status: 200, body: { id, result: {} } };
+      calls += 1;
+      return { status: 429, body: {} };
+    });
+    const isLimit = (error: Error) => "reason" in error && error.reason === "limited";
+    await assert.rejects(searchKiwi(search), isLimit);
+    assert.equal(calls, 1);
+    await assert.rejects(searchKiwi({ ...search, from: "BER" }));
+    assert.equal(calls, 1, "nobody asks while the server rests");
+  });
+
   test("prices in another currency than asked for are not used", async () => {
     fakeServers(() => ({ currency: "USD", itineraries: [nonstop] }));
     await assert.rejects(searchKiwi(search));
@@ -370,7 +402,10 @@ describe("AI", () => {
   const EMPTY = "an empty answer";
 
   /** Plays DeepSeek and the public servers. */
-  function fakeAi(answers: unknown[], tools: (tool: string) => unknown = () => ({})) {
+  function fakeAi(
+    answers: unknown[],
+    tools: (tool: string, args: Record<string, unknown>) => unknown = () => ({})
+  ) {
     const prompts: string[] = [];
     fakeFetch((url, init) => {
       if (url.host === "api.deepseek.com") {
@@ -387,7 +422,7 @@ describe("AI", () => {
       }
       const { id, method, params } = bodyOf(init);
       if (method !== "tools/call") return { status: 200, body: { id, result: {} } };
-      return { status: 200, body: { id, result: { structuredContent: tools(params.name) } } };
+      return { status: 200, body: { id, result: { structuredContent: tools(params.name, params.arguments) } } };
     });
     return prompts;
   }
@@ -441,15 +476,13 @@ describe("AI", () => {
   const ask = (text: string) => chatAboutTrip({ card, keys, turns: [{ role: "user", text }] });
 
   test("after a change of dates the reply is written from the result", async () => {
-    let isLater = false;
+    const oldEnd = card.resolvedEndDate;
     const prompts = fakeAi(
       [{ lookUp: { hotels: {} } }, nextDates, { reply: "Best has no price then, so it is Other." }],
-      (tool) => {
-        if (tool === "search-flight") {
-          isLater = true;
-          return { currency: "EUR", itineraries: [] };
-        }
-        return { accommodations: [isLater ? hotel("Other", "€300", "8.0") : hotel("Best", "€700", "9.6")] };
+      (tool, args) => {
+        if (tool === "search-flight") return { currency: "EUR", itineraries: [] };
+        const isOldStay = JSON.stringify(args).includes(oldEnd);
+        return { accommodations: [isOldStay ? hotel("Best", "€700", "9.6") : hotel("Other", "€300", "8.0")] };
       }
     );
     const answer = await ask("Take the best and make it two nights");

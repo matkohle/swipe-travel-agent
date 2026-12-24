@@ -50,9 +50,11 @@ export async function POST(request: Request) {
         }
         send({
           error:
-            error instanceof OpenServerError
-              ? "Kiwi.com is not answering right now. Please try again in a minute."
-              : "Could not compare layovers.",
+            !(error instanceof OpenServerError)
+              ? "Could not compare layovers."
+              : error.reason === "limited"
+                ? "Kiwi.com wants Drift to ask less often. Please try again in a few minutes."
+                : "Kiwi.com is not answering right now. Please try again in a minute.",
         });
       }
       try {
