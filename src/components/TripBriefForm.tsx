@@ -4,6 +4,8 @@ import React, { useEffect, useId, useState } from "react";
 import { Check, X } from "lucide-react";
 import { AirportPicker } from "@/components/AirportPicker";
 import { ExactDates } from "@/components/ExactDates";
+import { OnlyNewSwitch } from "@/components/OnlyNewSwitch";
+import { useSheetFocus } from "@/components/useSheetFocus";
 import { StepperRow } from "@/components/StepperRow";
 import {
   DEFAULT_WINDOW,
@@ -25,7 +27,9 @@ import {
 
 interface TripBriefFormProps {
   initialBrief: TripBrief;
-  onSubmit: (brief: TripBrief) => void | Promise<void>;
+  initialOnlyNew: boolean;
+  hasMarkedCountries: boolean;
+  onSubmit: (brief: TripBrief, onlyNew: boolean) => void | Promise<void>;
   onClose: () => void;
   onOpenStopover: () => void;
 }
@@ -43,10 +47,13 @@ function Section({ title, children }: { title: string; children: React.ReactNode
 }
 
 function Chip({
+  label,
   isActive,
   onClick,
   children,
 }: {
+  /** The full words, where the chip shows short ones. */
+  label?: string;
   isActive: boolean;
   onClick: () => void;
   children: React.ReactNode;
@@ -54,6 +61,7 @@ function Chip({
   return (
     <button
       type="button"
+      aria-label={label}
       aria-pressed={isActive}
       onClick={onClick}
       className="inline-flex min-h-[44px] items-center gap-1.5 rounded-[var(--radius-sm)] px-3.5 t-subhead font-medium cursor-pointer"
@@ -71,12 +79,16 @@ function Chip({
 /** Everything about a search in one sheet. Only the start flow's three questions matter. */
 export function TripBriefForm({
   initialBrief,
+  initialOnlyNew,
+  hasMarkedCountries,
   onSubmit,
   onClose,
   onOpenStopover,
 }: TripBriefFormProps) {
   const id = useId();
+  const closeRef = useSheetFocus<HTMLButtonElement>();
   const [draft, setDraft] = useState<TripBrief>(initialBrief);
+  const [onlyNew, setOnlyNew] = useState(initialOnlyNew);
   const [budgetText, setBudgetText] = useState(String(initialBrief.totalBudget ?? ""));
   const change = (changes: Partial<TripBrief>) =>
     setDraft((prev) => ({ ...prev, ...changes }));
@@ -118,7 +130,7 @@ export function TripBriefForm({
     const unclearCity = document.querySelector<HTMLElement>("[data-unresolved]");
     if (unclearCity) return unclearCity.focus();
     if (hasDateProblem || hasBudgetProblem) return;
-    void onSubmit({ ...draft, totalBudget });
+    void onSubmit({ ...draft, totalBudget }, onlyNew);
   };
 
   return (
@@ -142,7 +154,7 @@ export function TripBriefForm({
           <button
             type="button"
             onClick={onClose}
-            autoFocus
+            ref={closeRef}
             aria-label="Close without changes"
             className="flex h-[48px] w-[48px] items-center justify-center -outline-offset-4 cursor-pointer"
           >
@@ -166,12 +178,13 @@ export function TripBriefForm({
               {windows.map((option) => (
                 <Chip
                   key={option}
+                  label={option}
                   isActive={!isExact && draft.flexibleWindow === option}
                   onClick={() =>
                     change({ timeframeMode: "flexible", flexibleWindow: option })
                   }
                 >
-                  {option === DEFAULT_WINDOW ? "Next 3 months" : option}
+                  {option === DEFAULT_WINDOW ? "Next 3 months" : option.slice(0, 3)}
                 </Chip>
               ))}
               <Chip
@@ -295,6 +308,8 @@ export function TripBriefForm({
               ))}
             </div>
           </Section>
+
+          <OnlyNewSwitch isOn={onlyNew} onChange={setOnlyNew} hasMarked={hasMarkedCountries} />
 
           <div className="flex items-center justify-between gap-4">
             <div>

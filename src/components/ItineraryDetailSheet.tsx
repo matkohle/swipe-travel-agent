@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useEffect, useId, useLayoutEffect, useMemo, useRef, useState } from "react";
+import React, { useEffect, useId, useMemo, useState } from "react";
 import {
   Award,
   BedDouble,
@@ -23,8 +23,9 @@ import {
   type UserApiKeys,
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
+import { useSheetFocus } from "@/components/useSheetFocus";
 import { PlaceName } from "@/components/PlaceName";
-import { PlacePhoto } from "@/components/PlacePhoto";
+import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
 import { placeColor } from "@/lib/constants/images";
 import { formatPrice } from "@/lib/pricing/price";
 import {
@@ -52,6 +53,10 @@ interface ItineraryDetailSheetProps {
   onPass?: (card: ItineraryCard) => void;
   onSave?: (card: ItineraryCard) => void;
   onRemove?: (card: ItineraryCard) => void;
+  /** No prices with a flight in them, for someone who did not say where from. */
+  hideFlight?: boolean;
+  /** Buttons of its own in place of the usual ones, given the trip as chosen. */
+  footer?: (chosen: ItineraryCard) => React.ReactNode;
 }
 
 const nameSize = (width: number) => (width > 600 ? 112 : 80);
@@ -65,20 +70,12 @@ export function ItineraryDetailSheet({
   onPass,
   onSave,
   onRemove,
+  hideFlight = false,
+  footer,
 }: ItineraryDetailSheetProps) {
   const titleId = useId();
   const isOpen = card !== null;
-  const closeRef = useRef<HTMLButtonElement>(null);
-
-  // Closing puts the focus back on what opened the details.
-  useLayoutEffect(() => {
-    if (!isOpen) return;
-    const opener = document.activeElement;
-    closeRef.current?.focus();
-    return () => {
-      if (opener instanceof HTMLElement && opener.isConnected) opener.focus();
-    };
-  }, [isOpen]);
+  const closeRef = useSheetFocus<HTMLButtonElement>(isOpen);
   const [failedLogoUrl, setFailedLogoUrl] = useState<string | null>(null);
   const [failedStayPhotos, setFailedStayPhotos] = useState<
     Record<string, boolean>
@@ -200,64 +197,83 @@ export function ItineraryDetailSheet({
         className="relative z-10 flex w-full max-w-[720px] max-h-[94dvh] flex-col overflow-hidden"
         style={{ background: "var(--bg-grouped)", color: "var(--label)" }}
       >
+        <div
+          className="place flex shrink-0 items-center justify-between gap-3 pl-4 pr-1"
+          style={{ "--place": placeColor(card) } as React.CSSProperties}
+        >
+          <p className="min-w-0 truncate t-subhead font-semibold">
+            {card.destinationCountry},{" "}
+            {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)}
+          </p>
+          <button
+            type="button"
+            onClick={onClose}
+            ref={closeRef}
+            aria-label="Close trip details"
+            className="flex h-[48px] w-[48px] shrink-0 items-center justify-center -outline-offset-4 cursor-pointer"
+          >
+            <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
+          </button>
+        </div>
         <div className="flex-1 overflow-y-auto pb-5">
           <div
             className="place"
             style={{ "--place": placeColor(card) } as React.CSSProperties}
           >
-            <div className="flex items-center justify-between gap-3 pl-4 pr-1">
-              <p className="min-w-0 truncate t-subhead font-semibold">
-                {card.destinationCountry},{" "}
-                {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)}
-              </p>
-              <button
-                type="button"
-                onClick={onClose}
-                ref={closeRef}
-                aria-label="Close trip details"
-                className="flex h-[48px] w-[48px] shrink-0 items-center justify-center -outline-offset-4 cursor-pointer"
-              >
-                <X className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
-              </button>
-            </div>
             <PlacePhoto card={card} width={1280} className="aspect-[16/9] w-full" />
+            <PhotoCredit card={card} />
             <div className="px-4 pb-4 pt-3">
               <PlaceName id={titleId} name={card.destinationCity} maxSize={nameSize} />
               <p className="mt-1 t-body font-medium">{card.tagline}</p>
 
-              <p className="mt-4 t-title-1 tabular-nums">{ranges.exclRangeLabel}</p>
-              <p className="t-footnote t-secondary">{describeCardPrice(card)}</p>
-              {hasActivities && (
-                <p className="t-footnote t-secondary tabular-nums">
-                  {ranges.inclRangeLabel} with everything in the day plan
-                </p>
-              )}
-              {stayOptions.length > 1 && !isEstimatedStay && (
-                <p className="t-footnote t-secondary tabular-nums">
-                  With the stay chosen below:{" "}
-                  {formatMoney(selectedExclTotal, card.currency)}
-                </p>
-              )}
-              {budgetFit && (
-                <p className="mt-1 t-subhead font-semibold tabular-nums">
-                  With the stay chosen below: {budgetFit}.
-                  {cheapestFit !== budgetFit && ` With the cheapest one: ${cheapestFit}.`}
-                </p>
+              {hideFlight ? (
+                <>
+                  <p className="mt-4 t-title-1 tabular-nums">{formatPrice(selectedStay.price)}</p>
+                  <p className="t-footnote t-secondary">
+                    Estimate for {card.stay.nights}{" "}
+                    {card.stay.nights === 1 ? "night" : "nights"}. The flight is missing, as
+                    Drift does not know where you start.
+                  </p>
+                </>
+              ) : (
+                <>
+                  <p className="mt-4 t-title-1 tabular-nums">{ranges.exclRangeLabel}</p>
+                  <p className="t-footnote t-secondary">{describeCardPrice(card)}</p>
+                  {hasActivities && (
+                    <p className="t-footnote t-secondary tabular-nums">
+                      {ranges.inclRangeLabel} with the things to do in the day plan
+                    </p>
+                  )}
+                  {stayOptions.length > 1 && !isEstimatedStay && (
+                    <p className="t-footnote t-secondary tabular-nums">
+                      With the stay chosen below:{" "}
+                      {formatMoney(selectedExclTotal, card.currency)}
+                    </p>
+                  )}
+                  {budgetFit && (
+                    <p className="mt-1 t-subhead font-semibold tabular-nums">
+                      With the stay chosen below: {budgetFit}.
+                      {cheapestFit !== budgetFit && ` With the cheapest one: ${cheapestFit}.`}
+                    </p>
+                  )}
+                </>
               )}
             </div>
           </div>
 
           <div className="space-y-5 px-4 pt-5">
           <dl className="space-y-4">
-            <div>
-              <dt className="t-title-3">Why this one</dt>
-              <dd className="t-body">
-                {card.whyThisFits}
-                {card.isWildcard && card.wildcardReason
-                  ? ` ${card.wildcardReason}`
-                  : ""}
-              </dd>
-            </div>
+            {!hideFlight && (
+              <div>
+                <dt className="t-title-3">Why this one</dt>
+                <dd className="t-body">
+                  {card.whyThisFits}
+                  {card.isWildcard && card.wildcardReason
+                    ? ` ${card.wildcardReason}`
+                    : ""}
+                </dd>
+              </div>
+            )}
             <div>
               <dt className="t-title-3">The catch</dt>
               <dd className="t-body">{card.honestTradeOff}</dd>
@@ -269,116 +285,118 @@ export function ItineraryDetailSheet({
           </dl>
 
           {/* Bookable Flight Card */}
-          <section
-            aria-labelledby={`${titleId}-flight`}
-            className="apple-card p-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {card.flight.airlineLogoUrl &&
-                failedLogoUrl !== card.flight.airlineLogoUrl ? (
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] p-1"
-                    style={{
-                      background: "#ffffff",
-                      border: "1px solid var(--separator)",
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- airline logo with fallback */}
-                    <img
-                      src={card.flight.airlineLogoUrl}
-                      alt={card.flight.airline}
-                      onError={() =>
-                        setFailedLogoUrl(card.flight.airlineLogoUrl ?? null)
-                      }
-                      className="h-full w-full object-contain"
-                    />
-                  </span>
-                ) : (
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
-                    style={{
-                      background: "var(--fill-2)",
-                      color: "var(--accent-text)",
-                    }}
-                  >
-                    <Plane
-                      className="h-4.5 w-4.5"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 id={`${titleId}-flight`} className="t-headline truncate">
+          {!hideFlight && (
+            <section
+              aria-labelledby={`${titleId}-flight`}
+              className="apple-card p-4 space-y-3"
+            >
+              <div className="flex items-start justify-between gap-3">
+                <div className="flex items-center gap-2.5 min-w-0">
+                  {card.flight.airlineLogoUrl &&
+                  failedLogoUrl !== card.flight.airlineLogoUrl ? (
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[var(--radius-sm)] p-1"
+                      style={{
+                        background: "#ffffff",
+                        border: "1px solid var(--separator)",
+                      }}
+                    >
+                      {/* eslint-disable-next-line @next/next/no-img-element -- airline logo with fallback */}
+                      <img
+                        src={card.flight.airlineLogoUrl}
+                        alt={card.flight.airline}
+                        onError={() =>
+                          setFailedLogoUrl(card.flight.airlineLogoUrl ?? null)
+                        }
+                        className="h-full w-full object-contain"
+                      />
+                    </span>
+                  ) : (
+                    <span
+                      className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[var(--radius-sm)]"
+                      style={{
+                        background: "var(--fill-2)",
+                        color: "var(--accent-text)",
+                      }}
+                    >
+                      <Plane
+                        className="h-4.5 w-4.5"
+                        strokeWidth={2}
+                        aria-hidden="true"
+                      />
+                    </span>
+                  )}
+                  <div className="min-w-0">
+                    <div className="flex flex-wrap items-center gap-2">
+                      <h3 id={`${titleId}-flight`} className="t-headline truncate">
+                        {isLiveFlight
+                          ? [card.flight.airline, card.flight.flightNumber]
+                              .filter(Boolean)
+                              .join(" ")
+                          : "Flight"}
+                      </h3>
+                      {isLiveFlight && (
+                        <span
+                          className="rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
+                          style={{
+                            background: "var(--fill-2)",
+                            color: "var(--green-text)",
+                          }}
+                        >
+                          Live fare
+                        </span>
+                      )}
+                    </div>
+                    <p className="t-footnote t-secondary">
+                      {card.flight.originIata} → {card.flight.destinationIata},{" "}
                       {isLiveFlight
-                        ? [card.flight.airline, card.flight.flightNumber]
-                            .filter(Boolean)
-                            .join(" ")
-                        : "Flight"}
-                    </h3>
-                    {isLiveFlight && (
-                      <span
-                        className="rounded-[var(--radius-sm)] px-2 py-0.5 t-caption-2 font-semibold"
-                        style={{
-                          background: "var(--fill-2)",
-                          color: "var(--green-text)",
-                        }}
-                      >
-                        Live fare
-                      </span>
-                    )}
+                        ? `${formatFlightStopsLabel(card.flight.stops)}, ${card.flight.durationText}`
+                        : card.flight.durationText}
+                    </p>
                   </div>
-                  <p className="t-footnote t-secondary">
-                    {card.flight.originIata} → {card.flight.destinationIata},{" "}
+                </div>
+                <div className="text-right shrink-0">
+                  <div className="t-headline tabular-nums">
+                    {formatPrice(card.flight.price)}
+                  </div>
+                  <div className="t-caption-2 t-secondary">
                     {isLiveFlight
-                      ? `${formatFlightStopsLabel(card.flight.stops)}, ${card.flight.durationText}`
-                      : card.flight.durationText}
-                  </p>
+                      ? "live round-trip"
+                      : "estimated round-trip"}
+                  </div>
                 </div>
               </div>
-              <div className="text-right shrink-0">
-                <div className="t-headline tabular-nums">
-                  {formatPrice(card.flight.price)}
+
+              {isLiveFlight && (card.flight.departureTime || card.flight.arrivalTime) && (
+                <div
+                  className="rounded-[var(--radius-sm)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 t-subhead font-semibold tabular-nums"
+                  style={{ background: "var(--bg-grouped)" }}
+                >
+                  <span>
+                    {card.flight.departureTime || "—"}{" "}
+                    {card.flight.originIata} → {card.flight.arrivalTime || "—"}{" "}
+                    {card.flight.destinationIata}
+                  </span>
+                  <span className="t-caption-1 font-normal t-secondary">
+                    {card.flight.departureDate} – {card.flight.returnDate}
+                  </span>
                 </div>
-                <div className="t-caption-2 t-secondary">
-                  {isLiveFlight
-                    ? "live round-trip"
-                    : "estimated round-trip"}
-                </div>
+              )}
+
+              <div className="t-caption-1 t-secondary">
+                {formatDateRange(card.flight.departureDate, card.flight.returnDate)} ·{" "}
+                {formatPriceSource(card.flight.price)}
               </div>
-            </div>
 
-            {isLiveFlight && (card.flight.departureTime || card.flight.arrivalTime) && (
-              <div
-                className="rounded-[var(--radius-sm)] px-3 py-2 flex flex-wrap items-center justify-between gap-2 t-subhead font-semibold tabular-nums"
-                style={{ background: "var(--bg-grouped)" }}
-              >
-                <span>
-                  {card.flight.departureTime || "—"}{" "}
-                  {card.flight.originIata} → {card.flight.arrivalTime || "—"}{" "}
-                  {card.flight.destinationIata}
-                </span>
-                <span className="t-caption-1 font-normal t-secondary">
-                  {card.flight.departureDate} – {card.flight.returnDate}
-                </span>
-              </div>
-            )}
-
-            <div className="t-caption-1 t-secondary">
-              {formatDateRange(card.flight.departureDate, card.flight.returnDate)} ·{" "}
-              {formatPriceSource(card.flight.price)}
-            </div>
-
-            <FlightBookingActions
-              key={card.id}
-              apiKeys={apiKeys}
-              currency={card.flight.price.currency}
-              lookup={canLookUpFares ? card.flight.bookingLookup : undefined}
-              searchLink={singleFlightLink}
-            />
-          </section>
+              <FlightBookingActions
+                key={card.id}
+                apiKeys={apiKeys}
+                currency={card.flight.price.currency}
+                lookup={canLookUpFares ? card.flight.bookingLookup : undefined}
+                searchLink={singleFlightLink}
+              />
+            </section>
+          )}
 
           {/* Bookable Stay Picker (3 Options) & Single Booking Link */}
           <section
@@ -458,12 +476,12 @@ export function ItineraryDetailSheet({
                                 </span>
                               )}
                           </div>
-                          <div className="t-subhead font-semibold truncate">
+                          <div className="t-subhead font-semibold">
                             {option.comfortLevel
                               ? option.neighborhood
                               : option.name}
                           </div>
-                          <div className="t-caption-2 t-secondary truncate">
+                          <div className="t-caption-2 t-secondary">
                             {describeStay(option)}
                           </div>
                         </div>
@@ -869,7 +887,9 @@ export function ItineraryDetailSheet({
             paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
           }}
         >
-          {source !== "saved" ? (
+          {footer ? (
+            footer(updatedCardForSelection)
+          ) : source !== "saved" ? (
             <>
               <button
                 type="button"

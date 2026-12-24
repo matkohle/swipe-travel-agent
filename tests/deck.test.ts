@@ -4,7 +4,7 @@ import { getBudgetFit, formatItinerarySummaryText } from "@/components/cardHelpe
 import { buildItineraryPrompt, parseRawModelItineraries } from "@/lib/ai/prompts";
 import { photoAtWidth } from "@/lib/constants/images";
 import { generateOfflineBatch } from "@/lib/demo/offlineData";
-import { applyDislikeReason, forgetPasses, recordSwipe } from "@/lib/preferences/engine";
+import { applyDislikeReason, computeTasteInsights, forgetPasses, recordSwipe } from "@/lib/preferences/engine";
 import { nearbyAirports } from "@/lib/preferences/nearbyAirports";
 import { isBeachSeason } from "@/lib/preferences/beachSeason";
 import { getTripReason } from "@/lib/preferences/reason";
@@ -31,10 +31,10 @@ import {
 const brief: TripBrief = {
   ...DEFAULT_TRIP_BRIEF,
   timeframeMode: "exact",
-  startDate: "2027-05-13",
-  endDate: "2027-05-18",
+  startDate: "2027-06-10",
+  endDate: "2027-06-15",
 };
-const search = (changes: Partial<TripBrief> = {}, count = 30) =>
+const search = (changes: Partial<TripBrief> = {}, count = 100) =>
   generateOfflineBatch({
     brief: { ...brief, ...changes },
     excludeDestinations: [],
@@ -52,6 +52,7 @@ const reasonOf = (
     cost: getTripCost(card),
     route: { originIata: "MUC", destinationIata: card.destinationIata },
     startDate: card.resolvedStartDate,
+    nights: card.stay.nights,
     brief: { ...brief, ...changes },
     taste,
   });
@@ -94,17 +95,16 @@ describe("without a budget", () => {
       assert.ok(ItineraryCardSchema.safeParse(card).success);
       assert.ok(!("budgetDelta" in card));
       assert.equal(getBudgetFit(card), null);
-      assert.doesNotMatch(
-        `${reasonOf(card)} ${card.whyThisFits} ${formatItinerarySummaryText(card)}`,
-        /(over|under|on|your|fits) [^.]*budget\b|undefined|NaN/i
-      );
+      const said = `${reasonOf(card)} ${card.whyThisFits} ${formatItinerarySummaryText(card)}`;
+      assert.doesNotMatch(said, /(over|under|on|your|fits) [^.]*budget\b|undefined/i);
+      assert.doesNotMatch(said, /NaN/); // NAN is an airport
     }
   });
 
   test("the prompt for an AI model has no amount", () => {
     const { systemInstruction, userPrompt } = buildItineraryPrompt(
       { brief, excludeDestinations: [], count: 3, batchIndex: 0 },
-      { startDate: "2027-05-13", endDate: "2027-05-18", durationDays: 5 }
+      { startDate: "2027-06-10", endDate: "2027-06-15", durationDays: 5 }
     );
     assert.doesNotMatch(systemInstruction + userPrompt, /undefined/);
     assert.match(userPrompt, /Budget Ceiling: none given/);
@@ -191,7 +191,7 @@ describe("the one reason on a card", () => {
   const split = cardFor("SPU");
 
   test("names the wish it meets, and says when it does not", () => {
-    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^The beach you asked for\. About \dh \d\dm in the air from Munich\.$/);
+    assert.match(reasonOf(split, { tripKinds: ["beach"] }), /^The beach you asked for\. About \dh \d\dm in the air from Munich\. June is one of its good months\.$/);
     assert.match(reasonOf(split, { tripKinds: ["shopping"] }), /^Not what you asked for, but good for /);
   });
 
@@ -243,10 +243,14 @@ describe("start flow", () => {
     assert.equal(iatas("Antarctica/Troll").length, 6);
   });
 
-  test("offers soon and the next four months, across the new year", () => {
-    assert.deepEqual(getTravelWindows(new Date(2026, 10, 30)), [
-      "Next 3 months", "December", "January", "February", "March",
-    ]);
+  test("offers soon and each coming month once, across the new year", () => {
+    const windows = getTravelWindows(new Date(2026, 10, 30));
+    assert.deepEqual(windows.slice(0, 4), ["Next 3 months", "December", "January", "February"]);
+    assert.equal(windows.at(-1), "October");
+    assert.equal(new Set(windows).size, 12);
+    for (const day of [28, 29, 30, 31]) {
+      assert.equal(getTravelWindows(new Date(2027, 0, day))[1], "February");
+    }
   });
 
   test("explains unusable dates", () => {
@@ -281,9 +285,24 @@ describe("beach season", () => {
 
   test("in winter, warm beaches come first and cold ones say so", () => {
     const cards = search(inMonth("01")).itineraries;
-    assert.equal(cards[0].destinationIata, "SYD");
+    assert.ok(kindsOf(cards[0]).includes("beach"));
+    assert.equal(isBeachSeason(cards[0].destinationIata, "2027-01-10"), true);
     const barcelona = cards.find((card) => card.destinationIata === "BCN")!;
     assert.match(barcelona.whyThisFits, /too cold to swim in January/);
+  });
+
+  test("a winter party search does not start with summer islands", () => {
+    const party = { ...inMonth("01"), tripKinds: ["party" as const], totalBudget: 350, travelers: 1 };
+    const cards = search(party).itineraries;
+    const split = cards.findIndex((card) => card.destinationIata === "SPU");
+    const berlin = cards.findIndex((card) => card.destinationIata === "BER");
+    assert.ok(berlin < split, `Berlin ${berlin}, Split ${split}`);
+    assert.match(cards[split].whyThisFits, /good months/);
+    const summer = search({ tripKinds: ["party"] }).itineraries;
+    assert.doesNotMatch(
+      summer.find((card) => card.destinationIata === "SPU")!.whyThisFits,
+      /not one of|Outside/
+    );
   });
 
   test("in summer nothing is called too cold in Europe", () => {
@@ -295,7 +314,7 @@ describe("beach season", () => {
 
   test("a cold beach is not given as a reason when it was not asked for", () => {
     for (const card of search({ ...inMonth("01"), tripKinds: [] }).itineraries) {
-      if (card.destinationIata === "SYD") continue;
+      if (isBeachSeason(card.destinationIata, "2027-01-10")) continue;
       assert.doesNotMatch(card.whyThisFits, /beach/);
     }
   });
@@ -417,11 +436,12 @@ test("cities are found by their German name", () => {
   assert.equal(searchAirports("qqq").length, 0);
 });
 
-test("a beach a day's journey away is not the first idea for four nights", () => {
-  const cards = (endDate: string) =>
-    search({ startDate: "2027-01-13", endDate, tripKinds: ["beach"] }).itineraries;
-  assert.notEqual(cards("2027-01-17")[0].destinationIata, "SYD");
-  assert.equal(cards("2027-01-23")[0].destinationIata, "SYD");
+test("a beach a day's journey away is not an early idea for four nights", () => {
+  const rank = (endDate: string) =>
+    search({ startDate: "2027-01-13", endDate, tripKinds: ["beach"] }).itineraries.findIndex(
+      (card) => card.destinationIata === "SYD"
+    );
+  assert.ok(rank("2027-01-23") < rank("2027-01-17"));
 });
 
 test("a flexible trip of two nights starts on a Friday", () => {
@@ -441,4 +461,89 @@ test("a new search brings passed places back, but not those already visited", ()
   assert.equal(next.excludedDestinations.length, 1);
   assert.match(next.excludedDestinations[0], new RegExp(second.destinationIata));
   assert.deepEqual(next.styleScores, taste.styleScores);
+});
+
+describe("long flights for short trips", () => {
+  const from = (iata: string, city: string, changes: Partial<TripBrief> = {}) =>
+    search({
+      originIata: iata,
+      originCity: city,
+      startDate: "2027-01-14",
+      endDate: "2027-01-18",
+      ...changes,
+    }).itineraries;
+  const hours = (card: ItineraryCard) => Number(/about (\d+)h/.exec(card.flight.durationText)?.[1] ?? 0);
+
+  test("come after everything closer, and say so", () => {
+    for (const cards of [from("MUC", "Munich"), from("PVG", "Shanghai", { tripKinds: ["party"] })]) {
+      const early = cards.slice(0, 5);
+      assert.ok(early.every((card) => hours(card) < 8), early.map((card) => card.destinationCity).join());
+    }
+    const sydney = from("MUC", "Munich").find((card) => card.destinationIata === "SYD")!;
+    assert.match(
+      reasonOf(sydney, { originIata: "MUC", originCity: "Munich" }),
+      /each way is a lot for 4 nights/
+    );
+    assert.match(sydney.honestTradeOff, /The flight is long for 4 nights/);
+    assert.match(sydney.flight.durationText, /plus any stops/);
+  });
+
+  test("are no surprise either", () => {
+    const { itineraries } = search({ startDate: "2027-01-14", endDate: "2027-01-18" }, 5);
+    assert.ok(itineraries.every((card) => hours(card) < 8));
+  });
+
+  test("are fine with enough nights", () => {
+    const sydney = from("MUC", "Munich", { endDate: "2027-01-28" }).find(
+      (card) => card.destinationIata === "SYD"
+    )!;
+    assert.doesNotMatch(sydney.whyThisFits + sydney.honestTradeOff, /a lot for|is long for/);
+  });
+});
+
+test("the day of the flight home has no evening and no long outing", () => {
+  for (const endDate of ["2027-06-12", "2027-06-13", "2027-06-14", "2027-06-20"]) {
+    for (const card of search({ endDate }).itineraries) {
+      const home = card.stay.nights + 1;
+      for (const { day, timeOfDay, durationText, title } of card.activities) {
+        assert.ok(day <= home, `${card.destinationCity}: ${title}`);
+        if (day < home) continue;
+        const isLong = parseFloat(durationText) >= (timeOfDay === "Afternoon" ? 4 : 5);
+        assert.ok(timeOfDay !== "Evening" && !isLong, `${card.destinationCity}: ${title}`);
+      }
+      assert.ok(card.dayByDay.every(({ day, lastDay }) => (lastDay ?? day) <= home));
+    }
+  }
+});
+
+test("a budget above the shown price is mentioned on the card", () => {
+  assert.match(reasonOf(cardFor("PRG"), { totalBudget: 9000 }), /Fits your €9,000\.$/);
+});
+
+test("a few passes are not called a dislike", () => {
+  const { itineraries } = search({ tripKinds: ["beach"] });
+  const passed = (count: number) =>
+    itineraries
+      .slice(0, count)
+      .reduce((taste, card) => recordSwipe(taste, card, "pass"), createInitialTasteProfile());
+  assert.deepEqual(computeTasteInsights(passed(5)).avoided, []);
+  assert.ok(computeTasteInsights(passed(12)).avoided.length > 0);
+});
+
+test("cards of one search do not all start the same", () => {
+  const cards = search({ tripKinds: ["beach"] }).itineraries.slice(0, 8);
+  const reasons = cards.map((card) =>
+    getTripReason({
+      kinds: kindsOf(card),
+      styles: card.styles,
+      cost: getTripCost(card),
+      route: { originIata: "MUC", destinationIata: card.destinationIata },
+      startDate: card.resolvedStartDate,
+      nights: card.stay.nights,
+      tagline: card.tagline,
+      brief: { ...brief, tripKinds: ["beach"] },
+    })
+  );
+  assert.equal(new Set(reasons).size, reasons.length);
+  assert.ok(reasons.every((reason) => !/asked for/.test(reason)));
 });

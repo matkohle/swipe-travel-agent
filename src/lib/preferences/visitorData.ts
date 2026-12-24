@@ -2,12 +2,15 @@ import { mergeTasteProfiles } from "@/lib/preferences/engine";
 import {
   deleteUserData,
   getScopedStorageKey,
+  hasStoredBeenThere,
   hasStoredTripBrief,
+  loadBeenThere,
   loadOnboarded,
   loadSavedTrips,
   loadTasteProfile,
   loadTripBrief,
   readStoredJson,
+  saveBeenThere,
   saveOnboarded,
   saveSavedTrips,
   saveTasteProfile,
@@ -23,13 +26,18 @@ import type { ItineraryCard } from "@/types/travel";
  */
 
 /** What a visitor left in this browser that the account could take over. Null if nothing. */
-export function findVisitorData(email: string): { tripCount: number } | null {
+export function findVisitorData(
+  email: string
+): { tripCount: number; hasCountries?: boolean } | null {
   const tripCount = loadSavedTrips().length;
+  const known = loadBeenThere(email).countries;
+  const hasCountries = loadBeenThere().countries.some((code) => !known.includes(code));
   const hasNews =
+    hasCountries ||
     tripCount > 0 ||
     loadTasteProfile().totalSwipes > 0 ||
     (hasStoredTripBrief() && !hasStoredTripBrief(email));
-  return hasNews ? { tripCount } : null;
+  return hasNews ? { tripCount, ...(hasCountries ? { hasCountries } : {}) } : null;
 }
 
 function isSameTrip(a: ItineraryCard, b: ItineraryCard): boolean {
@@ -54,6 +62,20 @@ function joinTrips(
   return [...added, ...accountTrips];
 }
 
+/** Every marked country counts. The account's own switch wins. */
+function moveBeenThere(email: string): boolean {
+  if (!hasStoredBeenThere()) return true;
+  const account = loadBeenThere(email);
+  const visitor = loadBeenThere();
+  return saveBeenThere(
+    {
+      countries: [...account.countries, ...visitor.countries],
+      onlyNew: hasStoredBeenThere(email) ? account.onlyNew : visitor.onlyNew,
+    },
+    email
+  );
+}
+
 /**
  * Moves the visitor's trips and taste into an account. The account's own trip
  * settings win. Returns false, with the visitor's data untouched, if the browser
@@ -62,6 +84,7 @@ function joinTrips(
 export function moveVisitorDataToAccount(email: string): boolean {
   const isStored =
     saveSavedTrips(joinTrips(loadSavedTrips(email), loadSavedTrips()), email) &&
+    moveBeenThere(email) &&
     (hasStoredTripBrief(email) ||
       !hasStoredTripBrief() ||
       (saveTripBrief(loadTripBrief(), email) &&

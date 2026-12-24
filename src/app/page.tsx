@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useState } from "react";
+import React, { useEffect, useState } from "react";
 import { useMotionValue } from "framer-motion";
 import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import {
@@ -26,6 +26,8 @@ import { useStopoverSearch } from "@/lib/stopover/useStopoverSearch";
 import { SavedTripsView } from "@/components/SavedTripsView";
 import { ProfileView } from "@/components/ProfileView";
 import { VisitorDataOffer } from "@/components/VisitorDataOffer";
+import { FirstRound } from "@/components/together/FirstRound";
+import { countriesToSkip } from "@/lib/preferences/beenThere";
 
 function describeSearch(brief: TripBrief): string {
   const kinds = brief.tripKinds.map((kind) => TRIP_KIND_LABELS[kind].toLowerCase());
@@ -39,6 +41,8 @@ function describeSearch(brief: TripBrief): string {
 export default function HomePage() {
   const {
     isHydrated,
+    suggestedBrief,
+    clearSuggestedBrief,
     activeTab,
     setActiveTab,
     profileSection,
@@ -64,6 +68,9 @@ export default function HomePage() {
     tasteInsights,
     savedTrips,
     deck,
+    beenThere,
+    toggleCountry,
+    setOnlyNew,
     selectedProvider,
     setSelectedProvider,
     providerStatus,
@@ -101,7 +108,14 @@ export default function HomePage() {
   } = useTravelApp();
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
-  const [startStep, setStartStep] = useState<StartStep>(0);
+  const [chosenStep, setStartStep] = useState<StartStep | null>(null);
+  /** Says for a moment that a reason was taken in. */
+  const [noted, setNoted] = useState("");
+  useEffect(() => {
+    if (!noted) return;
+    const timer = window.setTimeout(() => setNoted(""), 2000);
+    return () => window.clearTimeout(timer);
+  }, [noted]);
   /** What was chosen in the start flow so far. */
   const [startBrief, setStartBrief] = useState<TripBrief | null>(null);
   const drift = useMotionValue(0);
@@ -112,6 +126,14 @@ export default function HomePage() {
   } | null>(null);
 
   const [isOfferHidden, setIsOfferHidden] = useState(false);
+  const [isSwipingTogether, setIsSwipingTogether] = useState(false);
+  // Dates from a shared round wait in the start flow, or in the search for a returning person.
+  // Someone who said their city in a shared round is not asked for it again.
+  const startStep: StartStep =
+    chosenStep ??
+    (suggestedBrief && suggestedBrief.originIata !== brief.originIata ? 2 : 0);
+  const editorBrief = startBrief ?? suggestedBrief ?? brief;
+  const isEditorOpen = isBriefModalOpen || (suggestedBrief !== null && hasCompletedOnboarding);
 
   /** Nothing from one person's session may stay on screen for the next one. */
   const resetView = () => {
@@ -121,6 +143,8 @@ export default function HomePage() {
     setIsBriefModalOpen(false);
     setDetailTarget(null);
     setIsOfferHidden(false);
+    setIsSwipingTogether(false);
+    clearSuggestedBrief();
   };
 
   const handleSignOut = async () => {
@@ -153,10 +177,11 @@ export default function HomePage() {
     setDetailTarget({ card, source });
   };
 
-  const handleBriefSubmit = async (nextBrief: TripBrief) => {
+  const handleBriefSubmit = async (nextBrief: TripBrief, onlyNew?: boolean) => {
     setIsBriefModalOpen(false);
     setStartBrief(null);
-    await submitBrief(nextBrief);
+    clearSuggestedBrief();
+    await submitBrief(nextBrief, onlyNew);
   };
 
   // Shown until it is clear whose data to open
@@ -186,6 +211,11 @@ export default function HomePage() {
 
   return (
     <>
+      {/* Out of reach while something lies over it. */}
+      <div
+        className="contents"
+        inert={isSwipingTogether || isEditorOpen || detailTarget !== null}
+      >
       <AppShell
         activeTab={activeTab}
         onSelectTab={setActiveTab}
@@ -215,26 +245,41 @@ export default function HomePage() {
             <div
               role="group"
               aria-label={`Why not ${lastPassPrompt.card.destinationCity}? Optional.`}
-              className="flex w-full justify-between gap-1.5 min-[900px]:w-auto"
+              className="flex w-full min-w-0 items-center gap-4 min-[900px]:w-auto"
             >
+              <p className="truncate t-subhead font-semibold">
+                Why not {lastPassPrompt.card.destinationCity}?
+              </p>
+              {/* On a phone the answers lie over the photo, so that the card does not move. */}
+              <div className="flex justify-between gap-1.5 max-[899px]:absolute max-[899px]:inset-x-0 max-[899px]:top-full max-[899px]:z-20 max-[899px]:px-4 max-[899px]:pt-2">
               {DislikeReasonSchema.options.map((reason) => (
                 <button
                   key={reason}
                   type="button"
-                  onClick={() => attachDislikeReason(reason)}
+                  onClick={() => {
+                    attachDislikeReason(reason);
+                    setNoted(
+                      `Noted. ${lastPassPrompt.card.destinationCity}: ${DISLIKE_REASON_LABELS[reason].toLowerCase()}.`
+                    );
+                  }}
                   className="min-h-[44px] flex-auto whitespace-nowrap rounded-[var(--radius-sm)] px-2 t-footnote font-semibold cursor-pointer min-[900px]:px-3"
-                  style={{ background: "var(--fill-2)" }}
+                  style={{ background: "var(--action)", color: "var(--on-action)" }}
                 >
                   {DISLIKE_REASON_LABELS[reason]}
                 </button>
               ))}
+              </div>
             </div>
+          ) : isDeckTab && noted ? (
+            <p role="status" className="w-full truncate t-subhead font-semibold min-[900px]:w-auto">
+              {noted}
+            </p>
           ) : null
         }
       >
         {isStarting && (
           <StartFlow
-            brief={startBrief ?? brief}
+            brief={editorBrief}
             step={startStep}
             onStep={setStartStep}
             onChange={setStartBrief}
@@ -255,7 +300,7 @@ export default function HomePage() {
             notice={diagnostics?.warningDetail ?? notice}
             isBuiltIn={lastProviderUsed === "demo"}
             canUndo={canUndo}
-            isInteractive={!isBriefModalOpen && detailTarget === null}
+            isInteractive={!isEditorOpen && detailTarget === null && !isSwipingTogether}
             drift={drift}
             onSwipeRight={swipeRight}
             onSwipeLeft={swipeLeft}
@@ -268,7 +313,10 @@ export default function HomePage() {
             }}
             onRestart={restartDeck}
             onEditBrief={openBriefEditor}
+            hasHiddenPlaces={beenThere.onlyNew && beenThere.countries.length > 0}
+            onShowAllPlaces={() => setOnlyNew(false)}
             onOpenSaved={() => setActiveTab("saved")}
+            onSwipeTogether={() => setIsSwipingTogether(true)}
             onDismissNotice={clearNotice}
           />
         )}
@@ -301,6 +349,7 @@ export default function HomePage() {
               visitorData && !isOfferHidden ? (
                 <VisitorDataOffer
                   tripCount={visitorData.tripCount}
+                  hasCountries={visitorData.hasCountries}
                   onAdd={addVisitorData}
                   onLater={() => setIsOfferHidden(true)}
                 />
@@ -315,6 +364,7 @@ export default function HomePage() {
             onOpenDetails={(card) => openDetail(card, "saved")}
             onRemoveTrip={removeSavedTrip}
             onGoToDeck={() => setActiveTab("deck")}
+            onSwipeTogether={() => setIsSwipingTogether(true)}
           />
         )}
 
@@ -325,11 +375,12 @@ export default function HomePage() {
             onSelectSection={setProfileSection}
             onSignOut={handleSignOut}
             onDeleteData={handleDeleteData}
-            brief={brief}
             tasteProfile={tasteProfile}
             tasteInsights={tasteInsights}
             savedCount={savedTrips.length}
-            onEditBrief={openBriefEditor}
+            beenThere={beenThere}
+            onToggleCountry={toggleCountry}
+            onSetOnlyNew={setOnlyNew}
             onResetTaste={resetTaste}
             advanced={{
               hasSession,
@@ -366,12 +417,34 @@ export default function HomePage() {
           />
         )}
       </AppShell>
+      </div>
 
-      {isBriefModalOpen && (
+      {isSwipingTogether && (
+        <FirstRound
+          brief={brief}
+          hasSearch={hasCompletedOnboarding}
+          savedTrips={savedTrips}
+          taste={tasteProfile}
+          excludeCountries={countriesToSkip(beenThere)}
+          onClose={() => setIsSwipingTogether(false)}
+          onChangeSearch={() => {
+            setIsSwipingTogether(false);
+            setActiveTab("deck");
+            if (hasCompletedOnboarding) openBriefEditor();
+          }}
+        />
+      )}
+
+      {isEditorOpen && (
         <TripBriefForm
-          initialBrief={startBrief ?? brief}
+          initialBrief={editorBrief}
+          initialOnlyNew={beenThere.onlyNew}
+          hasMarkedCountries={beenThere.countries.length > 0}
           onSubmit={handleBriefSubmit}
-          onClose={() => setIsBriefModalOpen(false)}
+          onClose={() => {
+            setIsBriefModalOpen(false);
+            clearSuggestedBrief();
+          }}
           onOpenStopover={() => {
             setIsBriefModalOpen(false);
             setActiveTab("stopover");

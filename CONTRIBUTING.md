@@ -24,7 +24,8 @@ Welcome to the **AI-Native Learning** team repo! We use a clean `main` + `dev` +
 2. **Work within clear module boundaries** to minimize merge conflicts:
    - `src/types/travel.ts` — Shared Zod schemas & TS types (coordinate changes with the team first).
    - `src/lib/ai/`, `src/lib/search/`, `src/lib/booking/`, `src/app/api/` — Backend AI & booking routes.
-   - `src/lib/preferences/`, `src/lib/demo/` — Client taste engine & offline demo data.
+   - `src/lib/preferences/`, `src/lib/demo/` — Client taste engine & offline demo trips.
+   - `src/data/destinations/` — The built-in places, one file per region, with photo credits.
    - `src/components/`, `src/app/` — UI & screens.
 
 3. **Run all quality checks before pushing:**

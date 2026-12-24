@@ -36,7 +36,15 @@ import {
   type TasteInsights,
 } from "@/lib/preferences/engine";
 import {
+  countriesToSkip,
+  leaveOutCountries,
+} from "@/lib/preferences/beenThere";
+import {
   DEFAULT_TRIP_BRIEF,
+  NOT_BEEN_ANYWHERE,
+  loadBeenThere,
+  saveBeenThere,
+  type BeenThere,
   clearApiKeys as clearStoredApiKeys,
   createInitialTasteProfile,
   hasStoredTripBrief,
@@ -63,9 +71,10 @@ import {
   hasAccountTrips,
   moveVisitorDataToAccount,
 } from "@/lib/preferences/visitorData";
+import { suggestBrief, takeStart } from "@/lib/together/device";
 
 export type AppTab = "deck" | "stopover" | "saved" | "profile";
-export type ProfileSection = "taste" | "settings" | "advanced";
+export type ProfileSection = "taste" | "been-there" | "settings" | "advanced";
 
 export interface PassPromptState {
   card: ItineraryCard;
@@ -120,7 +129,7 @@ const SIGN_IN_STARTED_KEY = "drift:sign-in-started";
 /** Drift opens for a visitor when the session check takes longer than this. */
 const SESSION_CHECK_TIMEOUT_MS = 8000;
 
-const PASS_PROMPT_DURATION_MS = 5000;
+const PASS_PROMPT_DURATION_MS = 15_000;
 const PREFETCH_THRESHOLD = 2;
 const BATCH_SIZE = 4;
 
@@ -169,6 +178,10 @@ function filterOutExistingCards(
     return true;
   });
 }
+
+/** Changes whenever a search would have to leave out other countries. */
+const skipKey = (beenThere: BeenThere) =>
+  [...countriesToSkip(beenThere)].sort().join();
 
 function syncOfflineQueryParam(enabled: boolean): void {
   if (typeof window === "undefined") return;
@@ -265,6 +278,7 @@ export function useTravelApp() {
     createInitialTasteProfile()
   );
   const [savedTrips, setSavedTrips] = useState<ItineraryCard[]>([]);
+  const [beenThere, setBeenThere] = useState<BeenThere>(NOT_BEEN_ANYWHERE);
   const [deck, setDeck] = useState<ItineraryCard[]>([]);
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
@@ -291,6 +305,8 @@ export function useTravelApp() {
   );
 
   const [lastSwipe, setLastSwipe] = useState<LastSwipe | null>(null);
+  /** The search with the dates of a shared round, until the person decides on it. */
+  const [suggestedBrief, setSuggestedBrief] = useState<TripBrief | null>(null);
 
   // Refs prevent stale closures across rapid swipes, auth transitions, and background prefetches
   const userRef = useRef<GoogleUserSession | null>(null);
@@ -300,6 +316,9 @@ export function useTravelApp() {
   const tasteProfileRef = useRef<LearnedTasteProfile>(tasteProfile);
   const savedTripsRef = useRef<ItineraryCard[]>([]);
   const deckRef = useRef<ItineraryCard[]>([]);
+  const beenThereRef = useRef<BeenThere>(NOT_BEEN_ANYWHERE);
+  /** The countries the deck on hand was searched without. */
+  const searchedSkipKeyRef = useRef("");
   const selectedProviderRef = useRef<AIProviderChoice>("auto");
   const apiKeysRef = useRef<UserApiKeys>({});
   const offlineDemoRef = useRef(false);
@@ -382,6 +401,7 @@ export function useTravelApp() {
         setLoadingStageIndex(0);
         setError(null);
         rememberSwipe(null);
+        searchedSkipKeyRef.current = skipKey(beenThereRef.current);
       }
 
       const epoch = requestEpochRef.current;
@@ -398,6 +418,7 @@ export function useTravelApp() {
         brief: targetBrief,
         tasteProfile: targetTaste,
         excludeDestinations,
+        excludeCountries: countriesToSkip(beenThereRef.current),
         count: BATCH_SIZE,
         preferredProvider: targetProvider,
         batchIndex: batchIndexRef.current,
@@ -531,6 +552,7 @@ export function useTravelApp() {
       loadOnboarded(email) && hasStoredTripBrief(email);
     tasteProfileRef.current = loadTasteProfile(email);
     savedTripsRef.current = loadSavedTrips(email);
+    beenThereRef.current = loadBeenThere(email);
     selectedProviderRef.current = loadPreferredProvider(email);
     // Keys only work with a session, so a visitor has none.
     apiKeysRef.current = email ? loadApiKeys(email) : {};
@@ -539,6 +561,7 @@ export function useTravelApp() {
     setHasCompletedOnboarding(hasCompletedOnboardingRef.current);
     setTasteProfile(tasteProfileRef.current);
     setSavedTrips(savedTripsRef.current);
+    setBeenThere(beenThereRef.current);
     setSelectedProviderState(selectedProviderRef.current);
     setApiKeysState(apiKeysRef.current);
     setVisitorData(email ? findVisitorData(email) : null);
@@ -654,6 +677,12 @@ export function useTravelApp() {
       userRef.current = sessionUser;
       setUser(sessionUser);
       openWorkspace(sessionUser?.email ?? null);
+      const start = takeStart();
+      if (start) {
+        setSuggestedBrief(
+          suggestBrief(briefRef.current, start, hasCompletedOnboardingRef.current)
+        );
+      }
       setIsHydrated(true);
     }
 
@@ -1023,8 +1052,66 @@ export function useTravelApp() {
     [executeFetch]
   );
 
+  /** Stores the list and the switch. The deck hides marked places at once. */
+  const changeBeenThere = useCallback(
+    (next: BeenThere) => {
+      // Undoing must not bring back a card that is hidden now.
+      if (skipKey(next) !== skipKey(beenThereRef.current)) {
+        dismissPassPrompt();
+        rememberSwipe(null);
+      }
+      beenThereRef.current = next;
+      setBeenThere(next);
+      saveBeenThere(next, userRef.current?.email);
+    },
+    [dismissPassPrompt, rememberSwipe]
+  );
+
+  /** One new search after the countries changed, so that the deck is full again. */
+  const refreshStaleDeck = useCallback(() => {
+    if (
+      !hasCompletedOnboardingRef.current ||
+      searchedSkipKeyRef.current === skipKey(beenThereRef.current)
+    ) {
+      return;
+    }
+    deckRef.current = [];
+    setDeck([]);
+    batchIndexRef.current = 0;
+    void searchAgain();
+  }, [searchAgain]);
+
+  const showTab = useCallback(
+    (tab: AppTab) => {
+      setActiveTab(tab);
+      if (tab === "deck") refreshStaleDeck();
+    },
+    [refreshStaleDeck]
+  );
+
+  const toggleCountry = useCallback(
+    (code: string) => {
+      const { countries, onlyNew } = beenThereRef.current;
+      changeBeenThere({
+        onlyNew,
+        countries: countries.includes(code)
+          ? countries.filter((other) => other !== code)
+          : [...countries, code],
+      });
+    },
+    [changeBeenThere]
+  );
+
+  const setOnlyNew = useCallback(
+    (onlyNew: boolean) => {
+      changeBeenThere({ ...beenThereRef.current, onlyNew });
+      if (activeTab === "deck") refreshStaleDeck();
+    },
+    [activeTab, changeBeenThere, refreshStaleDeck]
+  );
+
   const submitBrief = useCallback(
-    async (newBrief: TripBrief) => {
+    async (newBrief: TripBrief, onlyNew = beenThereRef.current.onlyNew) => {
       const parsed = TripBriefSchema.safeParse(newBrief);
       if (!parsed.success) {
         setError("Please check the city, the dates and the budget.");
@@ -1043,6 +1130,7 @@ export function useTravelApp() {
       setDeck([]);
       setActiveTab("deck");
       dismissPassPrompt();
+      changeBeenThere({ ...beenThereRef.current, onlyNew });
 
       saveTripBrief(validBrief, email);
       saveOnboarded(true, email);
@@ -1064,7 +1152,7 @@ export function useTravelApp() {
         mode: "replace",
       });
     },
-    [dismissPassPrompt, executeFetch]
+    [changeBeenThere, dismissPassPrompt, executeFetch]
   );
 
   /** Remembers the A to B inputs without starting a new swipe search. */
@@ -1086,7 +1174,8 @@ export function useTravelApp() {
       nextTaste: LearnedTasteProfile,
       nextSaved: ItineraryCard[]
     ) => {
-      if (nextDeck.length <= PREFETCH_THRESHOLD) {
+      const skipped = countriesToSkip(beenThereRef.current);
+      if (leaveOutCountries(nextDeck, skipped).length <= PREFETCH_THRESHOLD) {
         void executeFetch({
           targetBrief: briefRef.current,
           targetTaste: nextTaste,
@@ -1324,6 +1413,12 @@ export function useTravelApp() {
     [tasteProfile]
   );
 
+  /** What is shown: whatever a search returned, without the marked countries. */
+  const shownDeck = useMemo(
+    () => leaveOutCountries(deck, countriesToSkip(beenThere)),
+    [deck, beenThere]
+  );
+
   // The server only uses its own keys for people who are signed in.
   const hasSession = user !== null && !isSessionEnded;
   const hasAnyAiKey =
@@ -1352,8 +1447,10 @@ export function useTravelApp() {
 
   return {
     isHydrated,
+    suggestedBrief,
+    clearSuggestedBrief: useCallback(() => setSuggestedBrief(null), []),
     activeTab,
-    setActiveTab,
+    setActiveTab: showTab,
     profileSection,
     setProfileSection,
     openProfileSection,
@@ -1382,7 +1479,10 @@ export function useTravelApp() {
     tasteProfile,
     tasteInsights,
     savedTrips,
-    deck,
+    deck: shownDeck,
+    beenThere,
+    toggleCountry,
+    setOnlyNew,
     selectedProvider,
     setSelectedProvider,
     providerStatus,

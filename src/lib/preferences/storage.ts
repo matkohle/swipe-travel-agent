@@ -1,4 +1,5 @@
 import { z } from "zod";
+import { isCountryCode } from "@/data/countries";
 import { renewPastDates } from "@/lib/preferences/tripDates";
 import { readSavedTrip } from "@/lib/pricing/migrate";
 import {
@@ -36,7 +37,8 @@ export type UserStorageSlot =
   | "provider"
   | "onboarded"
   | "apiKeys"
-  | "keySetup";
+  | "keySetup"
+  | "beenThere";
 
 const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   brief: "brief:v1",
@@ -45,6 +47,7 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   provider: "provider:v1",
   onboarded: "onboarded:v1",
   apiKeys: "api-keys:v1",
+  beenThere: "been-there:v1",
   // Written by the former key setup. Only listed so that deleting data removes it too.
   keySetup: "key-setup:v1",
 };
@@ -247,6 +250,41 @@ export function savePreferredProvider(
     return false;
   }
   return writeStoredJson(getScopedStorageKey("provider", email), parsed.data);
+}
+
+const BeenThereSchema = z.object({
+  countries: z
+    .array(z.unknown())
+    .transform((items) => [
+      ...new Set(items.filter((item): item is string => typeof item === "string" && isCountryCode(item))),
+    ]),
+  /** Only suggest places in countries that are not marked. */
+  onlyNew: z.boolean(),
+});
+export type BeenThere = z.infer<typeof BeenThereSchema>;
+
+export const NOT_BEEN_ANYWHERE: BeenThere = { countries: [], onlyNew: false };
+
+export function hasStoredBeenThere(email?: string | null): boolean {
+  const raw = readStoredJson(getScopedStorageKey("beenThere", email));
+  return BeenThereSchema.safeParse(raw).success;
+}
+
+export function loadBeenThere(email?: string | null): BeenThere {
+  const raw = readStoredJson(getScopedStorageKey("beenThere", email));
+  const parsed = BeenThereSchema.safeParse(raw);
+  return parsed.success ? parsed.data : NOT_BEEN_ANYWHERE;
+}
+
+export function saveBeenThere(
+  beenThere: BeenThere,
+  email?: string | null
+): boolean {
+  const parsed = BeenThereSchema.safeParse(beenThere);
+  if (!parsed.success) {
+    return false;
+  }
+  return writeStoredJson(getScopedStorageKey("beenThere", email), parsed.data);
 }
 
 export function loadOnboarded(email?: string | null): boolean {

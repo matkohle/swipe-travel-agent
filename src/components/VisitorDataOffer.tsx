@@ -4,6 +4,7 @@ import React, { useState } from "react";
 
 interface VisitorDataOfferProps {
   tripCount: number;
+  hasCountries?: boolean;
   /** Returns false if the browser refused to store the data. */
   onAdd: () => boolean;
   /** Offers to hide the question. It stays available in Profile → Advanced. */
@@ -13,6 +14,7 @@ interface VisitorDataOfferProps {
 /** Asks instead of assuming: on a shared computer, the visitor may have been someone else. */
 export function VisitorDataOffer({
   tripCount,
+  hasCountries,
   onAdd,
   onLater,
 }: VisitorDataOfferProps) {
@@ -20,7 +22,7 @@ export function VisitorDataOffer({
 
   const what =
     tripCount === 0
-      ? "Your taste profile and trip settings"
+      ? `Your taste profile${hasCountries ? ", marked countries" : ""} and trip settings`
       : tripCount === 1
         ? "1 trip"
         : `${tripCount} trips`;
@@ -34,6 +36,7 @@ export function VisitorDataOffer({
         {what} from before you signed in {tripCount === 1 ? "is" : "are"} still in
         this browser. If {tripCount === 1 ? "it is" : "they are"} yours, you can
         add {tripCount === 1 ? "it" : "them"} to your account.
+        {hasCountries && tripCount > 0 && " Your marked countries come along."}
       </p>
       {hasFailed && (
         <p

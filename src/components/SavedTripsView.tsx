@@ -8,7 +8,7 @@ import {
   describeCardPrice,
   formatDateRange,
   formatItinerarySummaryText,
-  getBudgetFit,
+  describeBudgetFit,
   getPriceRanges,
 } from "@/components/cardHelpers";
 import { placeColor } from "@/lib/constants/images";
@@ -21,6 +21,7 @@ interface SavedTripsViewProps {
   onOpenDetails: (card: ItineraryCard) => void;
   onRemoveTrip: (cardId: string) => void;
   onGoToDeck: () => void;
+  onSwipeTogether: () => void;
 }
 
 const nameSize = () => 60;
@@ -31,6 +32,7 @@ export function SavedTripsView({
   onOpenDetails,
   onRemoveTrip,
   onGoToDeck,
+  onSwipeTogether,
 }: SavedTripsViewProps) {
   const [copiedId, setCopiedId] = useState<string | null>(null);
   const [copyFailedId, setCopyFailedId] = useState<string | null>(null);
@@ -68,6 +70,13 @@ export function SavedTripsView({
 
       {notice}
 
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button type="button" onClick={onSwipeTogether} className="apple-btn apple-btn--outline">
+          Swipe together
+        </button>
+        <p className="t-footnote t-secondary">Find where you and a friend both want to go.</p>
+      </div>
+
       {savedTrips.length === 0 ? (
         <div className="space-y-4">
           <p className="t-body max-w-[40ch]">
@@ -85,7 +94,7 @@ export function SavedTripsView({
       ) : (
         <ul className="grid gap-4 min-[700px]:grid-cols-2 min-[1000px]:grid-cols-3">
           {savedTrips.map((card) => {
-            const budgetFit = getBudgetFit(card);
+            const budgetFit = describeBudgetFit(card);
             const isCopied = copiedId === card.id;
             return (
               <li key={card.id} className="min-w-0">
@@ -126,6 +135,15 @@ export function SavedTripsView({
                   <div className="mt-auto flex gap-2 p-3">
                     <button
                       type="button"
+                      onClick={() => onOpenDetails(card)}
+                      aria-label={`Details for ${card.destinationCity}`}
+                      className="apple-btn apple-btn--outline flex-1"
+                      style={{ padding: "0 12px" }}
+                    >
+                      Details
+                    </button>
+                    <button
+                      type="button"
                       onClick={() => handleCopySummary(card)}
                       className="apple-btn apple-btn--tinted flex-1"
                       style={{ padding: "0 12px" }}
@@ -138,8 +156,8 @@ export function SavedTripsView({
                       {isCopied
                         ? "Copied"
                         : copyFailedId === card.id
-                          ? "Copying is blocked"
-                          : "Copy summary"}
+                          ? "Cannot copy"
+                          : "Copy"}
                     </button>
                     <button
                       type="button"

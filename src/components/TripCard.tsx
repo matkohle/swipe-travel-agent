@@ -4,7 +4,8 @@ import React from "react";
 import { ArrowUp } from "lucide-react";
 import { PlaceName } from "@/components/PlaceName";
 import { PlacePhoto } from "@/components/PlacePhoto";
-import { describeCardPrice, getPriceRanges } from "@/components/cardHelpers";
+import { formatPrice } from "@/lib/pricing/price";
+import { describeCardPrice, formatStart, getPriceRanges } from "@/components/cardHelpers";
 import { placeColor } from "@/lib/constants/images";
 import type { ItineraryCard } from "@/types/travel";
 
@@ -14,10 +15,13 @@ const nameSize = (width: number) => (width > 700 ? 148 : 84);
 export function TripCard({
   card,
   reason,
+  stayOnly,
   onOpenDetails,
 }: {
   card: ItineraryCard;
   reason: string;
+  /** Says why the flight is missing. The price is then the stay alone. */
+  stayOnly?: string;
   onOpenDetails: () => void;
 }) {
   return (
@@ -35,9 +39,9 @@ export function TripCard({
         <div className="mt-1 flex items-start justify-between gap-3">
           <div className="min-w-0">
             <p className="t-title-2 tabular-nums">
-              {getPriceRanges(card).exclRangeLabel}
+              {stayOnly ? formatPrice(card.stay.price) : getPriceRanges(card).exclRangeLabel}
             </p>
-            <p className="t-footnote t-secondary">{describeCardPrice(card)}</p>
+            <p className="t-footnote t-secondary">{stayOnly ?? `${describeCardPrice(card)} from ${formatStart(card.resolvedStartDate)}`}</p>
           </div>
           <button
             type="button"

@@ -106,6 +106,23 @@ export function estimateFlight(
   return multiplyPrice(perPerson, Math.max(1, params.travelers));
 }
 
+/** Hours of flying one way, against the nights that make up for them. */
+const LONG_FLIGHTS = [
+  { overKm: 10_000, minNights: 8 },
+  { overKm: 6000, minNights: 6 },
+  { overKm: 4000, minNights: 4 },
+];
+
+/** Whether most people would find the flight too long for the stay. Our own rule of thumb. */
+export function isFarForStay(route: FlightRoute, nights: number): boolean {
+  const km = routeDistanceKm(route);
+  const { minNights } = LONG_FLIGHTS.find(({ overKm }) => km > overKm) ?? { minNights: 0 };
+  return nights < minNights;
+}
+
+/** Beyond this many routes have a stop. */
+const LIKELY_STOP_KM = 6000;
+
 /** Time in the air without connections, e.g. "about 2h 30m in the air". */
 export function estimateFlightTimeText(route: FlightRoute): string {
   const minutes = Math.round(((routeDistanceKm(route) / 850) * 60 + 30) / 5) * 5;
@@ -113,20 +130,27 @@ export function estimateFlightTimeText(route: FlightRoute): string {
   return `about ${Math.floor(minutes / 60)}h ${String(minutes % 60).padStart(2, "0")}m in the air`;
 }
 
+/** The same for the details, where there is room to say what it leaves out. */
+export const describeFlightTime = (route: FlightRoute): string =>
+  `${estimateFlightTimeText(route)}${
+    routeDistanceKm(route) > LIKELY_STOP_KM ? ", plus any stops" : ""
+  }`;
+
 /** A flight nobody looked up: only the route and a rough time in the air are known. */
 export function describeOpenFlight(
   flight: FlightSummary,
   region: RegionPreference
 ): FlightSummary {
   const { originIata, destinationIata, departureDate, returnDate } = flight;
+  const route: FlightRoute = {
+    originIata,
+    destinationIata,
+    ...(region !== "anywhere" ? { destinationRegion: region } : {}),
+  };
   return {
     airline: "Airline open",
     routeSummary: `${originIata} → ${destinationIata}`,
-    durationText: estimateFlightTimeText({
-      originIata,
-      destinationIata,
-      ...(region !== "anywhere" ? { destinationRegion: region } : {}),
-    }),
+    durationText: describeFlightTime(route),
     originIata,
     destinationIata,
     departureDate,
