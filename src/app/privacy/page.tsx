@@ -59,8 +59,8 @@ export default function PrivacyPage() {
           </li>
           <li>
             <strong>Links to other sites</strong>, such as Google Flights, Google Hotels and
-            Wikivoyage, open only when you tap them. Search links carry the place, dates and
-            number of people. After that the rules of that site apply.
+            Wikivoyage, open only when you tap them. Search links carry the place, dates and number of people, and for flights where
+            you start. After that the rules of that site apply.
           </li>
         </ul>
       </Part>

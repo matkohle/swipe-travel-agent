@@ -199,7 +199,7 @@ describe("the one reason on a card", () => {
     const passed = recordSwipe(fresh, split, "pass");
     const saved = recordSwipe(fresh, split, "save");
     assert.match(reasonOf(split, {}, passed), /^Good for the beach and nightlife\./);
-    assert.match(reasonOf(split, {}, saved), /^You saved other .+ trips\./);
+    assert.match(reasonOf(split, {}, saved), /^You have saved .+ before\./);
   });
 
   test("puts the budget first when it is a problem", () => {
@@ -616,4 +616,17 @@ test("among equal wishes, good months come first", () => {
   const cards = search({ startDate: "2027-01-14", endDate: "2027-01-24", tripKinds: ["beach"] }).itineraries;
   const early = cards.slice(0, 6).map((card) => reasonOf(card, { tripKinds: ["beach"] }));
   assert.ok(early.every((reason) => !/is not one of/.test(reason)), early.join(" | "));
+});
+
+test("a beach with rough sea is not sold as a beach trip", () => {
+  const phuket = (month: string) => {
+    const cards = search({ startDate: `2027-${month}-10`, endDate: `2027-${month}-20`, tripKinds: ["beach"] }).itineraries;
+    const index = cards.findIndex((card) => card.destinationIata === "HKT");
+    return { index, card: cards[index] };
+  };
+  const june = phuket("06");
+  assert.match(reasonOf(june.card, { tripKinds: ["beach"] }), /the sea is usually rough in June/);
+  assert.ok(june.index > phuket("01").index);
+  assert.ok(june.card.dayByDay.every(({ summary }) => !/Time for the beach/.test(summary)));
+  assert.ok(phuket("01").card.dayByDay.some(({ summary }) => /Time for the beach/.test(summary)));
 });
