@@ -757,7 +757,7 @@ export function ItineraryDetailSheet({
               />
               <p className="t-caption-1 t-secondary leading-relaxed">
                 {hasEstimates(card) &&
-                  "Estimated prices are rough ranges, not offers. "}
+                  "Estimated prices are rough ranges, not offers. Meals, getting around and a hire car are not in them. "}
                 Nothing is reserved. Check the final price on the booking site
                 before you pay.
               </p>

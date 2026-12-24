@@ -43,7 +43,7 @@ export const TRAVEL_STYLE_LABELS: Record<TravelStyle, string> = {
   "beach-sun": "Beach & Sun",
   "hidden-gems": "Hidden Gems",
   "art-design": "Art & Design",
-  nightlife: "Nightlife",
+  nightlife: "Party & Nightlife",
   "relaxed-pace": "Relaxed Pace",
 };
 
