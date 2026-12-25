@@ -54,7 +54,10 @@ export default function PrivacyPage() {
         <ul className="list-disc space-y-2 pl-5 t-body">
           <li>
             <strong>Vercel</strong> hosts Drift. Like any host it receives your IP address and
-            the pages you ask for.
+            the pages you ask for. Until you choose an airport, Drift uses the rough place that
+            Vercel derives from this address to start with the closest one. Drift does not
+            store the address or the place. Only the airport can end up in this browser, with
+            your search.
           </li>
           <li>
             <strong>Wikimedia</strong> delivers the photos, so it receives your IP address and

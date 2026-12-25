@@ -999,7 +999,7 @@ export function ItineraryDetailSheet({
         <div
           className={
             isWide
-              ? "night absolute bottom-7 right-10 top-[100px] z-10 w-[396px] overflow-hidden rounded-[28px] shadow-2xl"
+              ? "glass-panel absolute bottom-7 right-10 top-[100px] z-10 w-[396px] overflow-hidden rounded-[28px] shadow-2xl"
               : `absolute inset-0 z-20 ${isChatOpen ? "" : "pointer-events-none"}`
           }
           style={

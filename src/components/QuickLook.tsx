@@ -4,27 +4,33 @@ import React, { useId, useState } from "react";
 import { ArrowRight, Search } from "lucide-react";
 import { AirportPicker } from "@/components/AirportPicker";
 import { PlacePhoto } from "@/components/PlacePhoto";
-import { getPriceRanges } from "@/components/cardHelpers";
+import { describeNights, formatTripDates, getTripPrice } from "@/components/cardHelpers";
 import { generateDiscoverFeed } from "@/lib/demo/offlineData";
-import { DEFAULT_TRIP_BRIEF } from "@/lib/preferences/storage";
 import {
   MIN_BUDGET,
   TRIP_KIND_LABELS,
   TripKindSchema,
   type ItineraryCard,
+  type TripBrief,
   type TripKind,
 } from "@/types/travel";
 
 const RESULTS = 3;
 
 /** A very basic search for people who are not signed in: built-in places, estimated prices. */
-export function QuickLook({ onSignIn }: { onSignIn: () => void }) {
+export function QuickLook({
+  brief,
+  origin,
+  onOrigin,
+  onSignIn,
+}: {
+  brief: TripBrief;
+  origin: { city: string; iata: string };
+  onOrigin: (airport: { city: string; iata: string }) => void;
+  onSignIn: () => void;
+}) {
   const id = useId();
-  const [origin, setOrigin] = useState({
-    city: DEFAULT_TRIP_BRIEF.originCity,
-    iata: DEFAULT_TRIP_BRIEF.originIata,
-  });
-  const [budget, setBudget] = useState(String(DEFAULT_TRIP_BRIEF.totalBudget));
+  const [budget, setBudget] = useState(String(brief.totalBudget ?? ""));
   const [kind, setKind] = useState<TripKind | null>(null);
   const [cards, setCards] = useState<ItineraryCard[] | null>(null);
 
@@ -34,7 +40,7 @@ export function QuickLook({ onSignIn }: { onSignIn: () => void }) {
     setCards(
       generateDiscoverFeed({
         brief: {
-          ...DEFAULT_TRIP_BRIEF,
+          ...brief,
           originCity: origin.city,
           originIata: origin.iata,
           totalBudget: amount >= MIN_BUDGET ? amount : undefined,
@@ -56,15 +62,19 @@ export function QuickLook({ onSignIn }: { onSignIn: () => void }) {
         </p>
       </div>
 
-      <form onSubmit={look} className="apple-card mx-auto max-w-[560px] space-y-3.5 p-4">
+      <form onSubmit={look} className="apple-card mx-auto max-w-[560px] space-y-3.5 !rounded-[28px] p-5">
         <AirportPicker
           label="Departure city or airport code"
           value={origin}
-          onChange={(airport) => setOrigin({ city: airport.city, iata: airport.iata })}
+          onChange={({ city, iata }) => {
+            onOrigin({ city, iata });
+            // Ideas from the airport before would be wrong now.
+            setCards(null);
+          }}
         />
         <div className="flex items-center justify-between gap-3">
           <label htmlFor={`${id}-budget`} className="t-subhead font-medium">
-            Budget for 2 people, 4 nights
+            Budget for {brief.travelers} people, {brief.flexibleDays} nights
           </label>
           <span className="flex items-center gap-1.5 t-headline">
             €
@@ -90,17 +100,17 @@ export function QuickLook({ onSignIn }: { onSignIn: () => void }) {
               onClick={() => setKind(kind === option ? null : option)}
               className="min-h-[44px] rounded-full px-3.5 t-footnote font-medium cursor-pointer"
               style={{
-                background: kind === option ? "var(--accent-fill)" : "var(--fill-2)",
-                color: kind === option ? "#ffffff" : "var(--label)",
+                background: kind === option ? "var(--ink)" : "var(--fill-2)",
+                color: kind === option ? "var(--on-ink)" : "var(--label)",
               }}
             >
               {TRIP_KIND_LABELS[option]}
             </button>
           ))}
         </div>
-        <button type="submit" className="apple-btn apple-btn--tinted w-full">
+        <button type="submit" className="apple-btn apple-btn--ink w-full">
           <Search className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-          Show Three Ideas
+          Show three ideas
         </button>
       </form>
 
@@ -108,30 +118,21 @@ export function QuickLook({ onSignIn }: { onSignIn: () => void }) {
         <div aria-live="polite" className="space-y-4">
           <ul className="grid gap-4 md:grid-cols-3">
             {cards.map((card) => (
-              <li key={card.id} className="apple-card overflow-hidden">
-                <div className="relative aspect-[16/10]">
-                  <PlacePhoto card={card} width={1280} className="h-full w-full" />
-                  <div
-                    aria-hidden="true"
-                    className="absolute inset-x-0 bottom-0 h-24"
-                    style={{
-                      background: "linear-gradient(to top, rgba(0,0,0,0.84), transparent)",
-                    }}
-                  />
-                  <p className="absolute inset-x-3.5 bottom-3 t-title-3 text-white">
-                    {card.destinationCity}
-                    <span className="block t-caption-1 text-white/90">
-                      {card.destinationCountry}
-                    </span>
-                  </p>
-                </div>
-                <div className="space-y-1 p-3.5">
-                  <p className="t-subhead font-bold tabular-nums">
-                    {getPriceRanges(card).exclRangeLabel}
-                  </p>
-                  <p className="t-caption-1 t-secondary">Estimate for flight and stay</p>
-                  <p className="t-footnote">{card.tagline}</p>
-                </div>
+              <li key={card.id}>
+                <PlacePhoto
+                  card={card}
+                  width={1280}
+                  className="aspect-[4/3] w-full rounded-[24px] md:aspect-square"
+                />
+                <p className="mt-2.5 flex justify-between gap-3 t-title-3 tabular-nums">
+                  <span className="truncate">{card.destinationCity}</span>
+                  <span>{getTripPrice(card).label}</span>
+                </p>
+                <p className="t-subhead t-secondary">
+                  {formatTripDates(card.resolvedStartDate, card.resolvedEndDate)}, flight +{" "}
+                  {describeNights(card.stay.nights)}, estimated
+                </p>
+                <p className="mt-1 t-subhead">{card.tagline}</p>
               </li>
             ))}
           </ul>
@@ -140,7 +141,7 @@ export function QuickLook({ onSignIn }: { onSignIn: () => void }) {
               Sign in to check real prices, see the plan, save trips and swipe on.
             </p>
             <button type="button" onClick={onSignIn} className="apple-btn apple-btn--prominent">
-              Sign In
+              Sign in
               <ArrowRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
             </button>
           </div>
