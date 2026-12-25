@@ -80,6 +80,7 @@ export default function HomePage() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
+    keySync,
     isKeySetupPending,
     finishKeySetup,
     deleteMyData,
@@ -290,6 +291,7 @@ export default function HomePage() {
         apiKeys={apiKeys}
         onTestApiKey={testApiKey}
         onSaveApiKeys={saveApiKeys}
+        keySync={keySync}
         onFinish={finishKeySetup}
       />
     );
@@ -557,6 +559,7 @@ export default function HomePage() {
             onSelectProvider={setSelectedProvider}
             onSaveApiKeys={saveApiKeys}
             onClearApiKeys={clearApiKeys}
+            keySync={keySync}
             onTestApiKey={testApiKey}
             onRefreshTrips={refreshDeckWithCurrentKeys}
             onGoToSearch={() => setActiveTab("search")}

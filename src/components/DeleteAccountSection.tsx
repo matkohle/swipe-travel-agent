@@ -59,13 +59,14 @@ export function DeleteAccountSection({
               </p>
               <p className="t-footnote t-secondary break-words">
                 {email
-                  ? `This signs out ${email} and permanently deletes your saved trips, taste, searches with their results, marked countries, colour mode and API keys from this browser.`
+                  ? `This signs out ${email} and permanently deletes your saved trips, taste, searches with their results, marked countries, colour mode and API keys from this browser. Keys stored in your Drift account are deleted as well.`
                   : "This permanently deletes the saved trips, taste, searches with their results, marked countries and colour mode kept in this browser. If someone also signed in here, what was saved while signed in stays in this browser."}{" "}
                 You can&apos;t undo this.
               </p>
               <p className="t-footnote t-secondary">
-                Drift keeps no copy on its server. If you also use Drift on
-                another device, delete your data there too.
+                {email
+                  ? "Your other devices lose keys from your account the next time Drift opens there. Trips and searches are only in each browser, so delete those there too."
+                  : "Drift keeps no copy on its server."}
               </p>
               {email && (
               <a
@@ -90,8 +91,8 @@ export function DeleteAccountSection({
                 className="t-footnote font-medium"
                 style={{ color: "var(--red-text)" }}
               >
-                Could not reach Drift, so nothing was deleted. Check your
-                connection and try again.
+                Could not reach Drift, so your data is still here. Check your
+                connection, or sign in again, and try once more.
               </p>
             )}
             <div className="flex flex-wrap gap-2.5">
