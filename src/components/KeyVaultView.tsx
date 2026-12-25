@@ -14,6 +14,7 @@ import {
   RefreshCw,
   Trash2,
 } from "lucide-react";
+import { KeySyncSwitch, type KeySync } from "@/components/KeySyncSwitch";
 import {
   AI_KEY_FIELDS,
   TRAVEL_KEY_FIELDS,
@@ -41,6 +42,7 @@ export interface KeyVaultViewProps {
   onSelectProvider: (choice: AIProviderChoice) => void;
   onSaveApiKeys: (next: UserApiKeys) => void;
   onClearApiKeys: () => void;
+  keySync: KeySync;
   onTestApiKey: (
     provider: KeyTestProvider,
     apiKey: string,
@@ -85,6 +87,7 @@ export function KeyVaultView({
   onSelectProvider,
   onSaveApiKeys,
   onClearApiKeys,
+  keySync,
   onTestApiKey,
   onRefreshTrips,
   onGoToDeck,
@@ -714,6 +717,8 @@ export function KeyVaultView({
           </div>
         </section>
 
+        <KeySyncSwitch sync={keySync} />
+
         {/* Privacy Note */}
         <div
           className="rounded-[var(--radius-lg)] px-4 py-3 flex items-start gap-2.5"
@@ -728,10 +733,10 @@ export function KeyVaultView({
             aria-hidden="true"
           />
           <p className="t-caption-1 t-secondary leading-relaxed">
-            Drift has no database, so a key stays in this browser and belongs to{" "}
-            {accountEmail}. On another device, in another browser or with another Google
-            account you add it once more. It is sent through Drift only for searches, the trip
-            chat, booking links and key tests.
+            {keySync.isOn
+              ? `Your keys belong to ${accountEmail}. They are in this browser and, encrypted, in your Drift account.`
+              : `A key stays in this browser and belongs to ${accountEmail}. On another device or in another browser you add it once more.`}{" "}
+            Drift uses keys only for searches, the trip chat, booking links and key tests.
           </p>
         </div>
 
@@ -794,7 +799,8 @@ export function KeyVaultView({
                 </div>
                 <p className="t-caption-1 t-secondary mt-0.5">
                   Removes Gemini, DeepSeek, SerpApi, SearchApi, and Apify keys
-                  from this browser.
+                  from this browser
+                  {keySync.isOn ? ", your Drift account and your other devices" : ""}.
                 </p>
               </div>
               <div className="flex flex-wrap gap-2.5">

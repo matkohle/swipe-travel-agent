@@ -20,7 +20,8 @@ export default function PrivacyPage() {
   return (
     <TextPage title="Privacy">
       <p className="mt-3 max-w-[50ch] t-body">
-        You sign in with Google, but Drift has no database. Your trips stay in your browser.
+        You sign in with Google. Your trips and searches stay in your browser. Drift stores
+        only one thing on a server, and only if you switch it on: your API keys, encrypted.
         There are no ads and no tracking.
       </p>
 
@@ -95,7 +96,25 @@ export default function PrivacyPage() {
           An AI search sends your search, a summary of your taste and the countries to leave out
           through the Drift server to Gemini or DeepSeek. The trip chat sends the trip and your
           messages. With a SerpApi, SearchApi or Apify key, price searches go there as well.
-          Your keys go along with each request. Drift does not store them on its server.
+          Your keys go along with each request. Drift does not keep them on its server, unless
+          you switch on what the next part describes.
+        </p>
+      </Part>
+
+      <Part title="Only if you use your keys on all your devices">
+        <p className="t-body">
+          Under Profile, Keys, you can store your keys in your Drift account. Drift encrypts
+          them before they go into a database at Upstash. The password for that is kept apart
+          from the database, on the server at Vercel. Upstash sees neither your keys nor your
+          name or email address. Whoever runs Drift could technically decrypt them, as Drift
+          has to use them for you.
+        </p>
+        <p className="t-body">
+          Switch it off, clear your keys or delete your account, and they are deleted from the
+          database at once. Your other devices delete their copy the next time Drift opens
+          there with a connection. A note that something was deleted, without any key, stays
+          for up to 400 days, so that all devices learn about it. Keys you have not used on any
+          device for 400 days are deleted by themselves.
         </p>
       </Part>
     </TextPage>

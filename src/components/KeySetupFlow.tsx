@@ -3,6 +3,7 @@
 import React, { useEffect, useId, useRef, useState } from "react";
 import { CheckCircle2, ChevronLeft, ExternalLink, Lock } from "lucide-react";
 import { DriftLogo } from "@/components/DriftLogo";
+import { KeySyncSwitch, type KeySync } from "@/components/KeySyncSwitch";
 import {
   AI_KEY_FIELDS,
   guessAiProvider,
@@ -20,6 +21,7 @@ interface KeySetupFlowProps {
     apiKey: string
   ) => Promise<KeyTestResponse>;
   onSaveApiKeys: (next: UserApiKeys) => void;
+  keySync: KeySync;
   onFinish: () => void;
 }
 
@@ -61,8 +63,9 @@ function KeyPage({
   apiKeys,
   onTestApiKey,
   onSaveApiKeys,
+  keySync,
   onNext,
-}: Pick<KeySetupFlowProps, "apiKeys" | "onTestApiKey" | "onSaveApiKeys"> & {
+}: Pick<KeySetupFlowProps, "apiKeys" | "onTestApiKey" | "onSaveApiKeys" | "keySync"> & {
   onNext: () => void;
 }) {
   const fields = AI_KEY_FIELDS;
@@ -171,6 +174,8 @@ function KeyPage({
         )}
       </div>
 
+      <KeySyncSwitch sync={keySync} />
+
       <div className="space-y-1">
         <button
           type="submit"
@@ -208,6 +213,7 @@ export function KeySetupFlow({
   apiKeys,
   onTestApiKey,
   onSaveApiKeys,
+  keySync,
   onFinish,
 }: KeySetupFlowProps) {
   const hasAiKey = Boolean(apiKeys.geminiApiKey || apiKeys.deepseekApiKey);
@@ -301,8 +307,9 @@ export function KeySetupFlow({
                 aria-hidden="true"
               />
               <span>
-                Keys are saved only in this browser. On another phone or
-                computer, you add them again.
+                {keySync.isAvailable
+                  ? "Keys are saved in this browser. If you like, Drift also stores them encrypted for your other devices."
+                  : "Keys are saved only in this browser. On another phone or computer, you add them again."}
               </span>
             </p>
             <div className="space-y-1">
@@ -329,6 +336,7 @@ export function KeySetupFlow({
             apiKeys={apiKeys}
             onTestApiKey={onTestApiKey}
             onSaveApiKeys={onSaveApiKeys}
+            keySync={keySync}
             onNext={goNext}
           />
         )}
