@@ -38,7 +38,12 @@ export type UserStorageSlot =
   | "onboarded"
   | "apiKeys"
   | "keySetup"
-  | "beenThere";
+  | "beenThere"
+  | "search"
+  | "layover"
+  | "prices"
+  | "feed"
+  | "view";
 
 const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   brief: "brief:v1",
@@ -49,6 +54,11 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   apiKeys: "api-keys:v1",
   beenThere: "been-there:v1",
   keySetup: "key-setup:v1",
+  search: "search:v1",
+  layover: "layover:v1",
+  prices: "prices:v1",
+  feed: "feed:v1",
+  view: "view:v1",
 };
 
 export const DEFAULT_TRIP_BRIEF: TripBrief = {

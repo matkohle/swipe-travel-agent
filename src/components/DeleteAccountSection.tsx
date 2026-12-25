@@ -59,8 +59,8 @@ export function DeleteAccountSection({
               </p>
               <p className="t-footnote t-secondary break-words">
                 {email
-                  ? `This signs out ${email} and permanently deletes your saved trips, taste, search, marked countries, colour mode and API keys from this browser.`
-                  : "This permanently deletes the saved trips, taste, search, marked countries and colour mode kept in this browser. If someone also signed in here, what was saved while signed in stays in this browser."}{" "}
+                  ? `This signs out ${email} and permanently deletes your saved trips, taste, searches with their results, marked countries, colour mode and API keys from this browser.`
+                  : "This permanently deletes the saved trips, taste, searches with their results, marked countries and colour mode kept in this browser. If someone also signed in here, what was saved while signed in stays in this browser."}{" "}
                 You can&apos;t undo this.
               </p>
               <p className="t-footnote t-secondary">

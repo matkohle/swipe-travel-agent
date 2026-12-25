@@ -74,6 +74,8 @@ export const LayoverOptionSchema = z.object({
   choices: z.array(LayoverChoiceSchema).min(1).max(MAX_CHOICES),
   /** The cheapest way without a planned stop only changes planes here, for this long. */
   usualWaitHours: z.number().positive().optional(),
+  /** Set if the price is from an earlier search than the rest. */
+  checkedAt: z.string().optional(),
 });
 export type LayoverOption = z.infer<typeof LayoverOptionSchema>;
 
