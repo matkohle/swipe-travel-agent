@@ -3,7 +3,7 @@
 import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
   ArrowRight,
-  Clock,
+  ChevronDown,
   ExternalLink,
   Loader2,
   Plane,
@@ -16,11 +16,10 @@ import {
 import { AirportPicker } from "@/components/AirportPicker";
 import { Age, NOT_STORED_NOTE, SearchStart, SearchStatus } from "@/components/SearchStatus";
 import { StepperRow } from "@/components/StepperRow";
-import { RouteMap, type MapStop } from "@/components/RouteMap";
+import { BesideMap, LayoverMap, photoOf, type MapStop } from "@/components/LayoverMap";
 import { Reveal, type RevealSlide } from "@/components/TripReveal";
 import { useIsWide } from "@/lib/browser/useIsWide";
 import { useScreenAwake } from "@/lib/browser/useScreenAwake";
-import { destinationByIata, destinationByName } from "@/data/destinations";
 import { buildGoogleFlightsTfsUrl } from "@/lib/booking/googleFlightsTfs";
 import { photoAtWidth } from "@/lib/constants/images";
 import { AIRPORTS } from "@/lib/constants/airports";
@@ -45,7 +44,7 @@ import { formatMoney, type Place, type TripBrief } from "@/types/travel";
 
 const CELL_STYLE = {
   background: "var(--bg-cell)",
-  border: "0.5px solid var(--separator)",
+  border: "1px solid var(--separator)",
 };
 const FIELD_STYLE = { background: "var(--fill-2)", color: "var(--label)" };
 const DEFAULT_LEAD_DAYS = 45;
@@ -82,7 +81,7 @@ function Section({ title, children }: { title: string; children: React.ReactNode
     <section aria-labelledby={id}>
       <h2
         id={id}
-        className="px-4 pb-1.5 t-footnote font-semibold uppercase tracking-wide t-secondary"
+        className="pb-2 t-title-3"
       >
         {title}
       </h2>
@@ -105,23 +104,42 @@ const stopsOnTheWay = (origin?: Place, destination?: Place, wish?: Place): MapSt
   return [...(isNew ? [wish] : []), ...places].map((place) => ({ place }));
 };
 
+/** From where to where somebody flies anyway, e.g. for a trip they looked at. */
+export interface LayoverRoute {
+  originIata: string;
+  destinationIata: string;
+  travelers: number;
+}
+
 function LayoverForm({
   brief,
+  route,
   last,
+  revealSwitch,
+  before,
   onSubmit,
 }: {
   brief: TripBrief;
+  revealSwitch: React.ReactNode;
+  /** Above the form, e.g. the way back to the results. */
+  before: React.ReactNode;
+  route: LayoverRoute | null;
   last: LayoverRequest | null;
   onSubmit: (request: LayoverRequest) => void;
 }) {
   const [today] = useState(() => new Date().toISOString().slice(0, 10));
-  const [origin, setOrigin] = useState(() => last?.origin ?? placeOf(brief.originIata));
+  const [origin, setOrigin] = useState(
+    () => placeOf(route?.originIata) ?? last?.origin ?? placeOf(brief.originIata)
+  );
   const [destination, setDestination] = useState(
     () =>
+      placeOf(route?.destinationIata) ??
       last?.destination ??
       (brief.destinationIata === brief.originIata ? undefined : placeOf(brief.destinationIata))
   );
-  const [wishedStop, setWishedStop] = useState<Place | undefined>(last?.wishedStop);
+  const [wishedStop, setWishedStop] = useState<Place | undefined>(
+    route ? undefined : last?.wishedStop
+  );
   // Days that have passed cannot be searched any more.
   const lastDays = last && last.earliest >= today ? last : null;
   const [earliest, setEarliest] = useState(
@@ -131,7 +149,9 @@ function LayoverForm({
     () => lastDays?.latest ?? addDays(today, DEFAULT_LEAD_DAYS + DEFAULT_WINDOW_DAYS)
   );
   const [maxStopDays, setMaxStopDays] = useState(last?.maxStopDays ?? 3);
-  const [travelers, setTravelers] = useState(last?.travelers ?? Math.min(9, brief.travelers));
+  const [travelers, setTravelers] = useState(
+    Math.min(9, route?.travelers ?? last?.travelers ?? brief.travelers)
+  );
   const [error, setError] = useState<string | null>(null);
   const isWide = useIsWide();
   const onTheWay = useMemo(() => stopsOnTheWay(origin, destination, wishedStop), [
@@ -170,19 +190,26 @@ function LayoverForm({
   };
 
   return (
-    <form onSubmit={handleSubmit} className="space-y-5" noValidate>
-      <header className="px-1">
-        <h1 className="t-large-title tracking-tight">Layover</h1>
-        <p className="t-subhead t-secondary mt-0.5">
+    <BesideMap
+      map={
+        isWide || (origin && destination) ? (
+          <LayoverMap origin={origin} destination={destination} stops={onTheWay} />
+        ) : null
+      }
+    >
+    {before}
+    <form onSubmit={handleSubmit} className="space-y-6" noValidate>
+      <header>
+        <div className="flex items-center justify-between gap-3">
+          <h1 className="t-large-title">Layover</h1>
+          {revealSwitch}
+        </div>
+        <p className="t-subhead t-secondary mt-1">
           You have to fly from A to B anyway? Drift finds a city on the way where you can stay
           for a few days, and what that costs compared with simply flying.
         </p>
       </header>
 
-      {isWide && <RouteMap origin={origin} destination={destination} stops={onTheWay} />}
-
-      <div className="space-y-5 min-[1080px]:grid min-[1080px]:grid-cols-3 min-[1080px]:items-start min-[1080px]:gap-5 min-[1080px]:space-y-0">
-      <div className="space-y-5">
       <Section title="From">
         <div className="p-3.5">
           <AirportPicker
@@ -202,7 +229,6 @@ function LayoverForm({
           />
         </div>
       </Section>
-      </div>
 
       <Section title="When are you flexible?">
         {[
@@ -212,7 +238,7 @@ function LayoverForm({
           <label
             key={label}
             className="flex items-center justify-between gap-3 px-3.5 py-3"
-            style={index > 0 ? { borderTop: "0.5px solid var(--separator)" } : undefined}
+            style={index > 0 ? { borderTop: "1px solid var(--separator)" } : undefined}
           >
             <span className="t-subhead font-medium">{label}</span>
             <input
@@ -248,7 +274,7 @@ function LayoverForm({
           max={9}
           onChange={setTravelers}
         />
-        <div className="p-3.5" style={{ borderTop: "0.5px solid var(--separator)" }}>
+        <div className="p-3.5" style={{ borderTop: "1px solid var(--separator)" }}>
           <p className="mb-2 t-subhead font-medium">
             A city you would like to see <span className="t-secondary">· optional</span>
           </p>
@@ -270,32 +296,30 @@ function LayoverForm({
           )}
         </div>
       </Section>
-      </div>
 
       {error && (
-        <p role="alert" className="px-4 t-footnote font-medium" style={{ color: "var(--red-text)" }}>
+        <p role="alert" className="px-1 t-footnote font-medium" style={{ color: "var(--red-text)" }}>
           {error}
         </p>
       )}
       <button
         type="submit"
-        className="apple-btn apple-btn--prominent w-full min-[1080px]:mx-auto min-[1080px]:max-w-[420px]"
-        // A flex button is not centred by its margins alone.
-        style={{ display: "flex" }}
+        className="apple-btn apple-btn--prominent min-h-[52px] w-full"
       >
         <Route className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-        Find a Stop on the Way
+        Find a stop on the way
       </button>
       <p className="t-caption-1 t-secondary text-center">
         Real fares from Kiwi.com. No key needed. This takes about a minute.
       </p>
     </form>
+    </BesideMap>
   );
 }
 
 function Ticket({ ticket, label, currency }: { ticket: LayoverTicket; label: string; currency: LayoverRequest["currency"] }) {
   return (
-    <div className="rounded-[14px] p-3 space-y-2" style={{ background: "var(--bg-grouped)" }}>
+    <div className="space-y-2 rounded-[16px] p-3.5" style={CELL_STYLE}>
       {ticket.flights.map((flight) => (
         <div key={flight.departure} className="flex items-start gap-2.5">
           <Plane
@@ -362,12 +386,27 @@ const showWait = (hours: number) => {
   return whole === 1 ? "an hour" : `${whole} hours`;
 };
 
-function OptionCard({ option, request }: { option: LayoverOption; request: LayoverRequest }) {
+/** One city: a row with its price, which opens to show the tickets. */
+function StopRow({
+  option,
+  request,
+  isActive,
+  isOpen,
+  onToggle,
+}: {
+  option: LayoverOption;
+  request: LayoverRequest;
+  /** The route on the map goes through this city. */
+  isActive: boolean;
+  isOpen: boolean;
+  onToggle: () => void;
+}) {
   const { currency } = request;
+  const detailsId = useId();
   const [chosen, setChosen] = useState(0);
   const choice: LayoverChoice = option.choices[Math.min(chosen, option.choices.length - 1)];
   const choicesByLength = [...option.choices].sort((a, b) => a.hours - b.hours);
-  const isCheaper = choice.extraCost < 0;
+  const photo = photoOf(option.stop);
   const flights = choice.tickets.flatMap((ticket) => ticket.flights);
   const [first, second] = choice.tickets;
   const checkIn = flights[0].arrival.slice(0, 10);
@@ -385,44 +424,70 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
         })
       : [];
   return (
-    <article
+    <li
       id={cardId(option.stop.iata)}
-      className="apple-card scroll-mt-[88px] overflow-hidden"
-      aria-label={`Stop in ${option.stop.city}`}
+      className="scroll-mt-[96px] rounded-[22px]"
+      style={isActive ? { background: "var(--chosen)" } : undefined}
     >
-      <StopPhoto stop={option.stop} />
-      <div className="space-y-3 p-4">
-      <div className="flex items-start justify-between gap-3">
-        <div className="min-w-0">
-          <h3 className="t-title-2">{option.stop.city}</h3>
-          {option.stop.iata === request.wishedStop?.iata && (
-            <p className="t-caption-1 font-semibold" style={{ color: "var(--accent-text)" }}>
-              Your wish
-            </p>
+      <h3>
+        <button
+          type="button"
+          aria-expanded={isOpen}
+          aria-controls={detailsId}
+          onClick={onToggle}
+          className="flex w-full items-center gap-3.5 p-3 text-left cursor-pointer"
+        >
+          {photo ? (
+            // eslint-disable-next-line @next/next/no-img-element -- delivered by Wikimedia in the right size
+            <img
+              src={photoAtWidth(photo.url, 500)}
+              alt=""
+              className="h-[72px] w-[72px] shrink-0 rounded-[16px] object-cover"
+              style={{ objectPosition: `50% ${photo.focus ?? 50}%`, background: "var(--fill)" }}
+            />
+          ) : (
+            <span
+              className="flex h-[72px] w-[72px] shrink-0 items-center justify-center rounded-[16px]"
+              style={{ background: "var(--fill)" }}
+            >
+              <Plane className="h-6 w-6" strokeWidth={1.8} aria-hidden="true" />
+            </span>
           )}
-          <p className="inline-flex items-center gap-1.5 t-footnote t-secondary">
-            <Clock className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
-            {showStop(choice.hours)} in {option.stop.country}
-          </p>
-        </div>
-        <div className="shrink-0 text-right">
-          <p
-            className="t-title-3 font-bold tabular-nums"
-            style={{ color: isCheaper ? "var(--green-text)" : "var(--label)" }}
-          >
-            {showExtra(choice.extraCost, currency)}
-          </p>
-          <p className="t-caption-1 t-secondary tabular-nums">
-            {formatMoney(choice.price, currency)} in total
-          </p>
-          {option.checkedAt && (
-            <p className="t-caption-1 t-secondary">
-              Price from <Age iso={option.checkedAt} />
-            </p>
-          )}
-        </div>
-      </div>
-
+          <span className="min-w-0 flex-1">
+            <span className="block t-title-3 truncate">{option.stop.city}</span>
+            <span className="block t-footnote t-secondary">
+              {showStop(choice.hours)}, {second ? "two separate tickets" : "one ticket"}
+            </span>
+            {isWished(option, request) && (
+              <span
+                className="block t-footnote font-semibold"
+                style={{ color: "var(--accent-text)" }}
+              >
+                Your wish
+              </span>
+            )}
+          </span>
+          <span className="shrink-0 text-right tabular-nums">
+            <span
+              className="block t-title-3"
+              style={{ color: choice.extraCost < 0 ? "var(--green-text)" : "var(--label)" }}
+            >
+              {showExtra(choice.extraCost, currency)}
+            </span>
+            <span className="block t-footnote t-secondary">
+              {formatMoney(choice.price, currency)} in total
+            </span>
+          </span>
+          <ChevronDown
+            className={`h-5 w-5 shrink-0 t-secondary transition-transform motion-reduce:transition-none ${
+              isOpen ? "rotate-180" : ""
+            }`}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        </button>
+      </h3>
+      <div id={detailsId} hidden={!isOpen} className="space-y-3 px-3 pb-4 pt-1">
       {option.choices.length > 1 && (
         <div className="flex flex-wrap gap-2" role="group" aria-label="How long to stay">
           {choicesByLength.map((other) => (
@@ -435,7 +500,7 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
               style={
                 other === choice
                   ? { background: "var(--accent-fill)", color: "#ffffff" }
-                  : { background: "var(--fill-2)", color: "var(--label)" }
+                  : { background: "var(--bg-cell)", color: "var(--label)" }
               }
             >
               {showStop(other.hours)} · {showExtra(other.extraCost, currency)}
@@ -445,7 +510,7 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
       )}
 
       {option.usualWaitHours !== undefined && (
-        <p className="rounded-[12px] px-3 py-2 t-footnote" style={{ background: "var(--fill-2)" }}>
+        <p className="t-footnote">
           Cheap flights on this route change planes here anyway and wait about{" "}
           {showWait(option.usualWaitHours)}. On these days you get{" "}
           {showStop(choice.hours)} in the city instead.
@@ -492,30 +557,17 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
           ))}
         </div>
       )}
+      {option.checkedAt && (
+        <p className="t-caption-1 t-secondary">
+          Price from <Age iso={option.checkedAt} />
+        </p>
+      )}
       </div>
-    </article>
+    </li>
   );
 }
 
 const cardId = (iata: string) => `stop-${iata}`;
-
-/** Photo of a stop, if Drift has one with a known licence. */
-const photoOf = (stop: Place) =>
-  (destinationByIata(stop.iata) ?? destinationByName(stop.city))?.photo;
-
-function StopPhoto({ stop }: { stop: Place }) {
-  const photo = photoOf(stop);
-  if (!photo) return null;
-  return (
-    // eslint-disable-next-line @next/next/no-img-element -- delivered by Wikimedia in the right size
-    <img
-      src={photoAtWidth(photo.url, 1280)}
-      alt={photo.alt}
-      className="aspect-[21/9] w-full object-cover"
-      style={{ objectPosition: `50% ${photo.focus ?? 50}%` }}
-    />
-  );
-}
 
 /** One slide for the question, two for each stop. */
 function slidesOfLayover({ request, options, baseline }: LayoverResponse): RevealSlide[] {
@@ -558,10 +610,12 @@ const inOrder = (result: LayoverResponse): LayoverResponse => ({
 type Phase = "searching" | "done" | "interrupted";
 
 function Results({
+  header,
   result,
   phase,
   onTryAgain,
 }: {
+  header: React.ReactNode;
   result: LayoverResponse;
   phase: Phase;
   onTryAgain: () => void;
@@ -570,32 +624,97 @@ function Results({
   const { baseline, options, request, unpriced } = result;
   const { currency } = request;
   const [flight] = baseline.flights;
-  const isWide = useIsWide();
+  const [picked, setPicked] = useState<{ iata: string; isOpen: boolean } | null>(null);
+  const active =
+    options.find(({ stop }) => stop.iata === picked?.iata)?.stop.iata ?? options[0]?.stop.iata;
   const mapStops = useMemo(
     () => [
       ...options.map(({ stop, choices: [best] }) => ({
         place: stop,
         note: showExtra(best.extraCost, currency),
-        isCheaper: best.extraCost < 0,
       })),
-      ...(isDone ? unpriced : stopsOnTheWay(request.origin, request.destination, request.wishedStop).map(({ place }) => place))
+      ...(isDone
+        ? unpriced
+        : stopsOnTheWay(request.origin, request.destination, request.wishedStop).map(
+            ({ place }) => place
+          )
+      )
         .filter(({ city }) => !options.some(({ stop }) => stop.city === city))
         .map((place) => ({ place })),
     ],
     [options, unpriced, isDone, request, currency]
   );
-  const comparison = (
-    <>
-      <div className="apple-card p-4">
-        <p className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-          Without a stop
+
+  const showStopOf = (iata: string) => {
+    if (!options.some(({ stop }) => stop.iata === iata)) return;
+    setPicked({ iata, isOpen: true });
+    document.getElementById(cardId(iata))?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+  };
+
+  return (
+    <BesideMap
+      map={
+        <LayoverMap
+          origin={request.origin}
+          destination={request.destination}
+          stops={mapStops}
+          activeIata={active}
+          onSelect={showStopOf}
+        />
+      }
+    >
+      {header}
+
+      {options.length > 0 && (
+        <ul className="-mx-1 space-y-1" aria-label="Cities on the way">
+          {options.map((option) => {
+            const { iata } = option.stop;
+            const isOpen = picked?.iata === iata && picked.isOpen;
+            return (
+              <StopRow
+                key={iata}
+                option={option}
+                request={request}
+                isActive={iata === active}
+                isOpen={isOpen}
+                onToggle={() => setPicked({ iata, isOpen: !isOpen })}
+              />
+            );
+          })}
+        </ul>
+      )}
+
+      {phase === "searching" && (
+        <p role="status" className="flex items-center gap-2.5 px-2 t-subhead">
+          <Loader2
+            className="h-4.5 w-4.5 shrink-0 animate-spin motion-reduce:animate-none t-accent"
+            aria-hidden="true"
+          />
+          {options.length === 0
+            ? "Looking for stops on the way…"
+            : `${options.length} ${options.length === 1 ? "city" : "cities"} so far, still looking for more…`}
         </p>
-        <div className="mt-1 flex items-start justify-between gap-3">
-          <p className="t-subhead">
-            {flight.airline}, {showTime(flight.departure)}
-            {flight.via.length > 0 ? `, changes in ${flight.via.join(", ")}` : ", nonstop"}
-          </p>
-          <p className="t-title-3 font-bold tabular-nums">{formatMoney(baseline.price, currency)}</p>
+      )}
+      {isDone && options.length === 0 && (
+        <p className="px-2 t-subhead">
+          Drift got no price for a stop on these days. Check again, or try a wider window or a
+          longer stop.
+        </p>
+      )}
+
+      <section className="px-2 pt-4" style={{ borderTop: "1px solid var(--separator)" }}>
+        <div className="flex items-start justify-between gap-3">
+          <div>
+            <h3 className="t-headline">Without a stop</h3>
+            <p className="t-footnote t-secondary">
+              {flight.airline}, {showTime(flight.departure)}
+              {flight.via.length > 0 ? `, changes in ${flight.via.join(", ")}` : ", nonstop"}
+            </p>
+          </div>
+          <p className="t-title-3 tabular-nums">{formatMoney(baseline.price, currency)}</p>
         </div>
         <a
           href={baseline.bookingUrl}
@@ -607,32 +726,11 @@ function Results({
           See it on Kiwi.com
           <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
         </a>
-      </div>
+      </section>
 
-      {phase === "searching" && (
-        <p role="status" className="apple-card flex items-center gap-2.5 p-4 t-subhead">
-          <Loader2
-            className="h-4.5 w-4.5 shrink-0 animate-spin motion-reduce:animate-none t-accent"
-            aria-hidden="true"
-          />
-          {options.length === 0
-            ? "Looking for stops on the way…"
-            : `${options.length} ${options.length === 1 ? "city" : "cities"} so far, still looking for more…`}
-        </p>
-      )}
-      {isDone && options.length === 0 && (
-        <p className="apple-card p-5 t-subhead">
-          Drift got no price for a stop on these days. Check again, or try a wider window or a
-          longer stop.
-        </p>
-      )}
-    </>
-  );
-  const others = (
-    <>
       {isDone && unpriced.length > 0 && (
-        <div className="apple-card p-4">
-          <p className="t-subhead font-semibold">Also on the way, without a price right now</p>
+        <section className="px-2 pt-4" style={{ borderTop: "1px solid var(--separator)" }}>
+          <h3 className="t-headline">Also on the way, without a price right now</h3>
           <ul className="mt-1">
             {unpriced.map((stop) => {
               const url = searchLinkFor(stop, request);
@@ -649,7 +747,7 @@ function Results({
                       className="inline-flex min-h-[44px] shrink-0 items-center gap-1 t-footnote font-semibold no-underline"
                       style={{ color: "var(--accent-text)" }}
                     >
-                      Search on Google Flights
+                      Google Flights
                       <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
                     </a>
                   )}
@@ -660,59 +758,19 @@ function Results({
           <button
             type="button"
             onClick={onTryAgain}
-            className="apple-btn apple-btn--tinted mt-2 w-full text-[0.9375rem]"
+            className="apple-btn apple-btn--outline mt-2 text-[0.9375rem]"
           >
             <RefreshCw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
             Check these again
           </button>
-        </div>
+        </section>
       )}
-      <p className="px-1 t-caption-1 t-secondary">
+      <p className="px-2 t-caption-1 t-secondary">
         Prices are for {request.travelers === 1 ? "1 person" : `all ${request.travelers} people`}{" "}
-        and were looked up on Kiwi.com <Age iso={result.checkedAt} />. The stay in the city is not included.
+        and were looked up on Kiwi.com <Age iso={result.checkedAt} />. The stay in the city is not
+        included.
       </p>
-    </>
-  );
-
-  if (isWide) {
-    return (
-      <div className="space-y-5">
-        <RouteMap
-          origin={request.origin}
-          destination={request.destination}
-          stops={mapStops}
-          isSearching={phase === "searching"}
-          onSelect={(iata) =>
-            document.getElementById(cardId(iata))?.scrollIntoView({
-              behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
-                ? "auto"
-                : "smooth",
-              block: "start",
-            })
-          }
-        />
-        <div className="grid grid-cols-[320px_minmax(0,1fr)] items-start gap-5">
-          <aside aria-label="Compared with flying through" className="sticky top-[88px] space-y-4">
-            {comparison}
-            {others}
-          </aside>
-          <div className="grid grid-cols-1 items-start gap-5 min-[1240px]:grid-cols-2">
-            {options.map((option) => (
-              <OptionCard key={option.stop.iata} option={option} request={request} />
-            ))}
-          </div>
-        </div>
-      </div>
-    );
-  }
-  return (
-    <div className="space-y-4">
-      {comparison}
-      {options.map((option) => (
-        <OptionCard key={option.stop.iata} option={option} request={request} />
-      ))}
-      {others}
-    </div>
+    </BesideMap>
   );
 }
 
@@ -752,29 +810,35 @@ const describeRequest = ({ earliest, latest, maxStopDays, travelers }: LayoverRe
 /** Stays mounted while other parts of Drift are open, so that a search goes on. */
 export function LayoverView({
   brief,
+  route = null,
   accountEmail,
   isShown,
   isOffline,
   isRevealOn,
+  revealSwitch,
   onRemember,
   onSave,
 }: {
   brief: TripBrief;
+  /** Fills in the form instead of showing the last search. */
+  route?: LayoverRoute | null;
   accountEmail: string;
   isShown: boolean;
   isOffline: boolean;
   /** Shows the stops as a reveal before the list. */
   isRevealOn: boolean;
+  revealSwitch: React.ReactNode;
   onRemember: (request: LayoverRequest) => void;
   /** Returns false if this browser could not store it. */
   onSave: (layover: SavedLayover) => boolean;
 }) {
   const [saved, setSaved] = useState(() => loadLayover(accountEmail));
-  const [state, setState] = useState<State>(() => stateOf(saved));
+  const [state, setState] = useState<State>(() =>
+    route ? { status: "form" } : stateOf(saved)
+  );
   const [isStored, setIsStored] = useState(true);
   const [isReplaying, setIsReplaying] = useState(false);
   const last = saved?.request ?? null;
-  const isWide = useIsWide();
   const lastStops = useMemo(
     () => stopsOnTheWay(last?.origin, last?.destination, last?.wishedStop),
     [last]
@@ -859,128 +923,143 @@ export function LayoverView({
   };
 
   if (state.status === "form") {
+    if (isOffline) {
+      return (
+        <p className="apple-card mx-auto max-w-[640px] p-4 t-footnote">
+          You switched other services off. Layovers need real fares, so switch them on again under
+          Profile → Settings.
+        </p>
+      );
+    }
     return (
-      <div className="mx-auto w-full max-w-[640px] space-y-4 min-[1080px]:max-w-none">
-        {saved?.result && (
-          <button
-            type="button"
-            onClick={() => setState(stateOf(saved))}
-            className="apple-btn apple-btn--tinted w-full text-[0.9375rem]"
-          >
-            <ArrowRight className="h-4 w-4 rotate-180" strokeWidth={2} aria-hidden="true" />
-            Back to your results
-          </button>
-        )}
-        {isOffline && (
-          <p className="apple-card p-4 t-footnote">
-            You switched other services off. Layovers need real fares, so switch them on again
-            under Profile → Settings.
-          </p>
-        )}
-        {!isOffline && (
-          <LayoverForm brief={brief} last={last} onSubmit={(request) => void search(request)} />
-        )}
-      </div>
+      <LayoverForm
+        brief={brief}
+        route={route}
+        last={last}
+        revealSwitch={revealSwitch}
+        before={
+          saved?.result && (
+            <button
+              type="button"
+              onClick={() => setState(stateOf(saved))}
+              className="apple-btn apple-btn--outline text-[0.9375rem]"
+            >
+              <ArrowRight className="h-4 w-4 rotate-180" strokeWidth={2} aria-hidden="true" />
+              Back to your results
+            </button>
+          )
+        }
+        onSubmit={(request) => void search(request)}
+      />
     );
   }
 
-  const playButton = state.status === "ready" &&
-    state.phase === "done" &&
-    state.result.options.length > 0 && (
-      <button
-        type="button"
-        onClick={() => setIsReplaying(true)}
-        className="apple-btn apple-btn--tinted w-full text-[0.9375rem] min-[1080px]:w-auto"
-        style={{ padding: "0 14px" }}
-      >
-        <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
-        Play reveal
-      </button>
-    );
-
-  return (
-    <div className="mx-auto w-full max-w-[640px] space-y-4 min-[1080px]:max-w-none">
-      <header className="flex flex-wrap items-center justify-between gap-3 px-1 min-[1080px]:justify-start min-[1080px]:gap-3">
-        <h1 className="flex items-center gap-2 t-title-1">
-          {last?.origin.city}
-          <ArrowRight className="h-5 w-5" strokeWidth={2.2} aria-label="to" />
-          {last?.destination.city}
-        </h1>
+  const header = (
+    <header>
+      <h1 className="t-title-1">Stop on the way to {last?.destination.city}</h1>
+      {last && (
+        <p className="mt-1 t-footnote t-secondary">
+          From {last.origin.city} · {describeRequest(last)}
+        </p>
+      )}
+      <div className="mt-3 flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={backToForm}
-          className="apple-btn apple-btn--tinted text-[0.9375rem]"
-          style={{ padding: "0 14px" }}
+          className="apple-btn apple-btn--outline text-[0.9375rem]"
+          style={{ padding: "0 16px" }}
         >
           <SlidersHorizontal className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-          {state.status === "loading" ? "Cancel" : "Edit Inputs"}
+          {state.status === "loading" ? "Cancel" : "Edit"}
         </button>
-        {isWide && playButton}
-      </header>
-
-      {isWide && last && state.status !== "ready" && (
-        <RouteMap
-          origin={last.origin}
-          destination={last.destination}
-          stops={lastStops}
-          isSearching={state.status === "loading"}
-        />
-      )}
-      {state.status === "loading" && (
-        <div role="status" className="apple-card flex flex-col items-center gap-3 px-4 py-10 text-center">
-          <Loader2
-            className="h-6 w-6 animate-spin motion-reduce:animate-none t-accent"
-            aria-hidden="true"
-          />
-          <p className="t-subhead font-semibold">Looking at every day in your window…</p>
-          <p className="t-footnote t-secondary max-w-[36ch]">
-            Drift checks up to twelve cities on the way and shows each as soon as it has a price.
-            Kiwi.com often needs several tries, so this can take a minute or more. If you open
-            another app, the search goes on when you come back.
-          </p>
-        </div>
-      )}
-      {state.status === "interrupted" && last && (
-        <SearchStart
-          isInterrupted
-          inputs={describeRequest(last)}
-          onSearch={searchAgain}
-          onEdit={backToForm}
-        />
-      )}
-      {state.status === "failed" && (
-        <div className="apple-card p-5 space-y-3">
-          <p role="alert" className="t-subhead">
-            {state.message}
-          </p>
+        {state.status === "ready" && state.phase === "done" && state.result.options.length > 0 && (
           <button
             type="button"
-            onClick={searchAgain}
-            className="apple-btn apple-btn--prominent"
+            onClick={() => setIsReplaying(true)}
+            className="apple-btn apple-btn--outline text-[0.9375rem]"
+            style={{ padding: "0 16px" }}
           >
-            Try Again
+            <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
+            Play
           </button>
-        </div>
-      )}
-      {state.status === "ready" && (
-        <>
-          {state.phase !== "searching" && last && (
-            <SearchStatus
+        )}
+        {revealSwitch}
+      </div>
+    </header>
+  );
+
+  return (
+    <>
+      {state.status === "ready" ? (
+        <Results
+          header={
+            <>
+              {header}
+              {state.phase !== "searching" && (
+                <SearchStatus
+                  searchedAt={state.result.checkedAt}
+                  notes={[
+                    state.error ??
+                      (state.phase === "interrupted" &&
+                        "This search was interrupted. What it found is still here."),
+                    !isStored && NOT_STORED_NOTE,
+                  ]}
+                  actionLabel={state.phase === "interrupted" ? "Continue" : "Search again"}
+                  onSearch={searchAgain}
+                />
+              )}
+            </>
+          }
+          result={state.result}
+          phase={state.phase}
+          onTryAgain={searchAgain}
+        />
+      ) : (
+        <BesideMap
+          map={
+            <LayoverMap origin={last?.origin} destination={last?.destination} stops={lastStops} />
+          }
+        >
+          {header}
+          {state.status === "loading" && (
+            <div role="status" className="flex items-start gap-3.5 pt-1">
+              <Loader2
+                className="mt-0.5 h-5 w-5 shrink-0 animate-spin motion-reduce:animate-none t-accent"
+                aria-hidden="true"
+              />
+              <div>
+                <p className="t-headline">Looking at every day in your window…</p>
+                <p className="mt-1 t-footnote t-secondary">
+                  Drift checks up to twelve cities on the way and shows each as soon as it has a
+                  price. Kiwi.com often needs several tries, so this can take a minute or more. If
+                  you open another app, the search goes on when you come back.
+                </p>
+              </div>
+            </div>
+          )}
+          {state.status === "interrupted" && last && (
+            <SearchStart
+              isInterrupted
               inputs={describeRequest(last)}
-              searchedAt={state.result.checkedAt}
-              notes={[
-                state.error ??
-                  (state.phase === "interrupted" &&
-                    "This search was interrupted. What it found is still here."),
-                !isStored && NOT_STORED_NOTE,
-              ]}
-              actionLabel={state.phase === "interrupted" ? "Continue Search" : "Search Again"}
               onSearch={searchAgain}
+              onEdit={backToForm}
             />
           )}
-          {!isWide && playButton}
-          <Results result={state.result} phase={state.phase} onTryAgain={searchAgain} />
-        </>
+          {state.status === "failed" && (
+            <div className="space-y-3">
+              <p role="alert" className="t-subhead">
+                {state.message}
+              </p>
+              <button
+                type="button"
+                onClick={searchAgain}
+                className="apple-btn apple-btn--prominent"
+              >
+                Try again
+              </button>
+            </div>
+          )}
+        </BesideMap>
       )}
       {isShown &&
         state.status === "ready" &&
@@ -997,6 +1076,6 @@ export function LayoverView({
             }}
           />
         )}
-    </div>
+    </>
   );
 }

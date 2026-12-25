@@ -135,6 +135,54 @@ export const formatStart = (iso: string): string =>
     Date.parse(iso)
   );
 
+/** Flight and chosen stay for everyone: the one price of a trip. */
+export function getTripPrice(card: ItineraryCard): { amount: number; label: string } {
+  const amount = Math.round(card.flight.price.amount + card.stay.price.amount);
+  const isEstimate = [card.flight, card.stay].some(({ price }) => price.basis === "estimate");
+  return { amount, label: `${isEstimate ? "~" : ""}${formatMoney(amount, card.currency)}` };
+}
+
+/** "−€32" or "+€13", and nothing for the same price. */
+export function showDifference(amount: number, currency: ItineraryCard["currency"]): string {
+  const rounded = Math.round(amount);
+  if (rounded === 0) return "Same price";
+  return `${rounded < 0 ? "−" : "+"}${formatMoney(Math.abs(rounded), currency)}`;
+}
+
+export const describePeople = (travelers: number): string =>
+  travelers === 1 ? "1 person" : `${travelers} people`;
+
+export const describeNights = (nights: number): string =>
+  `${nights} ${nights === 1 ? "night" : "nights"}`;
+
+const dayParts = (iso: string) => {
+  const date = Date.parse(`${iso}T12:00:00Z`);
+  const part = (options: Intl.DateTimeFormatOptions) =>
+    new Intl.DateTimeFormat("en-GB", { ...options, timeZone: "UTC" }).format(date);
+  return {
+    day: `${part({ weekday: "short" })} ${part({ day: "numeric" })}`,
+    month: part({ month: "short" }),
+  };
+};
+
+/** "Thu 18 – Mon 22 Mar" */
+export function formatTripDates(startIso: string, endIso: string): string {
+  if (Number.isNaN(Date.parse(startIso)) || Number.isNaN(Date.parse(endIso))) {
+    return `${startIso} – ${endIso}`;
+  }
+  const [start, end] = [dayParts(startIso), dayParts(endIso)];
+  return `${start.day}${start.month === end.month ? "" : ` ${start.month}`} – ${end.day} ${end.month}`;
+}
+
+/** The date of a day in the plan: "Thu 18", or "Sat 20 – Mon 22" for several. */
+export function formatPlanDate(card: ItineraryCard, { day, lastDay }: DayPlan): string {
+  const start = Date.parse(`${card.resolvedStartDate}T12:00:00Z`);
+  if (Number.isNaN(start)) return formatDayLabel({ day, lastDay } as DayPlan);
+  const dateOf = (number: number) =>
+    dayParts(new Date(start + (number - 1) * 86_400_000).toISOString().slice(0, 10)).day;
+  return lastDay ? `${dateOf(day)} – ${dateOf(lastDay)}` : dateOf(day);
+}
+
 /** What the one price on a card covers, and whether anyone looked it up. */
 export function describeCardPrice(card: ItineraryCard): string {
   const isLive =

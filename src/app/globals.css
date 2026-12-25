@@ -1,8 +1,8 @@
 @import "tailwindcss";
 
 /*
- * Apple HIG + iOS 26 Liquid Glass semantic design tokens
- * Grounded in .agents/skills/apple-design/assets/apple-style.css & references/tokens.md
+ * Drift's look: large photos, white space, Red Hat type and round controls.
+ * The names of the tokens follow .agents/skills/apple-design/references/tokens.md
  * Light & dark text pairs maintain >= 4.5:1 WCAG AA contrast.
  */
 
@@ -11,26 +11,26 @@
   color-scheme: light dark;
 
   /* Semantic backgrounds */
-  --bg: #ffffff;                    /* systemBackground */
-  --bg-2: #f2f2f7;                  /* secondarySystemBackground */
-  --bg-grouped: #f2f2f7;            /* systemGroupedBackground */
-  --bg-cell: #ffffff;               /* secondarySystemGroupedBackground */
-  --bg-elevated: #f2f2f7;           /* fallback when transparency is reduced */
+  --bg: #ffffff;
+  --bg-2: #f3f4f6;
+  --bg-grouped: #f3f4f6;            /* inside cards, and pages without photos */
+  --bg-cell: #ffffff;
+  --bg-elevated: #f3f4f6;           /* fallback when transparency is reduced */
 
   /* Text */
-  --label: #000000;
-  --label-2: rgba(60, 60, 67, 0.73);
-  --label-3: rgba(60, 60, 67, 0.3);
-  --label-4: rgba(60, 60, 67, 0.18);
-  --placeholder: rgba(60, 60, 67, 0.76);
-  --separator: rgba(60, 60, 67, 0.29);
+  --label: #15181f;
+  --label-2: #5d626d;
+  --label-3: rgba(21, 24, 31, 0.32);
+  --label-4: rgba(21, 24, 31, 0.18);
+  --placeholder: #5d626d;
+  --separator: #dfe1e6;
 
   /* Fills & controls */
-  --fill: rgba(120, 120, 128, 0.2);
-  --fill-2: rgba(120, 120, 128, 0.12);
+  --fill: rgba(21, 24, 31, 0.13);
+  --fill-2: rgba(21, 24, 31, 0.06);
   --switch-off: #e9e9eb;
   --segment-selected: #ffffff;
-  --segment-track: rgba(118, 118, 128, 0.12);
+  --segment-track: rgba(21, 24, 31, 0.07);
 
   /* System colors */
   --accent: #007aff;
@@ -67,9 +67,24 @@
   --hero-mesh-2: rgba(52, 199, 89, 0.08);
   --hero-mesh-3: rgba(142, 142, 147, 0.12);
 
+  /* What is chosen, e.g. a hotel in a list */
+  --chosen: #e7f0fd;
+  /* Dark buttons and switches on light ground */
+  --ink: #15181f;
+  --on-ink: #ffffff;
+
+  /* Maps */
+  --map-sea: #b9dcec;
+  --map-land: #fbfaf4;
+  --map-coast: #8fc0d6;
+  --map-border: #dfdbce;
+  --map-text: #15181f;
+  --map-halo: rgba(255, 255, 255, 0.85);
+  --map-route: #0071ec;
+
   /* Radii & spacing */
   --radius-sm: 10px;
-  --radius-md: 14px;
+  --radius-md: 16px;
   --radius-lg: 22px;
   --radius-xl: 28px;
   --radius-pill: 999px;
@@ -82,8 +97,8 @@
   --space-8: 32px;
 
   /* Typography */
-  --font: -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
-  --font-serif: ui-serif, "New York", Georgia, serif;
+  --font: var(--font-red-hat-text), -apple-system, BlinkMacSystemFont, "SF Pro Display", "SF Pro Text", "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+  --font-head: var(--font-red-hat-display), var(--font);
   --font-mono: ui-monospace, "SF Mono", Menlo, Consolas, monospace;
   --text-large-title: 2.125rem;     /* 34 pt */
   --text-title-1: 1.75rem;          /* 28 pt */
@@ -136,6 +151,16 @@
     --orange: #ff9f0a;
     --orange-text: #ffb340;
     --gray: #8e8e93;
+    --chosen: #15304f;
+    --ink: #ffffff;
+    --on-ink: #15181f;
+    --map-sea: #12242f;
+    --map-land: #262b33;
+    --map-coast: #35505f;
+    --map-border: #3c434e;
+    --map-text: #ffffff;
+    --map-halo: rgba(0, 0, 0, 0.75);
+    --map-route: #4c9bff;
     --glass-bg: rgba(28, 28, 30, 0.72);
     --glass-bar-bg: rgba(28, 28, 32, 0.74);
     --glass-pill-bg: rgba(99, 99, 102, 0.42);
@@ -183,6 +208,16 @@
   --green-text: #3dd668;
   --orange: #ff9f0a;
   --orange-text: #ffb340;
+  --chosen: #15304f;
+  --ink: #ffffff;
+  --on-ink: #15181f;
+  --map-sea: #12242f;
+  --map-land: #262b33;
+  --map-coast: #35505f;
+  --map-border: #3c434e;
+  --map-text: #ffffff;
+  --map-halo: rgba(0, 0, 0, 0.75);
+  --map-route: #4c9bff;
   --glass-bg: rgba(28, 28, 30, 0.72);
   --glass-bar-bg: rgba(28, 28, 32, 0.74);
   --glass-pill-bg: rgba(99, 99, 102, 0.42);
@@ -219,18 +254,18 @@
 
 @layer components {
   /* ---------- Apple Typography Scale ---------- */
-  .t-large-title { font-size: var(--text-large-title); line-height: 41px; font-weight: 700; letter-spacing: -0.025em; }
-  .t-title-1     { font-size: var(--text-title-1); line-height: 34px; font-weight: 700; letter-spacing: -0.02em; }
-  .t-title-2     { font-size: var(--text-title-2); line-height: 28px; font-weight: 600; letter-spacing: -0.015em; }
-  .t-title-3     { font-size: var(--text-title-3); line-height: 25px; font-weight: 600; letter-spacing: -0.01em; }
-  .t-headline    { font-size: var(--text-headline); line-height: 22px; font-weight: 600; letter-spacing: -0.01em; }
+  .t-large-title { font-size: var(--text-large-title); line-height: 41px; font-family: var(--font-head); font-weight: 800; letter-spacing: -0.03em; }
+  .t-title-1     { font-size: var(--text-title-1); line-height: 34px; font-family: var(--font-head); font-weight: 800; letter-spacing: -0.025em; }
+  .t-title-2     { font-size: var(--text-title-2); line-height: 28px; font-family: var(--font-head); font-weight: 700; letter-spacing: -0.02em; }
+  .t-title-3     { font-size: var(--text-title-3); line-height: 25px; font-family: var(--font-head); font-weight: 700; letter-spacing: -0.015em; }
+  .t-headline    { font-size: var(--text-headline); line-height: 22px; font-family: var(--font-head); font-weight: 700; letter-spacing: -0.005em; }
   .t-body        { font-size: var(--text-body); line-height: 22px; font-weight: 400; }
   .t-callout     { font-size: var(--text-callout); line-height: 21px; font-weight: 400; }
   .t-subhead     { font-size: var(--text-subhead); line-height: 20px; font-weight: 400; }
   .t-footnote    { font-size: var(--text-footnote); line-height: 18px; font-weight: 400; }
   .t-caption-1   { font-size: var(--text-caption-1); line-height: 16px; font-weight: 500; letter-spacing: 0.01em; }
   .t-caption-2   { font-size: var(--text-caption-2); line-height: 13px; font-weight: 500; letter-spacing: 0.02em; }
-  .t-poster      { font-size: var(--text-large-title); line-height: 41px; font-weight: 700; letter-spacing: -0.025em; }
+  .t-poster      { font-size: var(--text-large-title); line-height: 41px; font-family: var(--font-head); font-weight: 800; letter-spacing: -0.03em; }
   .t-secondary   { color: var(--label-2); }
   .t-tertiary    { color: var(--label-3); }
   .t-accent      { color: var(--accent-text); }
@@ -276,6 +311,88 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 
+  /* Dark panels over photos and maps, in both modes. Everything inside follows. */
+  .night {
+    color-scheme: dark;
+    --bg: #11141d;
+    --bg-cell: #11141d;
+    --bg-grouped: #1f2533;
+    --label: #ffffff;
+    --label-2: #b9bfcd;
+    --label-3: rgba(255, 255, 255, 0.36);
+    --label-4: rgba(255, 255, 255, 0.2);
+    --placeholder: #b9bfcd;
+    --separator: #3b4256;
+    --fill: #3b4256;
+    --fill-2: #262b39;
+    --chosen: #1b3553;
+    --ink: #ffffff;
+    --on-ink: #11141d;
+    --accent-fill: #0071ec;
+    --accent-text: #8ec1ff;
+    --red-text: #ff9b94;
+    --green-text: #7fe0a4;
+    --orange-text: #ffc266;
+    background: var(--bg);
+    color: var(--label);
+  }
+
+  /* The name of a place, as large as its photo allows. */
+  .t-place {
+    font-family: var(--font-head);
+    font-weight: 900;
+    letter-spacing: -0.045em;
+    line-height: 0.95;
+    text-wrap: balance;
+  }
+
+  /* A slider for an amount. `--share` is how much of it is filled. */
+  .amount-slider {
+    appearance: none;
+    width: 100%;
+    height: 44px;
+    margin: 0;
+    background: transparent;
+    cursor: pointer;
+  }
+  .amount-slider::-webkit-slider-runnable-track {
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(to right, var(--accent-fill) var(--share), var(--fill) var(--share));
+  }
+  .amount-slider::-moz-range-track {
+    height: 7px;
+    border-radius: var(--radius-pill);
+    background: linear-gradient(to right, var(--accent-fill) var(--share), var(--fill) var(--share));
+  }
+  .amount-slider::-webkit-slider-thumb {
+    appearance: none;
+    width: 32px;
+    height: 32px;
+    margin-top: -12.5px;
+    border: 7px solid var(--accent-fill);
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+  }
+  .amount-slider::-moz-range-thumb {
+    width: 18px;
+    height: 18px;
+    border: 7px solid var(--accent-fill);
+    border-radius: 50%;
+    background: #ffffff;
+    box-shadow: 0 3px 8px rgba(0, 0, 0, 0.2);
+  }
+
+  .scroll-row {
+    overflow-x: auto;
+    scrollbar-width: none;
+    scroll-snap-type: x proximity;
+  }
+  .scroll-row::-webkit-scrollbar {
+    display: none;
+  }
+
   .hero-mesh {
     background-image:
       radial-gradient(ellipse 75% 55% at 15% 10%, var(--hero-mesh-1), transparent 70%),
@@ -287,7 +404,7 @@
   .apple-card {
     background: var(--bg-cell);
     border-radius: var(--radius-lg);
-    border: 0.5px solid var(--separator);
+    border: 1px solid var(--separator);
   }
 
   /* Cards that open something answer the mouse. Touch screens have no hover. */
@@ -315,11 +432,16 @@
     min-height: 44px;
     min-width: 44px;
     padding: 0 20px;
-    border-radius: var(--radius-md);
+    border-radius: var(--radius-pill);
+    font-family: var(--font-head);
     font-size: var(--text-headline);
-    font-weight: 600;
+    font-weight: 700;
     cursor: pointer;
     transition: transform var(--dur-fast) ease-out, opacity var(--dur-fast) ease-out;
+  }
+  .apple-btn--ink {
+    background: var(--ink);
+    color: var(--on-ink);
   }
   .apple-btn:active {
     transform: scale(0.97);
@@ -349,7 +471,7 @@
   .apple-segmented {
     display: inline-flex;
     padding: 3px;
-    border-radius: 11px;
+    border-radius: var(--radius-pill);
     background: var(--segment-track);
     gap: 2px;
   }
@@ -359,11 +481,12 @@
     min-width: 44px;
     padding: 0 12px;
     border: 0;
-    border-radius: 8px;
+    border-radius: var(--radius-pill);
     background: transparent;
     color: var(--label);
+    font-family: var(--font-head);
     font-size: var(--text-subhead);
-    font-weight: 500;
+    font-weight: 700;
     cursor: pointer;
     transition: background var(--dur-fast) ease-out, box-shadow var(--dur-fast) ease-out;
   }

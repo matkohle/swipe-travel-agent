@@ -182,7 +182,6 @@ export function DriftLogo({
         <div className="min-w-0">
           <span
             className={`${spec.wordmarkClass} block leading-none`}
-            style={{ color: "var(--label)" }}
           >
             Drift
           </span>

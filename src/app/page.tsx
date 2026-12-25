@@ -1,6 +1,6 @@
 "use client";
 
-import React, { useMemo, useState } from "react";
+import React, { useCallback, useMemo, useState } from "react";
 import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
@@ -8,11 +8,14 @@ import { DriftLogo } from "@/components/DriftLogo";
 import { KeySetupFlow } from "@/components/KeySetupFlow";
 import { LandingPage } from "@/components/LandingPage";
 import { AppShell } from "@/components/AppShell";
+import { TopBar, type NavId, type TopBarProps } from "@/components/TopBar";
 import { TripBriefForm } from "@/components/TripBriefForm";
-import { DiscoverFeedView } from "@/components/DiscoverFeedView";
+import { DiscoverFeedView, LookSwitch } from "@/components/DiscoverFeedView";
+import type { DiscoverLook, FeedInputs } from "@/components/discover/shared";
+import { NEW_CONVERSATION, TripChat, type Conversation } from "@/components/TripChat";
 import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
-import { LayoverView } from "@/components/LayoverView";
+import { LayoverView, type LayoverRoute } from "@/components/LayoverView";
 import { RevealSwitch } from "@/components/RevealSwitch";
 import {
   SearchSummary,
@@ -47,6 +50,9 @@ export default function HomePage() {
     shuffleDiscoverFeed,
     loadMoreDiscoverFeed,
     resetDiscoverDismissed,
+    discoverSeed,
+    feedTaste,
+    hiddenFeedPlaces,
     saveFeedTrip,
     dismissFeedTrip,
     suggestedBrief,
@@ -140,6 +146,12 @@ export default function HomePage() {
     withChat?: boolean;
     withReveal?: boolean;
   } | null>(null);
+  const [discoverLook, setDiscoverLook] = useState<DiscoverLook>("photos");
+  /** Trips from Discover with real prices or changes from the chat, by their id. */
+  const [changedTrips, setChangedTrips] = useState<Record<string, ItineraryCard>>({});
+  const [conversations, setConversations] = useState<Record<string, Conversation>>({});
+  /** A trip somebody wants to make a stop on. Counted, so that the same one can come twice. */
+  const [layoverRoute, setLayoverRoute] = useState<(LayoverRoute & { count: number }) | null>(null);
   const [isRevealOn, setIsRevealOn] = useRevealChoice();
   const isLayoverShown = activeTab === "search" && searchMode === "stopover";
   // Once opened it stays, so that its search goes on behind the other tabs.
@@ -172,6 +184,35 @@ export default function HomePage() {
     setDetailTarget({ ...detailTarget, withReveal: false });
   };
 
+  const feedInputs = useMemo<FeedInputs>(
+    () => ({
+      brief,
+      tasteProfile: feedTaste,
+      excludeDestinations: hiddenFeedPlaces,
+      excludeCountries: countriesToSkip(beenThere),
+      seed: discoverSeed,
+    }),
+    [beenThere, brief, discoverSeed, feedTaste, hiddenFeedPlaces]
+  );
+  const withChanges = useCallback(
+    (card: ItineraryCard) => {
+      const changed = changedTrips[card.id];
+      // Prices for other people or in another currency say nothing about this trip.
+      const isSameParty =
+        changed?.travelers === card.travelers && changed.currency === card.currency;
+      return isSameParty ? changed : card;
+    },
+    [changedTrips]
+  );
+  const changeFeedTrip = (card: ItineraryCard) => {
+    setChangedTrips((trips) => ({ ...trips, [card.id]: card }));
+    if (savedTrips.some(({ id }) => id === card.id)) keepTrip(card);
+  };
+  const converse = (id: string, update: (now: Conversation) => Conversation) =>
+    setConversations((all) => ({ ...all, [id]: update(all[id] ?? NEW_CONVERSATION) }));
+  const isSaved = (card: ItineraryCard) =>
+    savedTrips.some(({ destinationIata }) => destinationIata === card.destinationIata);
+
   const providerLabel = useMemo(() => {
     if (offlineDemo) return "Own list";
     if (selectedProvider === "gemini") return "Gemini";
@@ -201,6 +242,10 @@ export default function HomePage() {
     setIsEditingSearch(false);
     setIsBriefModalOpen(false);
     setDetailTarget(null);
+    setChangedTrips({});
+    setConversations({});
+    setLayoverRoute(null);
+    setDiscoverLook("photos");
   };
 
   const handleSignOut = async () => {
@@ -242,6 +287,27 @@ export default function HomePage() {
   ) => {
     setIsBriefModalOpen(false);
     setDetailTarget({ card, source, withChat });
+  };
+
+  const goTo = (id: NavId) => {
+    setDetailTarget(null);
+    if (id === "layover" || id === "search") {
+      setSearchMode(id === "layover" ? "stopover" : "discover");
+      setActiveTab("search");
+    } else {
+      setActiveTab(id);
+    }
+    window.scrollTo(0, 0);
+  };
+
+  const findStop = (card: ItineraryCard) => {
+    setLayoverRoute((before) => ({
+      originIata: card.flight.originIata,
+      destinationIata: card.destinationIata,
+      travelers: card.travelers,
+      count: (before?.count ?? 0) + 1,
+    }));
+    goTo("layover");
   };
 
   const handleModalBriefSubmit = async (nextBrief: TripBrief) => {
@@ -295,6 +361,31 @@ export default function HomePage() {
     );
   }
 
+  const bar: TopBarProps = {
+    active: isLayoverShown ? "layover" : activeTab,
+    onSelect: goTo,
+    user,
+    brief,
+    savedCount: savedTrips.length,
+    isOfflineDemo: offlineDemo,
+    hasLiveTravelEngine,
+    hasAnyAiKey,
+    providerLabel,
+    onOpenBriefEditor: openBriefEditor,
+    onOpenKeys: openKeys,
+    onOpenSettings: openSettings,
+    onSignOut: handleSignOut,
+  };
+  const isFeedShown = activeTab === "discover" && discoverFeed.length > 0;
+  const look = !isFeedShown
+    ? "page"
+    : discoverLook === "map"
+      ? "map"
+      : isWide
+        ? "photo"
+        : "page";
+  const chatProps = { apiKeys, provider: selectedProvider, hasAiKey: hasAnyAiKey };
+
   return (
     <>
       {/* Out of reach while something lies over it. */}
@@ -303,69 +394,61 @@ export default function HomePage() {
         inert={isSwipingTogether || isEditorOpen || detailTarget !== null}
       >
       <AppShell
-        activeTab={activeTab}
-        onSelectTab={setActiveTab}
-        brief={brief}
-        savedCount={savedTrips.length}
-        isOfflineDemo={offlineDemo}
+        bar={bar}
+        look={look}
+        barExtra={
+          isFeedShown && isWide ? (
+            <LookSwitch look={discoverLook} onChange={setDiscoverLook} />
+          ) : undefined
+        }
         apiNotice={notice}
         diagnostics={diagnostics}
-        hasLiveTravelEngine={hasLiveTravelEngine}
-        hasAnyAiKey={hasAnyAiKey}
-        providerLabel={providerLabel}
-        user={user}
-        onOpenBriefEditor={openBriefEditor}
-        onOpenKeys={openKeys}
-        onOpenSettings={openSettings}
-        onSignOut={handleSignOut}
         onClearNotice={clearNotice}
       >
         {activeTab === "discover" && (
           <DiscoverFeedView
-            cards={discoverFeed}
+            look={discoverLook}
+            onChangeLook={setDiscoverLook}
+            isWide={isWide}
+            cards={discoverFeed.map(withChanges)}
+            inputs={feedInputs}
+            withChanges={withChanges}
             activeFilter={discoverFilter}
             hasMore={hasMoreDiscoverFeed}
-            savedTrips={savedTrips}
-            tasteProfile={tasteProfile}
+            actions={{
+              isSaved,
+              onOpen: (card, withChat) => openDetail(card, "discover", withChat),
+              onSave: saveFeedTrip,
+              onDismiss: dismissFeedTrip,
+            }}
+            isSearchInterrupted={searchInfo?.isInterrupted ?? false}
+            onContinueSearch={() => {
+              goTo("search");
+              void searchAgain();
+            }}
             onSelectFilter={setDiscoverFilter}
             onShuffle={shuffleDiscoverFeed}
             onLoadMore={loadMoreDiscoverFeed}
             onResetDismissed={resetDiscoverDismissed}
-            onOpenDetails={(card) => openDetail(card, "discover")}
-            onSaveTrip={saveFeedTrip}
-            onDismissTrip={dismissFeedTrip}
-            onGoToSearch={() => setActiveTab("search")}
+            onOpenBriefEditor={openBriefEditor}
+            onGoToSearch={() => goTo("search")}
+            renderChat={(card) => (
+              <TripChat
+                key={card.id}
+                card={card}
+                conversation={conversations[card.id] ?? NEW_CONVERSATION}
+                onConversation={(update) => converse(card.id, update)}
+                {...chatProps}
+                onChangeTrip={changeFeedTrip}
+                onFindStop={() => findStop(card)}
+                onOpenKeys={openKeys}
+              />
+            )}
           />
         )}
 
         {activeTab === "search" && (
-          <div className="relative space-y-5">
-            <div className="flex flex-wrap items-center justify-center gap-2.5 min-[1080px]:absolute min-[1080px]:right-0 min-[1080px]:top-0 min-[1080px]:z-20">
-              <div
-                className="apple-segmented"
-                role="group"
-                aria-label="Search type"
-              >
-                <button
-                  type="button"
-                  aria-pressed={searchMode === "discover"}
-                  onClick={() => setSearchMode("discover")}
-                  className="apple-segmented-btn"
-                >
-                  Discover
-                </button>
-                <button
-                  type="button"
-                  aria-pressed={searchMode === "stopover"}
-                  onClick={() => setSearchMode("stopover")}
-                  className="apple-segmented-btn"
-                >
-                  Layover
-                </button>
-              </div>
-              <RevealSwitch isOn={isRevealOn} onChange={setIsRevealOn} />
-            </div>
-
+          <div className="space-y-5">
             {searchMode === "stopover" ? null : !hasCompletedOnboarding || isEditingSearch ? (
             <>
             {isEditingSearch && (
@@ -394,9 +477,9 @@ export default function HomePage() {
             </>
           ) : (
             <div className="space-y-4">
-              <header className="px-1 flex flex-wrap items-end justify-between gap-3">
-                <div>
-                  <h1 className="t-large-title tracking-tight">{hasAnyAiKey ? "AI Search" : "Search"}</h1>
+              <header className="flex items-center justify-between gap-2.5">
+                <div className="hidden min-[1080px]:block">
+                  <h1 className="t-large-title">Search</h1>
                   <p className="t-subhead t-secondary mt-0.5">
                     {hasAnyAiKey
                       ? "Your AI looks for places, Drift checks the real prices."
@@ -406,16 +489,20 @@ export default function HomePage() {
                 <button
                   type="button"
                   onClick={() => setIsEditingSearch(true)}
-                  className="apple-btn apple-btn--tinted text-[0.9375rem] min-[1080px]:!hidden"
-                  style={{ padding: "0 14px" }}
+                  aria-label={`Edit your search: ${describeSearch(brief)}`}
+                  className="flex min-h-[52px] min-w-0 flex-1 items-center gap-3 rounded-full pl-4.5 pr-4 text-left shadow-[0_4px_16px_rgba(21,24,31,0.1)] cursor-pointer min-[1080px]:!hidden"
+                  style={{ background: "var(--bg-cell)", border: "1px solid var(--separator)" }}
                 >
                   <SlidersHorizontal
-                    className="h-4 w-4"
+                    className="h-5 w-5 shrink-0"
                     strokeWidth={2}
                     aria-hidden="true"
                   />
-                  <span>Edit Inputs</span>
+                  <span className="min-w-0 t-subhead font-medium truncate">
+                    {describeSearch(brief)}
+                  </span>
                 </button>
+                <RevealSwitch isShort isOn={isRevealOn} onChange={setIsRevealOn} />
               </header>
 
               <div className="min-[1080px]:grid min-[1080px]:grid-cols-[minmax(230px,280px)_minmax(400px,540px)_minmax(320px,1fr)] min-[1080px]:items-start min-[1080px]:gap-5">
@@ -434,7 +521,7 @@ export default function HomePage() {
               {searchInfo?.searchedAt && (deck.length > 0 || !isLoading) && (
                 <div className="mx-auto max-w-[540px]">
                   <SearchStatus
-                    inputs={describeSearch(searchInfo.brief)}
+                    inputs={isSearchOutdated && describeSearch(searchInfo.brief)}
                     searchedAt={searchInfo.searchedAt}
                     isSearching={isLoading}
                     notes={[
@@ -498,14 +585,16 @@ export default function HomePage() {
         )}
 
         {isLayoverOpen && (
-          <div hidden={!isLayoverShown} className="mt-5">
+          <div hidden={!isLayoverShown}>
             <LayoverView
-              key={user.email}
+              key={`${user.email}-${layoverRoute?.count ?? 0}`}
               brief={brief}
+              route={layoverRoute}
               accountEmail={user.email}
               isShown={isLayoverShown}
               isOffline={offlineDemo}
               isRevealOn={isRevealOn}
+              revealSwitch={<RevealSwitch isOn={isRevealOn} onChange={setIsRevealOn} />}
               onRemember={rememberLayover}
               onSave={keepLayover}
             />
@@ -518,8 +607,8 @@ export default function HomePage() {
             onOpenDetails={(card) => openDetail(card, "saved")}
             onAsk={(card) => openDetail(card, "saved", true)}
             onRemoveTrip={removeSavedTrip}
-            onGoToDiscover={() => setActiveTab("discover")}
-            onGoToSearch={() => setActiveTab("search")}
+            onGoToDiscover={() => goTo("discover")}
+            onGoToSearch={() => goTo("search")}
             onSwipeTogether={() => setIsSwipingTogether(true)}
             notice={
               visitorData && !isOfferHidden ? (
@@ -559,7 +648,7 @@ export default function HomePage() {
             onClearApiKeys={clearApiKeys}
             onTestApiKey={testApiKey}
             onRefreshTrips={refreshDeckWithCurrentKeys}
-            onGoToSearch={() => setActiveTab("search")}
+            onGoToSearch={() => goTo("search")}
             isOfflineDemo={offlineDemo}
             onToggleOfflineDemo={setOfflineDemo}
           />
@@ -593,15 +682,21 @@ export default function HomePage() {
       )}
 
       <ItineraryDetailSheet
-        apiKeys={apiKeys}
+        {...chatProps}
         card={detailTarget?.card ?? null}
         source={detailTarget?.source ?? "discover"}
-        provider={selectedProvider}
-        hasAiKey={hasAnyAiKey}
+        topBar={<TopBar {...bar} look="photo" />}
+        isSaved={detailTarget !== null && isSaved(detailTarget.card)}
+        conversation={detailTarget ? conversations[detailTarget.card.id] : undefined}
+        onConversation={(update) => {
+          if (detailTarget) converse(detailTarget.card.id, update);
+        }}
+        onFindStop={findStop}
         canCheckPrices={hasSession && !offlineDemo}
         accountEmail={user.email}
         onUpdate={(card) => {
           if (detailTarget) setDetailTarget({ ...detailTarget, card });
+          if (detailTarget?.source === "discover") changeFeedTrip(card);
           if (detailTarget?.source === "saved") keepTrip(card);
           if (detailTarget?.source === "search") updateDeckTrip(card);
         }}
