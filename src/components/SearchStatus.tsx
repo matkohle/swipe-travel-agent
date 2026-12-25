@@ -17,53 +17,58 @@ export function Age({ iso }: { iso: string }) {
   );
 }
 
-/** Says from when the results are and what they belong to, with the button for new ones. */
+/** Says from when the prices are, with the button for new ones. */
 export function SearchStatus({
   inputs,
   searchedAt,
   notes,
   isSearching = false,
-  actionLabel = "Search Again",
+  actionLabel = "Search again",
   onSearch,
 }: {
-  inputs: string;
+  /** What was searched for, if the page does not say it anyway. */
+  inputs?: string | false;
   searchedAt: string;
   notes: Array<string | false>;
   isSearching?: boolean;
   actionLabel?: string;
   onSearch: () => void;
 }) {
+  const shownNotes = isSearching ? [] : notes.filter((note) => note !== false);
   return (
-    <div className="apple-card space-y-1.5 px-4 py-3">
-      <div className="flex items-center justify-between gap-3">
-        <p role="status" className="min-w-0 t-subhead font-semibold">
-          {isSearching ? "Looking for new results…" : <>Searched <Age iso={searchedAt} /></>}
+    <div>
+      <div
+        className="flex min-h-11 items-center justify-between gap-3 rounded-full pl-4"
+        style={{ background: "var(--fill-2)" }}
+      >
+        <p role="status" className="min-w-0 t-footnote truncate">
+          {isSearching ? "Looking for new results…" : <>Prices from <Age iso={searchedAt} /></>}
         </p>
         <button
           type="button"
           onClick={onSearch}
           disabled={isSearching}
-          className="apple-btn apple-btn--tinted shrink-0 text-[0.9375rem] disabled:opacity-60"
-          style={{ padding: "0 14px" }}
+          className="inline-flex min-h-11 shrink-0 items-center gap-1.5 rounded-full px-4 t-footnote font-bold cursor-pointer disabled:opacity-60"
+          style={{ color: "var(--accent-text)" }}
         >
           {isSearching ? (
             <Loader2 className="h-4 w-4 animate-spin motion-reduce:animate-none" aria-hidden="true" />
           ) : (
-            <RefreshCw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            <RefreshCw className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
           )}
-          <span>{actionLabel}</span>
+          {actionLabel}
         </button>
       </div>
-      <p className="t-caption-1 t-secondary">{inputs}</p>
-      {!isSearching &&
-        notes.map(
-          (note) =>
-            note && (
-              <p key={note} className="t-caption-1" style={{ color: "var(--orange-text)" }}>
-                {note}
-              </p>
-            )
-        )}
+      {(inputs || shownNotes.length > 0) && (
+        <div className="space-y-0.5 px-4 pt-1.5 t-footnote">
+          {inputs && <p className="t-secondary">{inputs}</p>}
+          {shownNotes.map((note) => (
+            <p key={note} style={{ color: "var(--orange-text)" }}>
+              {note}
+            </p>
+          ))}
+        </div>
+      )}
     </div>
   );
 }

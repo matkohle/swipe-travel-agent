@@ -1,673 +1,194 @@
 "use client";
 
-import React, { useEffect, useRef, useState } from "react";
-import { LayoutGroup, motion, useReducedMotion } from "framer-motion";
-import {
-  Bookmark,
-  ChevronRight,
-  Compass,
-  Info,
-  KeyRound,
-  LogOut,
-  Search,
-  Settings,
-  Sparkles,
-  User,
-  WifiOff,
-  X,
-} from "lucide-react";
-import {
-  GoogleUserSession,
-  ItineraryDiagnostics,
-  TripBrief,
-  formatMoney,
-} from "@/types/travel";
+import React from "react";
+import { Compass, Heart, Info, Layers, Route, User, WifiOff, X } from "lucide-react";
+import type { ItineraryDiagnostics } from "@/types/travel";
 import type { AppTab } from "@/lib/preferences/useTravelApp";
-import { DriftLogo } from "@/components/DriftLogo";
+import { TopBar, type NavId, type TopBarProps } from "@/components/TopBar";
 
 export type { AppTab };
 
 interface AppShellProps {
-  activeTab: AppTab;
-  onSelectTab: (tab: AppTab) => void;
-  brief: TripBrief;
-  savedCount: number;
-  isOfflineDemo: boolean;
+  bar: TopBarProps;
+  /** "page" has a white ground. The others fill the whole window. */
+  look?: "page" | "photo" | "map";
+  /** Next to the account on wide screens. */
+  barExtra?: React.ReactNode;
   apiNotice: string | null;
   diagnostics: ItineraryDiagnostics | null;
-  hasLiveTravelEngine: boolean;
-  hasAnyAiKey: boolean;
-  providerLabel: string;
-  user: GoogleUserSession;
-  onOpenBriefEditor: () => void;
-  onOpenKeys: () => void;
-  onOpenSettings: () => void;
-  onSignOut: () => void;
   onClearNotice?: () => void;
   children: React.ReactNode;
 }
 
-function formatCompactBriefPill(brief: TripBrief): string {
-  const budget =
-    brief.totalBudget === undefined
-      ? "open budget"
-      : formatMoney(brief.totalBudget, brief.currency);
-  const days =
-    brief.timeframeMode === "exact" && brief.startDate && brief.endDate
-      ? Math.max(
-          1,
-          Math.round(
-            (new Date(brief.endDate).getTime() -
-              new Date(brief.startDate).getTime()) /
-              86_400_000
-          )
-        )
-      : brief.flexibleDays;
-  return `${brief.originIata} · ${budget} · ${days}d`;
-}
+const TABS: Array<{
+  id: NavId;
+  label: string;
+  icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
+}> = [
+  { id: "discover", label: "Discover", icon: Compass },
+  { id: "search", label: "Swipe", icon: Layers },
+  { id: "layover", label: "Layover", icon: Route },
+  { id: "saved", label: "Saved", icon: Heart },
+  { id: "profile", label: "Profile", icon: User },
+];
 
-function getUserInitials(user: GoogleUserSession): string {
-  const parts = user.name.trim().split(/\s+/);
-  if (parts.length >= 2) {
-    return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-  }
-  return (user.name[0] || user.email[0] || "D").toUpperCase();
-}
-
-function formatLiveStatusPill(params: {
-  isOfflineDemo: boolean;
-  hasLiveTravelEngine: boolean;
-  hasAnyAiKey: boolean;
-  providerLabel: string;
-}): { label: string; isLive: boolean; isWarning: boolean } {
-  const {
-    isOfflineDemo,
-    hasLiveTravelEngine,
-    hasAnyAiKey,
-    providerLabel,
-  } = params;
-
+/** What the last search has to say about itself, and where that can be changed. */
+function bannerFor(
+  isOfflineDemo: boolean,
+  diagnostics: ItineraryDiagnostics | null,
+  apiNotice: string | null
+): { text: string; action: "keys" | "settings" } | null {
   if (isOfflineDemo) {
-    return { label: "Own list", isLive: false, isWarning: true };
-  }
-
-  if (hasLiveTravelEngine || hasAnyAiKey) {
     return {
-      label: hasAnyAiKey ? `Live · ${providerLabel}` : "Live prices",
-      isLive: true,
-      isWarning: false,
+      text: "You see only Drift's own list with estimated prices.",
+      action: "settings",
     };
   }
-
-  return { label: "Add Keys", isLive: false, isWarning: false };
-}
-
-function UserAvatar({
-  user,
-  sizeClass = "h-8 w-8",
-}: {
-  user: GoogleUserSession;
-  sizeClass?: string;
-}) {
-  const [imgFailed, setImgFailed] = useState(false);
-
-  if (user.picture && !imgFailed) {
-    return (
-      /* eslint-disable-next-line @next/next/no-img-element -- external Google avatar with initials fallback */
-      <img
-        src={user.picture}
-        alt={user.name}
-        onError={() => setImgFailed(true)}
-        referrerPolicy="no-referrer"
-        className={`${sizeClass} rounded-full object-cover`}
-      />
-    );
+  if (diagnostics?.warningDetail) return { text: diagnostics.warningDetail, action: "keys" };
+  if (apiNotice && (!diagnostics || diagnostics.livePriceCount === 0)) {
+    return { text: apiNotice, action: "keys" };
   }
-
-  return (
-    <span
-      className={`${sizeClass} inline-flex items-center justify-center rounded-full t-caption-1 font-bold`}
-      style={{
-        background: "var(--accent-fill)",
-        color: "#ffffff",
-      }}
-      aria-hidden="true"
-    >
-      {getUserInitials(user)}
-    </span>
-  );
+  return null;
 }
 
 export function AppShell({
-  activeTab,
-  onSelectTab,
-  brief,
-  savedCount,
-  isOfflineDemo,
+  bar,
+  look = "page",
+  barExtra,
   apiNotice,
   diagnostics,
-  hasLiveTravelEngine,
-  hasAnyAiKey,
-  providerLabel,
-  user,
-  onOpenBriefEditor,
-  onOpenKeys,
-  onOpenSettings,
-  onSignOut,
   onClearNotice,
   children,
 }: AppShellProps) {
-  const prefersReducedMotion = Boolean(useReducedMotion());
-  const [isAccountMenuOpen, setIsAccountMenuOpen] = useState(false);
-  const accountMenuRef = useRef<HTMLDivElement | null>(null);
+  const { active, onSelect, savedCount, isOfflineDemo, onOpenKeys, onOpenSettings } = bar;
+  const banner = bannerFor(isOfflineDemo, diagnostics, apiNotice);
+  const isFull = look !== "page";
 
-  const briefPill = formatCompactBriefPill(brief);
-  const liveStatus = formatLiveStatusPill({
-    isOfflineDemo,
-    hasLiveTravelEngine,
-    hasAnyAiKey,
-    providerLabel,
-  });
-
-  useEffect(() => {
-    if (!isAccountMenuOpen) return;
-    const handleKey = (e: KeyboardEvent) => {
-      if (e.key === "Escape") {
-        e.preventDefault();
-        setIsAccountMenuOpen(false);
-      }
-    };
-    const handlePointerDown = (e: MouseEvent | TouchEvent) => {
-      if (
-        accountMenuRef.current &&
-        !accountMenuRef.current.contains(e.target as Node)
-      ) {
-        setIsAccountMenuOpen(false);
-      }
-    };
-    window.addEventListener("keydown", handleKey);
-    document.addEventListener("mousedown", handlePointerDown);
-    document.addEventListener("touchstart", handlePointerDown);
-    return () => {
-      window.removeEventListener("keydown", handleKey);
-      document.removeEventListener("mousedown", handlePointerDown);
-      document.removeEventListener("touchstart", handlePointerDown);
-    };
-  }, [isAccountMenuOpen]);
-
-  const navItems: Array<{
-    id: AppTab;
-    label: string;
-    icon: React.ComponentType<{ className?: string; strokeWidth?: number }>;
-    badge?: number;
-  }> = [
-    { id: "discover", label: "Discover", icon: Compass },
-    { id: "search", label: "Search", icon: Search },
-    {
-      id: "saved",
-      label: "Saved",
-      icon: Bookmark,
-      badge: savedCount > 0 ? savedCount : undefined,
-    },
-    { id: "profile", label: "Profile", icon: User },
-  ];
-
-  // Build readable non-truncated status banner text
-  let bannerText: string | null = null;
-  let bannerActionTab: "keys" | "settings" | null = null;
-  let bannerActionLabel = "Open Keys";
-
-  if (isOfflineDemo) {
-    bannerText =
-      "You see only Drift's own list with estimated prices.";
-    bannerActionTab = "settings";
-    bannerActionLabel = "Settings";
-  } else if (diagnostics?.warningDetail) {
-    bannerText = diagnostics.warningDetail;
-    bannerActionTab = "keys";
-    bannerActionLabel = "Open Keys";
-  } else if (diagnostics && diagnostics.livePriceCount === 0 && apiNotice) {
-    bannerText = apiNotice;
-    bannerActionTab = "keys";
-    bannerActionLabel = "Keys";
-  } else if (apiNotice && !diagnostics) {
-    bannerText = apiNotice;
-    bannerActionTab = "keys";
-    bannerActionLabel = "Open Keys";
-  }
+  const bannerView = banner && (
+    <div
+      className={`flex flex-wrap items-center justify-between gap-2.5 rounded-[18px] py-1.5 pl-4 pr-1.5 ${
+        isFull ? "shadow-lg" : "mb-4"
+      }`}
+      style={{ background: "var(--bg-cell)", border: "1px solid var(--separator)" }}
+    >
+      <div className="flex min-w-0 flex-1 items-start gap-2.5">
+        {isOfflineDemo ? (
+          <WifiOff
+            className="mt-0.5 h-4 w-4 shrink-0"
+            style={{ color: "var(--orange-text)" }}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        ) : (
+          <Info
+            className="mt-0.5 h-4 w-4 shrink-0"
+            style={{
+              color: diagnostics?.warningDetail ? "var(--orange-text)" : "var(--accent-text)",
+            }}
+            strokeWidth={2}
+            aria-hidden="true"
+          />
+        )}
+        <p className="t-footnote leading-snug">{banner.text}</p>
+      </div>
+      <div className="ml-auto flex shrink-0 items-center gap-1">
+        <button
+          type="button"
+          onClick={banner.action === "settings" ? onOpenSettings : onOpenKeys}
+          className="min-h-[44px] rounded-full px-3.5 t-footnote font-semibold cursor-pointer"
+          style={{ color: "var(--accent-text)" }}
+        >
+          {banner.action === "settings" ? "Settings" : "Open Keys"}
+        </button>
+        {apiNotice && onClearNotice && !diagnostics && !isOfflineDemo && (
+          <button
+            type="button"
+            onClick={onClearNotice}
+            aria-label="Dismiss notice"
+            className="flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
+            style={{ color: "var(--label-2)" }}
+          >
+            <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+          </button>
+        )}
+      </div>
+    </div>
+  );
 
   return (
     <div
-      className="min-h-dvh w-full flex flex-col"
-      style={{ background: "var(--bg-grouped)", color: "var(--label)" }}
+      className="relative flex min-h-dvh w-full flex-col"
+      style={{ background: "var(--bg)", color: "var(--label)" }}
     >
-      {/* Top Floating Liquid Glass Navigation Bar */}
       <div
-        className="sticky top-0 z-30 px-3 sm:px-4"
-        style={{ paddingTop: "calc(env(safe-area-inset-top) + 10px)" }}
+        className={`hidden min-[900px]:block ${
+          isFull ? "absolute inset-x-0 top-0 z-30" : "sticky top-0 z-30"
+        }`}
       >
-        {/* Desktop Floating Glass Bar (>= 900px) */}
-        <header
-          className="glass-bar mx-auto hidden min-[900px]:flex max-w-[1060px] min-[1080px]:max-w-[1320px] min-[1700px]:max-w-[1560px] items-center justify-between gap-3 rounded-full px-3 py-1.5"
-          aria-label="Primary navigation"
-        >
-          {/* Left: DriftLogo */}
-          <button
-            type="button"
-            onClick={() => onSelectTab("discover")}
-            className="flex min-h-[44px] items-center rounded-full px-1.5 text-left transition-opacity hover:opacity-90 cursor-pointer shrink-0"
-            aria-label="Drift Discover home"
-          >
-            <DriftLogo size="sm" showWordmark />
-          </button>
-
-          {/* Center: Morphing Liquid Glass Segmented Dock */}
-          <LayoutGroup id="desktop-glass-tabs">
-            <nav
-              className="flex items-center gap-1 rounded-full p-0.5"
-              aria-label="Sections"
-            >
-              {navItems.map((item) => {
-                const Icon = item.icon;
-                const isActive = activeTab === item.id;
-                return (
-                  <button
-                    key={item.id}
-                    type="button"
-                    onClick={() => onSelectTab(item.id)}
-                    aria-current={isActive ? "page" : undefined}
-                    className="relative flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead transition-colors cursor-pointer"
-                    style={{
-                      color: isActive ? "var(--label)" : "var(--label-2)",
-                      fontWeight: isActive ? 600 : 500,
-                    }}
-                  >
-                    {isActive && (
-                      <motion.span
-                        layoutId="desktopGlassPill"
-                        transition={
-                          prefersReducedMotion
-                            ? { duration: 0 }
-                            : { type: "spring", stiffness: 420, damping: 34 }
-                        }
-                        className="glass-pill-active absolute inset-0 rounded-full"
-                        aria-hidden="true"
-                      />
-                    )}
-                    <span className="relative z-10 inline-flex items-center gap-1.5">
-                      <Icon
-                        className="h-4 w-4 shrink-0"
-                        strokeWidth={isActive ? 2.2 : 1.85}
-                        aria-hidden="true"
-                      />
-                      <span>{item.label}</span>
-                      {item.badge !== undefined && (
-                        <span
-                          className="tabular-nums inline-flex min-w-[20px] h-[20px] items-center justify-center rounded-full px-1.5 text-[11px] font-bold leading-none"
-                          style={{
-                            background: "var(--accent-fill)",
-                            color: "#ffffff",
-                          }}
-                        >
-                          {item.badge}
-                        </span>
-                      )}
-                    </span>
-                  </button>
-                );
-              })}
-            </nav>
-          </LayoutGroup>
-
-          {/* Right: Brief Pill + Live Status Pill + Google Account Menu */}
-          <div className="flex items-center gap-1.5 shrink-0">
-            <button
-              type="button"
-              onClick={onOpenBriefEditor}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3.5 t-footnote font-semibold tabular-nums transition-transform active:scale-[0.98] cursor-pointer"
-              style={{
-                background: "var(--fill-2)",
-                color: "var(--label)",
-              }}
-              aria-label={`Edit trip brief: ${briefPill}`}
-            >
-              <Sparkles
-                className="h-3.5 w-3.5 shrink-0"
-                style={{ color: "var(--accent-text)" }}
-                strokeWidth={2.1}
-                aria-hidden="true"
-              />
-              <span>{briefPill}</span>
-            </button>
-
-            <button
-              type="button"
-              onClick={onOpenKeys}
-              className="flex min-h-[44px] items-center gap-1.5 rounded-full px-3 t-caption-1 font-semibold transition-transform active:scale-[0.98] cursor-pointer"
-              style={{
-                background: "var(--fill-2)",
-                color: "var(--label)",
-              }}
-              aria-label={`Prices: ${liveStatus.label}. Open Keys`}
-            >
-              <span
-                className="h-2 w-2 rounded-full shrink-0"
-                style={{
-                  background: liveStatus.isWarning
-                    ? "var(--orange)"
-                    : liveStatus.isLive
-                    ? "var(--green)"
-                    : "var(--accent)",
-                }}
-                aria-hidden="true"
-              />
-              <span>{liveStatus.label}</span>
-            </button>
-
-            <div className="relative" ref={accountMenuRef}>
-              <button
-                type="button"
-                onClick={() => setIsAccountMenuOpen((prev) => !prev)}
-                aria-expanded={isAccountMenuOpen}
-                aria-haspopup="menu"
-                aria-label={`Google account menu for ${user.name}`}
-                className="flex h-[44px] w-[44px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-                style={{ background: "var(--fill-2)" }}
-              >
-                <UserAvatar user={user} sizeClass="h-8 w-8" />
-              </button>
-
-              {isAccountMenuOpen && (
-                <div
-                  role="menu"
-                  aria-label="Account and settings"
-                  className="glass absolute right-0 top-[52px] z-40 w-[272px] rounded-[22px] p-2 shadow-2xl"
-                >
-                  <div
-                    className="flex items-center gap-2.5 rounded-[14px] px-3 py-2.5 mb-1"
-                    style={{
-                      background: "var(--bg-cell)",
-                      border: "0.5px solid var(--separator)",
-                    }}
-                  >
-                    <UserAvatar user={user} sizeClass="h-9 w-9 shrink-0" />
-                    <div className="min-w-0">
-                      <div className="t-subhead font-semibold truncate">
-                        {user.name}
-                      </div>
-                      <div className="t-caption-1 t-secondary truncate">
-                        {user.email}
-                      </div>
-                    </div>
-                  </div>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsAccountMenuOpen(false);
-                      onOpenKeys();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] px-3 t-subhead font-medium transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
-                    style={{ color: "var(--label)" }}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <KeyRound
-                        className="h-4 w-4 t-secondary"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <span>Keys</span>
-                    </span>
-                    <ChevronRight
-                      className="h-4 w-4 t-secondary"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsAccountMenuOpen(false);
-                      onOpenSettings();
-                    }}
-                    className="flex min-h-[44px] w-full items-center justify-between gap-2 rounded-[12px] px-3 t-subhead font-medium transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
-                    style={{ color: "var(--label)" }}
-                  >
-                    <span className="flex items-center gap-2.5">
-                      <Settings
-                        className="h-4 w-4 t-secondary"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <span>Settings</span>
-                    </span>
-                    <ChevronRight
-                      className="h-4 w-4 t-secondary"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </button>
-
-                  <div
-                    className="my-1"
-                    style={{ borderTop: "0.5px solid var(--separator)" }}
-                  />
-
-                  <button
-                    type="button"
-                    role="menuitem"
-                    onClick={() => {
-                      setIsAccountMenuOpen(false);
-                      onSignOut();
-                    }}
-                    className="flex min-h-[44px] w-full items-center gap-2.5 rounded-[12px] px-3 t-subhead font-semibold transition-colors hover:bg-[var(--fill-2)] cursor-pointer"
-                    style={{ color: "var(--red-text)" }}
-                  >
-                    <LogOut className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                    <span>Sign out</span>
-                  </button>
-                </div>
-              )}
-            </div>
-          </div>
-        </header>
-
-        {/* Mobile Floating Top Liquid Glass Bar (< 900px) */}
-        <header className="glass-bar mx-auto flex min-[900px]:hidden items-center justify-between gap-2 rounded-full px-2 py-1.5">
-          <button
-            type="button"
-            onClick={onOpenBriefEditor}
-            className="flex min-h-[44px] min-w-0 flex-1 items-center justify-between gap-1.5 rounded-full px-3 text-left transition-transform active:scale-[0.98] cursor-pointer"
-            style={{
-              background: "var(--fill-2)",
-              color: "var(--label)",
-            }}
-            aria-label={`Edit trip brief: ${briefPill}`}
-          >
-            <span className="flex min-w-0 items-center gap-2">
-              <DriftLogo size="sm" showWordmark={false} />
-              <span className="t-footnote font-semibold tabular-nums truncate">
-                {briefPill}
-              </span>
-            </span>
-            <ChevronRight
-              className="h-4 w-4 shrink-0 t-secondary"
-              strokeWidth={2}
-              aria-hidden="true"
-            />
-          </button>
-
-          <button
-            type="button"
-            onClick={onOpenKeys}
-            className="flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-3 t-caption-1 font-semibold transition-transform active:scale-95 cursor-pointer"
-            style={{
-              background: "var(--fill-2)",
-              color: "var(--label)",
-            }}
-            aria-label={`Status: ${liveStatus.label}. Open Keys`}
-          >
-            <span
-              className="h-2 w-2 rounded-full shrink-0"
-              style={{
-                background: liveStatus.isWarning
-                  ? "var(--orange)"
-                  : liveStatus.isLive
-                  ? "var(--green)"
-                  : "var(--accent)",
-              }}
-              aria-hidden="true"
-            />
-            <span>{liveStatus.isLive ? "Live" : isOfflineDemo ? "Demo" : "Keys"}</span>
-          </button>
-        </header>
+        <TopBar {...bar} look={look} extra={barExtra} />
       </div>
 
-      {/* Main Content Layer */}
-      <main
-        className="flex-1 w-full max-w-[820px] min-[900px]:max-w-[1108px] min-[1080px]:max-w-[1368px] min-[1700px]:max-w-[1608px] mx-auto px-4 pt-4 sm:px-6 min-[900px]:py-6"
+      {isFull ? (
+        <main className="relative flex-1">
+          {bannerView && (
+            <div className="absolute left-1/2 top-[92px] z-20 w-[min(92vw,520px)] -translate-x-1/2">
+              {bannerView}
+            </div>
+          )}
+          {children}
+        </main>
+      ) : (
+        <main
+          className="mx-auto w-full max-w-[820px] flex-1 px-4 sm:px-6 min-[900px]:max-w-[1108px] min-[900px]:!pt-7 min-[1080px]:max-w-[1368px] min-[1700px]:max-w-[1608px]"
+          style={{
+            paddingTop: "calc(env(safe-area-inset-top) + 14px)",
+            paddingBottom: "calc(env(safe-area-inset-bottom) + 96px)",
+          }}
+        >
+          {bannerView}
+          {children}
+        </main>
+      )}
+
+      <nav
+        aria-label="Main tabs"
+        className="fixed inset-x-0 bottom-0 z-30 flex justify-around px-1 min-[900px]:hidden"
         style={{
-          paddingBottom: "calc(env(safe-area-inset-bottom) + 104px)",
+          background: "var(--bg-cell)",
+          borderTop: "1px solid var(--separator)",
+          paddingBottom: "env(safe-area-inset-bottom)",
         }}
       >
-        {/* Clean Non-Truncated Diagnostics / Notice Banner (Content layer, NOT Liquid Glass) */}
-        {bannerText && (
-          <div
-            className="mb-4 rounded-[18px] px-3.5 py-2.5 flex flex-wrap items-center justify-between gap-2.5"
-            style={{
-              background: "var(--bg-cell)",
-              border: "0.5px solid var(--separator)",
-            }}
-          >
-            <div className="flex min-w-0 flex-1 items-start gap-2.5">
-              {isOfflineDemo ? (
-                <WifiOff
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{ color: "var(--orange-text)" }}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              ) : (
-                <Info
-                  className="h-4 w-4 shrink-0 mt-0.5"
-                  style={{
-                    color: diagnostics?.warningDetail
-                      ? "var(--orange-text)"
-                      : "var(--accent-text)",
-                  }}
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-              )}
-              <p className="t-footnote leading-snug t-secondary">
-                {bannerText}
-              </p>
-            </div>
-
-            <div className="flex items-center gap-1 shrink-0 ml-auto">
-              {bannerActionTab && (
-                <button
-                  type="button"
-                  onClick={() => {
-                    if (bannerActionTab === "settings") {
-                      onOpenSettings();
-                    } else {
-                      onOpenKeys();
-                    }
-                  }}
-                  className="min-h-[44px] rounded-[10px] px-3 t-footnote font-semibold transition-colors cursor-pointer"
-                  style={{
-                    background: "var(--fill-2)",
-                    color: "var(--accent-text)",
-                  }}
-                >
-                  {bannerActionLabel}
-                </button>
-              )}
-              {apiNotice && onClearNotice && !diagnostics && !isOfflineDemo && (
-                <button
-                  type="button"
-                  onClick={onClearNotice}
-                  aria-label="Dismiss notice"
-                  className="flex h-[44px] w-[44px] items-center justify-center rounded-full cursor-pointer"
-                  style={{ color: "var(--label-2)" }}
-                >
-                  <X className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                </button>
-              )}
-            </div>
-          </div>
-        )}
-
-        {children}
-      </main>
-
-      {/* Mobile Fixed Floating Bottom Liquid Glass Pill Tab Bar (< 900px) */}
-      <LayoutGroup id="mobile-glass-tabs">
-        <nav
-          className="glass-bar fixed left-1/2 z-30 flex min-[900px]:hidden -translate-x-1/2 items-center justify-around gap-1 rounded-[30px] p-1.5"
-          style={{
-            bottom: "calc(env(safe-area-inset-bottom) + 10px)",
-            width: "min(94vw, 390px)",
-          }}
-          aria-label="Main tabs"
-        >
-          {navItems.map((item) => {
-            const Icon = item.icon;
-            const isActive = activeTab === item.id;
-            return (
-              <button
-                key={item.id}
-                type="button"
-                onClick={() => onSelectTab(item.id)}
-                aria-current={isActive ? "page" : undefined}
-                className="relative flex min-h-[48px] min-w-[44px] flex-1 flex-col items-center justify-center gap-0.5 rounded-[24px] px-2 py-1 transition-colors cursor-pointer"
-                style={{
-                  color: isActive ? "var(--label)" : "var(--label-2)",
-                }}
-              >
-                {isActive && (
-                  <motion.span
-                    layoutId="mobileGlassPill"
-                    transition={
-                      prefersReducedMotion
-                        ? { duration: 0 }
-                        : { type: "spring", stiffness: 420, damping: 34 }
-                    }
-                    className="glass-pill-active absolute inset-0 rounded-[24px]"
-                    aria-hidden="true"
-                  />
+        {TABS.map(({ id, label, icon: Icon }) => {
+          const isActive = active === id;
+          return (
+            <button
+              key={id}
+              type="button"
+              onClick={() => onSelect(id)}
+              aria-current={isActive ? "page" : undefined}
+              className="relative flex min-h-[62px] flex-1 flex-col items-center justify-center gap-1 cursor-pointer"
+              style={{ color: isActive ? "var(--accent-text)" : "var(--label-2)" }}
+            >
+              <span className="relative">
+                <Icon className="h-6 w-6" strokeWidth={isActive ? 2.2 : 1.8} aria-hidden="true" />
+                {id === "saved" && savedCount > 0 && (
+                  <span
+                    className="absolute -right-3 -top-1.5 inline-flex h-[18px] min-w-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none tabular-nums"
+                    style={{ background: "var(--accent-fill)", color: "#ffffff" }}
+                    aria-label={`${savedCount} saved`}
+                  >
+                    {savedCount}
+                  </span>
                 )}
-                <span className="relative z-10 inline-flex items-center justify-center">
-                  <Icon
-                    className="h-[22px] w-[22px]"
-                    strokeWidth={isActive ? 2.2 : 1.85}
-                    aria-hidden="true"
-                  />
-                  {item.badge !== undefined && (
-                    <span
-                      className="tabular-nums absolute -top-1.5 -right-3 inline-flex min-w-[18px] h-[18px] items-center justify-center rounded-full px-1 text-[11px] font-bold leading-none"
-                      style={{
-                        background: "var(--accent-fill)",
-                        color: "#ffffff",
-                      }}
-                      aria-label={`${item.badge} saved`}
-                    >
-                      {item.badge}
-                    </span>
-                  )}
-                </span>
-                <span className="relative z-10 t-caption-2 font-semibold leading-none">
-                  {item.label}
-                </span>
-              </button>
-            );
-          })}
-        </nav>
-      </LayoutGroup>
+              </span>
+              <span className="t-caption-1 leading-none" style={{ fontWeight: isActive ? 700 : 500 }}>
+                {label}
+              </span>
+            </button>
+          );
+        })}
+      </nav>
     </div>
   );
 }

@@ -39,7 +39,11 @@ export function PlacePhoto({
       onError={() => setFailures((count) => count + 1)}
       draggable={false}
       className={`object-cover ${className}`}
-      style={{ objectPosition: `50% ${credit?.focus ?? 50}%` }}
+      style={{
+        objectPosition: `50% ${credit?.focus ?? 50}%`,
+        // Seen until the photo is there.
+        backgroundColor: card.heroAccentColor,
+      }}
     />
   );
 }

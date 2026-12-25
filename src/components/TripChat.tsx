@@ -1,14 +1,20 @@
 "use client";
 
 import React, { useEffect, useId, useRef, useState } from "react";
-import { ArrowUp, BedDouble, KeyRound, Loader2, MessageCircle, Star, X } from "lucide-react";
+import { ArrowLeft, ArrowUp, Check, KeyRound, Loader2, Route, Star, Undo2 } from "lucide-react";
 import { z } from "zod";
-import { formatDateRange, showPrice } from "@/components/cardHelpers";
+import { PlacePhoto } from "@/components/PlacePhoto";
+import {
+  formatTripDates,
+  getStayOptions,
+  getTripPrice,
+  showDifference,
+} from "@/components/cardHelpers";
 import { buildByokHeaders } from "@/lib/api/byokHeaders";
+import { withPickedHotel } from "@/lib/trip/pickHotel";
 import {
   ItineraryCardSchema,
   StaySummarySchema,
-  formatMoney,
   type AIProviderChoice,
   type ItineraryCard,
   type StaySummary,
@@ -25,53 +31,152 @@ interface Message {
   role: "user" | "assistant";
   text: string;
   hotels?: StaySummary[];
-  /** What the trip is now, taken from the trip itself and not from the AI. */
+  /** The price of the trip after a change, taken from the trip and not from the AI. */
   tripNow?: string;
+  /** Written by Drift itself and never sent to the AI. */
+  isLocal?: boolean;
+  /** Offers the search for a stop on the way. */
+  offersStop?: boolean;
 }
 
-const SUGGESTIONS = [
-  "Show me more hotels to compare",
-  "Find a cheaper hotel",
-  "Nonstop flight only",
-  "Make it two nights shorter",
-  "What is the weather like then?",
-];
+/** What was said about a trip, and what the trip was before each change. */
+export interface Conversation {
+  messages: Message[];
+  earlier: ItineraryCard[];
+}
+
+export const NEW_CONVERSATION: Conversation = { messages: [], earlier: [] };
+
 /** Enough for the model to follow the conversation, without paying for all of it each time. */
 const TURNS_TO_SEND = 12;
+const STAYS_AT_START = 3;
 
-const describeNow = ({ resolvedStartDate, resolvedEndDate, stay, flight }: ItineraryCard) =>
-  [
-    formatDateRange(resolvedStartDate, resolvedEndDate),
-    `${stay.name} ${showPrice(stay.price)}`,
-    `flight ${showPrice(flight.price)}`,
-  ].join(" · ");
+/** Short on the button, clear for the AI. */
+const suggestionsFor = (card: ItineraryCard): Array<{ label: string; text: string }> => [
+  { label: "Cheaper hotel", text: "Find a cheaper hotel" },
+  ...(card.flight.stops === 0 ? [] : [{ label: "Nonstop only", text: "Nonstop flight only" }]),
+  ...(card.durationDays > 1
+    ? [{ label: "One night less", text: "Make it one night shorter" }]
+    : []),
+  { label: "More hotels", text: "Show me more hotels to compare" },
+  { label: "Weather?", text: "What is the weather like then?" },
+];
+
+/** A place to stay and what the trip would cost with it. */
+function StayOption({
+  card,
+  stay,
+  isDisabled,
+  onPick,
+}: {
+  card: ItineraryCard;
+  stay: StaySummary;
+  isDisabled: boolean;
+  onPick: () => void;
+}) {
+  const isForThisTrip =
+    stay.checkIn === card.resolvedStartDate && stay.nights === card.durationDays;
+  const isChosen = isForThisTrip && stay.name === card.stay.name;
+  const now = getTripPrice(card);
+  const then = getTripPrice({ ...card, stay });
+  const difference = then.amount - now.amount;
+  return (
+    <button
+      type="button"
+      disabled={isDisabled || isChosen || !isForThisTrip}
+      aria-pressed={isChosen}
+      onClick={onPick}
+      className="flex w-full items-center gap-3 rounded-[18px] px-4 py-3 text-left enabled:cursor-pointer"
+      style={{
+        background: isChosen ? "var(--chosen)" : "var(--bg-grouped)",
+        boxShadow: `inset 0 0 0 ${isChosen ? "2px var(--accent-fill)" : "1px var(--separator)"}`,
+      }}
+    >
+      {stay.photos?.[0] && (
+        // eslint-disable-next-line @next/next/no-img-element -- photo from the booking site
+        <img
+          src={stay.photos[0]}
+          alt=""
+          className="-ml-1 h-12 w-12 shrink-0 rounded-[12px] object-cover"
+        />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block t-subhead font-semibold line-clamp-2">{stay.name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 t-footnote t-secondary tabular-nums">
+          {stay.rating !== undefined && stay.rating > 0 && (
+            <span className="inline-flex items-center gap-0.5">
+              <Star
+                className="h-3 w-3 fill-current"
+                style={{ color: "var(--orange-text)" }}
+                aria-hidden="true"
+              />
+              {stay.rating.toFixed(1)}
+              {stay.ratingOutOf ? "/10" : ""}
+            </span>
+          )}
+          <span>
+            {isChosen
+              ? `Trip is now ${now.label}`
+              : isForThisTrip
+                ? `Trip would be ${then.label}`
+                : "For other dates"}
+          </span>
+        </span>
+      </span>
+      {isChosen ? (
+        <Check
+          className="h-5 w-5 shrink-0"
+          style={{ color: "var(--accent-text)" }}
+          strokeWidth={2.4}
+          aria-label="Chosen"
+        />
+      ) : (
+        isForThisTrip && (
+          <span
+            className="shrink-0 t-callout font-bold tabular-nums"
+            style={{ color: difference < 0 ? "var(--green-text)" : "var(--label)" }}
+          >
+            {showDifference(difference, card.currency)}
+          </span>
+        )
+      )}
+    </button>
+  );
+}
+
+const BUBBLE = "w-fit whitespace-pre-wrap rounded-[20px] px-4 py-2.5 t-subhead";
 
 /** Ask about a trip, or change it. Hotels and flights in the answers were really looked up. */
 export function TripChat({
   card,
+  conversation,
+  onConversation,
   apiKeys,
   provider,
   hasAiKey,
   onChangeTrip,
-  onPickHotel,
+  onFindStop,
   onOpenKeys,
   onClose,
   isHidden = false,
 }: {
   card: ItineraryCard;
+  /** Kept outside, so that it is still there when the trip is opened again. */
+  conversation: Conversation;
+  onConversation: (update: (now: Conversation) => Conversation) => void;
   apiKeys: UserApiKeys;
   provider: AIProviderChoice;
   hasAiKey: boolean;
   onChangeTrip: (card: ItineraryCard) => void;
-  onPickHotel: (hotel: StaySummary) => void;
+  /** Opens the search for a stop on the way to this place. */
+  onFindStop?: () => void;
   onOpenKeys: () => void;
   /** On a phone the chat lies over the trip and can be closed. */
   onClose?: () => void;
-  /** Keeps the conversation while the chat is closed. */
   isHidden?: boolean;
 }) {
   const id = useId();
-  const [messages, setMessages] = useState<Message[]>([]);
+  const { messages, earlier } = conversation;
   const [draft, setDraft] = useState("");
   const [isWaiting, setIsWaiting] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -88,12 +193,35 @@ export function TripChat({
     if (onClose && !isHidden) inputRef.current?.focus({ preventScroll: true });
   }, [isHidden, onClose]);
 
-  const send = async (text: string) => {
-    const question = text.trim();
-    if (!question || isWaiting) return;
-    const next: Message[] = [...messages, { role: "user", text: question }];
-    setMessages(next);
-    setDraft("");
+  const add = (...added: Message[]) =>
+    onConversation((now) => ({ ...now, messages: [...now.messages, ...added] }));
+
+  const change = (next: ItineraryCard) => {
+    onConversation((now) => ({ ...now, earlier: [...now.earlier, card] }));
+    onChangeTrip(next);
+  };
+
+  const undo = () => {
+    const before = earlier.at(-1);
+    if (!before) return;
+    onConversation((now) => ({
+      messages:
+        now.messages.length > 0
+          ? [
+              ...now.messages,
+              {
+                role: "assistant",
+                text: `Undone. Your trip is ${getTripPrice(before).label} again.`,
+                isLocal: true,
+              },
+            ]
+          : now.messages,
+      earlier: now.earlier.slice(0, -1),
+    }));
+    onChangeTrip(before);
+  };
+
+  const ask = async (turns: Message[]) => {
     setError(null);
     setIsWaiting(true);
     abortRef.current = new AbortController();
@@ -104,7 +232,10 @@ export function TripChat({
         body: JSON.stringify({
           card,
           provider,
-          turns: next.slice(-TURNS_TO_SEND).map(({ role, text: said }) => ({ role, text: said })),
+          turns: turns
+            .filter(({ isLocal }) => !isLocal)
+            .slice(-TURNS_TO_SEND)
+            .map(({ role, text }) => ({ role, text })),
         }),
         signal: abortRef.current.signal,
       });
@@ -115,16 +246,13 @@ export function TripChat({
         throw new Error(typeof message === "string" ? message : "That did not work.");
       }
       const { reply, card: changed, hotels } = answer.data;
-      if (changed) onChangeTrip(changed);
-      setMessages([
-        ...next,
-        {
-          role: "assistant",
-          text: reply,
-          hotels,
-          ...(changed ? { tripNow: describeNow(changed) } : {}),
-        },
-      ]);
+      if (changed) change(changed);
+      add({
+        role: "assistant",
+        text: reply,
+        hotels,
+        ...(changed ? { tripNow: getTripPrice(changed).label } : {}),
+      });
     } catch (reason) {
       if (reason instanceof DOMException && reason.name === "AbortError") return;
       setError(reason instanceof Error ? reason.message : "That did not work.");
@@ -133,176 +261,249 @@ export function TripChat({
     }
   };
 
+  const send = (text: string) => {
+    const question = text.trim();
+    if (!question || isWaiting) return;
+    const message: Message = { role: "user", text: question };
+    add(message);
+    setDraft("");
+    void ask([...messages, message]);
+  };
+
+  const askForStop = () =>
+    add(
+      { role: "user", text: "Can I stop somewhere on the way?", isLocal: true },
+      {
+        role: "assistant",
+        text: `Drift can look for cities between ${card.flight.originIata} and ${card.destinationCity} and shows what each adds to the flight price. You would often fly on two separate tickets.`,
+        isLocal: true,
+        offersStop: true,
+      }
+    );
+
+  const now = getTripPrice(card);
+  const before = earlier[0] && getTripPrice(earlier[0]);
+  const isPriceChanged = before !== undefined && before.amount !== now.amount;
+  // The chosen one first, as only a few are shown.
+  const stays = [...getStayOptions(card)].sort(
+    (a, b) => Number(b.name === card.stay.name) - Number(a.name === card.stay.name)
+  );
+  const isUnanswered = !isWaiting && messages.at(-1)?.role === "user";
+  const chip =
+    "inline-flex min-h-[44px] shrink-0 items-center gap-1.5 rounded-full px-4 t-subhead font-medium cursor-pointer disabled:opacity-50";
+  const chipStyle = { boxShadow: "inset 0 0 0 1px var(--separator)" };
+
   return (
     <section
       aria-labelledby={`${id}-title`}
       hidden={isHidden}
-      className={`${isHidden ? "hidden" : "flex"} h-full min-h-0 w-full flex-col`}
-      style={{ background: "var(--bg-cell)" }}
+      className={`${isHidden ? "hidden" : "flex"} h-full max-h-full min-h-0 w-full flex-col`}
+      style={{ background: "var(--bg-cell)", color: "var(--label)" }}
     >
-      <div
-        className="flex min-h-[56px] shrink-0 items-center gap-2 px-4"
-        style={{ borderBottom: "0.5px solid var(--separator)" }}
+      <header
+        className={`flex shrink-0 items-center gap-3 px-5 pt-5 pb-3 ${onClose ? "!px-4 !pt-3" : ""}`}
+        style={onClose ? { borderBottom: "1px solid var(--separator)" } : undefined}
       >
-        <MessageCircle
-          className="h-4.5 w-4.5"
-          style={{ color: "var(--accent-text)" }}
-          strokeWidth={2}
-          aria-hidden="true"
-        />
-        <h3 id={`${id}-title`} className="t-headline min-w-0 flex-1 truncate">
-          Ask about {card.destinationCity}
-        </h3>
         {onClose && (
+          <>
+            <button
+              type="button"
+              onClick={onClose}
+              aria-label="Back to the trip"
+              className="-ml-2 flex h-11 w-11 shrink-0 items-center justify-center rounded-full cursor-pointer"
+            >
+              <ArrowLeft className="h-5.5 w-5.5" strokeWidth={2} aria-hidden="true" />
+            </button>
+            <PlacePhoto card={card} width={500} className="-ml-2 h-11 w-11 shrink-0 rounded-[12px]" />
+          </>
+        )}
+        <div className="min-w-0 flex-1">
+          <h3 id={`${id}-title`} className="t-title-3 truncate">
+            Change this trip
+          </h3>
+          <p className="t-footnote t-secondary truncate">
+            {onClose
+              ? `${card.destinationCity}, ${formatTripDates(card.resolvedStartDate, card.resolvedEndDate)}`
+              : "Ask for anything, see the new price"}
+          </p>
+        </div>
+        <p
+          className={`shrink-0 text-right tabular-nums ${onClose ? "" : "flex items-baseline gap-2"}`}
+        >
+          {isPriceChanged && (
+            <s className="block t-subhead t-secondary">
+              <span className="visually-hidden">Before: </span>
+              {before.label}
+            </s>
+          )}
+          <span className="t-title-2 !font-extrabold">{now.label}</span>
+        </p>
+      </header>
+
+      <div
+        ref={listRef}
+        aria-live="polite"
+        className={`min-h-0 flex-1 space-y-2.5 overflow-y-auto pb-3 ${onClose ? "px-4 pt-4" : "px-5"}`}
+      >
+        {messages.length === 0 && stays.length > 1 && (
+          <>
+            <p className="t-footnote t-secondary">Where to stay in {card.destinationCity}</p>
+            {stays.slice(0, STAYS_AT_START).map((stay) => (
+              <StayOption
+                key={stay.name}
+                card={card}
+                stay={stay}
+                isDisabled={isWaiting}
+                onPick={() => change(withPickedHotel(card, stay))}
+              />
+            ))}
+          </>
+        )}
+        {messages.map((message, index) => (
+          <div key={index} className={message.role === "user" ? "flex justify-end" : "space-y-2.5"}>
+            <p
+              className={`${BUBBLE} ${
+                message.role === "user"
+                  ? "max-w-[88%] rounded-br-[5px]"
+                  : "max-w-[94%] rounded-bl-[5px]"
+              }`}
+              style={
+                message.role === "user"
+                  ? { background: "var(--accent-fill)", color: "#ffffff" }
+                  : { background: "var(--fill-2)" }
+              }
+            >
+              {message.text}
+            </p>
+            {message.tripNow && (
+              <p className="px-1 t-footnote font-semibold" style={{ color: "var(--green-text)" }}>
+                Trip is now {message.tripNow}
+              </p>
+            )}
+            {message.hotels?.map((hotel) => (
+              <StayOption
+                key={hotel.name}
+                card={card}
+                stay={hotel}
+                isDisabled={isWaiting}
+                onPick={() => change(withPickedHotel(card, hotel))}
+              />
+            ))}
+            {message.offersStop && onFindStop && (
+              <button
+                type="button"
+                onClick={onFindStop}
+                className="flex w-full items-center gap-3 rounded-[18px] px-4 py-3 text-left cursor-pointer"
+                style={{
+                  background: "var(--bg-grouped)",
+                  boxShadow: "inset 0 0 0 1px var(--separator)",
+                }}
+              >
+                <Route
+                  className="h-5 w-5 shrink-0"
+                  style={{ color: "var(--accent-text)" }}
+                  strokeWidth={2}
+                  aria-hidden="true"
+                />
+                <span className="min-w-0">
+                  <span className="block t-subhead font-semibold">Find a stop on the way</span>
+                  <span className="block t-footnote t-secondary">
+                    Real fares from Kiwi.com, takes about a minute
+                  </span>
+                </span>
+              </button>
+            )}
+          </div>
+        ))}
+        {isWaiting && (
+          <p className="inline-flex items-center gap-2 t-footnote t-secondary">
+            <Loader2
+              className="h-4 w-4 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            Checking your trip…
+          </p>
+        )}
+        {(error || isUnanswered) && (
+          <p
+            role="alert"
+            className="flex flex-wrap items-center gap-x-3 t-footnote font-medium"
+            style={{ color: "var(--red-text)" }}
+          >
+            {error ?? "There is no answer to this yet."}
+            {isUnanswered && (
+              <button
+                type="button"
+                onClick={() => void ask(messages)}
+                className="min-h-[44px] font-semibold underline cursor-pointer"
+              >
+                Ask again
+              </button>
+            )}
+          </p>
+        )}
+        {!hasAiKey && (
+          <div className="space-y-3 rounded-[18px] p-4" style={{ background: "var(--fill-2)" }}>
+            <p className="t-subhead">
+              To ask for other hotels, other dates or anything about {card.destinationCity}, add your
+              own Gemini or DeepSeek key.
+            </p>
+            <button
+              type="button"
+              onClick={onOpenKeys}
+              className="apple-btn apple-btn--ink text-[0.9375rem]"
+            >
+              <KeyRound className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+              Add a key
+            </button>
+          </div>
+        )}
+      </div>
+
+      <div className={`scroll-row flex shrink-0 gap-2 pb-3 pt-1 ${onClose ? "px-4" : "px-5"}`}>
+        {earlier.length > 0 && (
+          <button type="button" disabled={isWaiting} onClick={undo} className={chip} style={chipStyle}>
+            <Undo2 className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            Undo
+          </button>
+        )}
+        {hasAiKey &&
+          suggestionsFor(card).map(({ label, text }) => (
+            <button
+              key={label}
+              type="button"
+              disabled={isWaiting}
+              onClick={() => send(text)}
+              className={chip}
+              style={chipStyle}
+            >
+              {label}
+            </button>
+          ))}
+        {onFindStop && (
           <button
             type="button"
-            onClick={onClose}
-            aria-label="Back to the trip"
-            className="-mr-2 flex h-11 w-11 items-center justify-center rounded-full cursor-pointer"
+            disabled={isWaiting}
+            onClick={askForStop}
+            className={chip}
+            style={chipStyle}
           >
-            <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+            Stop on the way?
           </button>
         )}
       </div>
 
-      {!hasAiKey ? (
-        <div className="space-y-3 p-4">
-          <p className="t-subhead t-secondary">
-            Compare more hotels, change the dates or ask about {card.destinationCity}.
-            This uses your own Gemini or DeepSeek key.
-          </p>
-          <button type="button" onClick={onOpenKeys} className="apple-btn apple-btn--tinted">
-            <KeyRound className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            Add a key
-          </button>
-        </div>
-      ) : (
+      {hasAiKey && (
         <>
-          <div
-            ref={listRef}
-            aria-live="polite"
-            className="min-h-0 flex-1 space-y-3 overflow-y-auto p-4"
-          >
-            {messages.length === 0 && (
-              <p className="t-subhead t-secondary">
-                Compare more hotels, take a nonstop flight, change the length or the plan, or ask
-                anything about {card.destinationCity}.
-              </p>
-            )}
-            {messages.map((message, index) => (
-              <div
-                key={index}
-                className={message.role === "user" ? "flex justify-end" : "space-y-2"}
-              >
-                <p
-                  className="w-fit max-w-[88%] whitespace-pre-wrap rounded-[18px] px-3.5 py-2.5 t-subhead"
-                  style={
-                    message.role === "user"
-                      ? { background: "var(--accent-fill)", color: "#ffffff" }
-                      : { background: "var(--fill-2)", color: "var(--label)" }
-                  }
-                >
-                  {message.text}
-                </p>
-                {message.tripNow && (
-                  <p className="px-1 t-caption-1 font-semibold" style={{ color: "var(--green-text)" }}>
-                    Your trip now: {message.tripNow}
-                  </p>
-                )}
-                {message.hotels?.map((hotel) => {
-                  const isForThisTrip =
-                    hotel.checkIn === card.resolvedStartDate && hotel.nights === card.durationDays;
-                  const isChosen = isForThisTrip && card.stay.name === hotel.name;
-                  return (
-                    <div
-                      key={hotel.name}
-                      className="flex items-center gap-3 rounded-[14px] p-2.5"
-                      style={{ background: "var(--bg-grouped)", border: "0.5px solid var(--separator)" }}
-                    >
-                      {hotel.photos?.[0] ? (
-                        // eslint-disable-next-line @next/next/no-img-element -- photo from the booking site
-                        <img
-                          src={hotel.photos[0]}
-                          alt=""
-                          className="h-14 w-14 shrink-0 rounded-[10px] object-cover"
-                        />
-                      ) : (
-                        <span
-                          className="flex h-14 w-14 shrink-0 items-center justify-center rounded-[10px]"
-                          style={{ background: "var(--fill-2)", color: "var(--accent-text)" }}
-                        >
-                          <BedDouble className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-                        </span>
-                      )}
-                      <div className="min-w-0 flex-1">
-                        <p className="t-subhead font-semibold line-clamp-2">{hotel.name}</p>
-                        <p className="flex flex-wrap items-center gap-x-2 t-caption-1 t-secondary tabular-nums">
-                          {hotel.rating !== undefined && (
-                            <span className="inline-flex items-center gap-0.5">
-                              <Star
-                                className="h-3 w-3 fill-current"
-                                style={{ color: "var(--orange-text)" }}
-                                aria-hidden="true"
-                              />
-                              {hotel.rating.toFixed(1)}
-                              {hotel.ratingOutOf ? "/10" : ""}
-                            </span>
-                          )}
-                          <span>
-                            {formatMoney(hotel.price.amount, hotel.price.currency)} for{" "}
-                            {hotel.nights} {hotel.nights === 1 ? "night" : "nights"}
-                          </span>
-                        </p>
-                      </div>
-                      <button
-                        type="button"
-                        disabled={isChosen || !isForThisTrip}
-                        onClick={() => onPickHotel(hotel)}
-                        aria-label={`Take ${hotel.name}`}
-                        className="apple-btn apple-btn--tinted shrink-0 disabled:opacity-60"
-                        style={{ padding: "0 12px", fontSize: "0.875rem" }}
-                      >
-                        {isChosen ? "Chosen" : isForThisTrip ? "Take it" : "Other dates"}
-                      </button>
-                    </div>
-                  );
-                })}
-              </div>
-            ))}
-            {isWaiting && (
-              <p className="inline-flex items-center gap-2 t-footnote t-secondary">
-                <Loader2 className="h-4 w-4 animate-spin" aria-hidden="true" />
-                Checking your trip…
-              </p>
-            )}
-            {error && (
-              <p role="alert" className="t-footnote font-medium" style={{ color: "var(--red-text)" }}>
-                {error}
-              </p>
-            )}
-          </div>
-
-          <div className="flex shrink-0 gap-2 overflow-x-auto px-4 pb-2">
-            {SUGGESTIONS.map((suggestion) => (
-              <button
-                key={suggestion}
-                type="button"
-                disabled={isWaiting}
-                onClick={() => void send(suggestion)}
-                className="min-h-[44px] shrink-0 rounded-full px-3.5 t-footnote font-medium cursor-pointer disabled:opacity-50"
-                style={{ background: "var(--fill-2)", color: "var(--label)" }}
-              >
-                {suggestion}
-              </button>
-            ))}
-          </div>
-
           <form
             onSubmit={(event) => {
               event.preventDefault();
-              void send(draft);
+              send(draft);
             }}
-            className="flex shrink-0 items-center gap-2 px-4"
+            className={`flex h-[54px] shrink-0 items-center rounded-full pl-5 pr-[5px] focus-within:outline-3 focus-within:outline-offset-2 focus-within:outline-[var(--accent)] ${
+              onClose ? "mx-4" : "mx-5"
+            }`}
+            style={{ background: "var(--fill-2)" }}
           >
             <label htmlFor={`${id}-input`} className="visually-hidden">
               Your question or change
@@ -313,23 +514,26 @@ export function TripChat({
               value={draft}
               onChange={(event) => setDraft(event.target.value)}
               maxLength={2000}
-              placeholder="e.g. a hotel closer to the beach"
-              className="min-h-[44px] min-w-0 flex-1 rounded-full px-4 t-body outline-none"
-              style={{ background: "var(--fill-2)", color: "var(--label)" }}
+              placeholder="Ask or change something"
+              autoComplete="off"
+              className="h-full min-w-0 flex-1 bg-transparent t-body outline-none placeholder:text-[var(--placeholder)]"
             />
             <button
               type="submit"
               disabled={isWaiting || !draft.trim()}
               aria-label="Send"
-              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full cursor-pointer disabled:opacity-40"
-              style={{ background: "var(--accent-fill)", color: "#ffffff" }}
+              className="flex h-11 w-11 shrink-0 items-center justify-center rounded-full cursor-pointer disabled:cursor-default"
+              style={
+                onClose
+                  ? { background: "var(--accent-fill)", color: "#ffffff" }
+                  : { background: "var(--ink)", color: "var(--on-ink)" }
+              }
             >
               <ArrowUp className="h-5 w-5" strokeWidth={2.4} aria-hidden="true" />
             </button>
           </form>
-          <p className="shrink-0 px-4 pb-3 pt-2 t-caption-1 t-secondary">
-            The trip is sent to your AI provider. Its answers can be wrong; prices on hotel
-            cards come from trivago.
+          <p className={`shrink-0 pb-4 pt-2 t-caption-2 t-secondary ${onClose ? "px-6" : "px-7"}`}>
+            Sent to your AI provider, whose answers can be wrong. Hotel prices come from trivago.
           </p>
         </>
       )}

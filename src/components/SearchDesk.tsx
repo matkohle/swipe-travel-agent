@@ -19,7 +19,7 @@ import {
 import { PlacePhoto } from "@/components/PlacePhoto";
 import {
   describeFlight,
-  formatDayLabel,
+  formatPlanDate,
   formatDateRange,
   formatPriceSource,
   getPriceRanges,
@@ -190,7 +190,7 @@ function StayRow({ stay }: { stay: ReturnType<typeof getStayOptions>[number] }) 
   );
 }
 
-const TITLE = "flex items-center gap-2 t-footnote font-semibold uppercase tracking-wide t-secondary";
+const TITLE = "flex items-center gap-2 t-headline";
 
 /** Right of the swipe deck on wide screens: what a phone shows only after a tap. */
 export function TripPreview({
@@ -215,7 +215,7 @@ export function TripPreview({
         <div className="rounded-[14px] px-3.5 py-2.5" style={{ background: "var(--fill-2)" }}>
           <h2 className={TITLE}>
             <Scale className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            Honest trade-off
+            Good to know
           </h2>
           <p className="mt-1 t-subhead">{card.honestTradeOff}</p>
         </div>
@@ -235,7 +235,7 @@ export function TripPreview({
             className="apple-btn apple-btn--prominent text-[0.9375rem]"
             style={{ padding: "0 12px" }}
           >
-            View &amp; Book
+            See the trip
             <ChevronRight className="h-4 w-4" strokeWidth={2.2} aria-hidden="true" />
           </button>
         </div>
@@ -244,7 +244,7 @@ export function TripPreview({
       <section className="apple-card p-5">
         <h2 className={TITLE}>
           <Plane className="h-4 w-4 t-accent" strokeWidth={2} aria-hidden="true" />
-          Flight and stay
+          Flight and hotel
         </h2>
         <div className="mt-2 flex items-start justify-between gap-3">
           <div className="min-w-0">
@@ -263,7 +263,7 @@ export function TripPreview({
       <section className="apple-card p-5">
         <h2 className={TITLE}>
           <CalendarDays className="h-4 w-4 t-accent" strokeWidth={2} aria-hidden="true" />
-          Day by day
+          Your days
         </h2>
         <ol className="mt-3 space-y-3.5 border-l-2 border-[var(--separator)] pl-4">
           {card.dayByDay.map((day) => (
@@ -273,7 +273,7 @@ export function TripPreview({
                 style={{ background: "var(--accent-fill)" }}
                 aria-hidden="true"
               />
-              <p className="t-caption-1 font-semibold t-accent">{formatDayLabel(day)}</p>
+              <p className="t-caption-1 font-semibold t-accent">{formatPlanDate(card, day)}</p>
               <p className="t-subhead font-semibold">{day.title}</p>
               <p className="t-footnote t-secondary">{day.summary}</p>
             </li>

@@ -82,14 +82,16 @@ In the repository, `scripts/contrast.mjs --tokens` fails if the two differ.
 | `--accent` | `#007aff` | `#0a84ff` | Skill suggestion | 2026-12-04 | Focus ring and icon accents. Not used for body text. |
 | `--accent-fill` | `#0071ec` | `#0974df` | Computed | 2026-12-04 | Background of the prominent button; white text reaches 4.5:1 or more. |
 | `--accent-text` | `#0062ce` | `#3f9eff` | Computed | 2026-12-04 | Blue text on tinted and cell backgrounds; 4.5:1 or more. |
-| `--label` | `#000000` | `#ffffff` | Not verifiable here | 2026-12-04 | Apple semantic name (`label`); the value is in an image on the color page. |
-| `--label-2` | `rgba(60, 60, 67, 0.73)` | `rgba(235, 235, 245, 0.6)` | Computed | 2026-12-04 | Secondary text; 4.5:1 or more on cell and grouped backgrounds. Light value raised from 60% to 73% for this. |
-| `--placeholder` | `rgba(60, 60, 67, 0.76)` | `rgba(235, 235, 245, 0.6)` | Computed | 2026-12-04 | Field hint text; 4.5:1 or more on the field. Light value raised from 30% to 76%. |
+| `--label` | `#15181f` | `#ffffff` | Not verifiable here | 2026-12-04 | Apple semantic name (`label`); the value is in an image on the color page. |
+| `--label-2` | `#5d626d` | `rgba(235, 235, 245, 0.6)` | Computed | 2026-12-04 | Secondary text; 4.5:1 or more on cell and grouped backgrounds. Light value raised from 60% to 73% for this. |
+| `--placeholder` | `#5d626d` | `rgba(235, 235, 245, 0.6)` | Computed | 2026-12-04 | Field hint text; 4.5:1 or more on the field. Light value raised from 30% to 76%. |
 | `--bg-cell` | `#ffffff` | `#1c1c1e` | Not verifiable here | 2026-12-04 | Apple semantic name (`secondarySystemGroupedBackground`). |
-| `--bg-grouped` | `#f2f2f7` | `#000000` | Not verifiable here | 2026-12-04 | Apple semantic name (`systemGroupedBackground`). |
-| `--fill-2` | `rgba(120, 120, 128, 0.12)` | `rgba(120, 120, 128, 0.24)` | Skill suggestion | 2026-12-04 | Tinted control fill and field fill. |
+| `--bg-grouped` | `#f3f4f6` | `#000000` | Not verifiable here | 2026-12-04 | Apple semantic name (`systemGroupedBackground`). |
+| `--fill-2` | `rgba(21, 24, 31, 0.06)` | `rgba(120, 120, 128, 0.24)` | Skill suggestion | 2026-12-04 | Tinted control fill and field fill. |
 
 Changes on 2026-12-04: light `--label-2` raised to 73%, light `--placeholder` raised to 76%, and `--accent-fill` and `--accent-text` added so that white text on blue and blue text on light backgrounds reach 4.5:1. The system blue `#007aff` gives only 4.02:1 with white text.
+
+Changes on 2026-12-25: with the new photo design, the light text, field and background colours are cooler and `--label` is no longer pure black. All pairs still reach 4.5:1.
 
 ## Spacing, radii, and motion
 

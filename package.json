@@ -11,6 +11,7 @@
   },
   "dependencies": {
     "@google/genai": "^3.12.0",
+    "d3-geo": "^3.1.2",
     "framer-motion": "^15.0.3",
     "google-auth-library": "^11.4.1",
     "lucide-react": "^1.94.0",
@@ -18,13 +19,16 @@
     "openai": "^7.80.0",
     "react": "19.3.1",
     "react-dom": "19.3.1",
+    "topojson-client": "^3.1.0",
     "zod": "^4.6.7"
   },
   "devDependencies": {
     "@tailwindcss/turbopack": "4.3.3",
+    "@types/d3-geo": "^3.1.1",
     "@types/node": "^20",
     "@types/react": "^19",
     "@types/react-dom": "^19",
+    "@types/topojson-client": "^3.1.5",
     "eslint": "^10",
     "eslint-config-next": "16.5.3",
     "tailwindcss": "4.3.3",
