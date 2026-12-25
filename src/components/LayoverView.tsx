@@ -14,6 +14,7 @@ import {
   TriangleAlert,
 } from "lucide-react";
 import { AirportPicker } from "@/components/AirportPicker";
+import { Age, NOT_STORED_NOTE, SearchStart, SearchStatus } from "@/components/SearchStatus";
 import { StepperRow } from "@/components/StepperRow";
 import { RouteMap, type MapStop } from "@/components/RouteMap";
 import { Reveal, type RevealSlide } from "@/components/TripReveal";
@@ -34,8 +35,11 @@ import {
   type LayoverTicket,
 } from "@/lib/layover/types";
 import { addDays, shortlistStopovers } from "@/lib/layover/hubs";
+import { mergeLayovers } from "@/lib/layover/mergeLayovers";
 import { LayoverSearchError, searchLayovers } from "@/lib/layover/searchLayovers";
 import { buildStaySearchLinks } from "@/lib/booking/links";
+import { loadLayover, type SavedLayover } from "@/lib/preferences/savedSearches";
+import { isoDateFromToday } from "@/lib/preferences/tripDates";
 import { roomsFor } from "@/lib/pricing/stay";
 import { formatMoney, type Place, type TripBrief } from "@/types/travel";
 
@@ -118,11 +122,13 @@ function LayoverForm({
       (brief.destinationIata === brief.originIata ? undefined : placeOf(brief.destinationIata))
   );
   const [wishedStop, setWishedStop] = useState<Place | undefined>(last?.wishedStop);
+  // Days that have passed cannot be searched any more.
+  const lastDays = last && last.earliest >= today ? last : null;
   const [earliest, setEarliest] = useState(
-    () => last?.earliest ?? addDays(today, DEFAULT_LEAD_DAYS)
+    () => lastDays?.earliest ?? addDays(today, DEFAULT_LEAD_DAYS)
   );
   const [latest, setLatest] = useState(
-    () => last?.latest ?? addDays(today, DEFAULT_LEAD_DAYS + DEFAULT_WINDOW_DAYS)
+    () => lastDays?.latest ?? addDays(today, DEFAULT_LEAD_DAYS + DEFAULT_WINDOW_DAYS)
   );
   const [maxStopDays, setMaxStopDays] = useState(last?.maxStopDays ?? 3);
   const [travelers, setTravelers] = useState(last?.travelers ?? Math.min(9, brief.travelers));
@@ -409,6 +415,11 @@ function OptionCard({ option, request }: { option: LayoverOption; request: Layov
           <p className="t-caption-1 t-secondary tabular-nums">
             {formatMoney(choice.price, currency)} in total
           </p>
+          {option.checkedAt && (
+            <p className="t-caption-1 t-secondary">
+              Price from <Age iso={option.checkedAt} />
+            </p>
+          )}
         </div>
       </div>
 
@@ -544,15 +555,18 @@ const inOrder = (result: LayoverResponse): LayoverResponse => ({
   ),
 });
 
+type Phase = "searching" | "done" | "interrupted";
+
 function Results({
   result,
-  isDone,
+  phase,
   onTryAgain,
 }: {
   result: LayoverResponse;
-  isDone: boolean;
+  phase: Phase;
   onTryAgain: () => void;
 }) {
+  const isDone = phase === "done";
   const { baseline, options, request, unpriced } = result;
   const { currency } = request;
   const [flight] = baseline.flights;
@@ -595,7 +609,7 @@ function Results({
         </a>
       </div>
 
-      {!isDone && (
+      {phase === "searching" && (
         <p role="status" className="apple-card flex items-center gap-2.5 p-4 t-subhead">
           <Loader2
             className="h-4.5 w-4.5 shrink-0 animate-spin motion-reduce:animate-none t-accent"
@@ -655,7 +669,7 @@ function Results({
       )}
       <p className="px-1 t-caption-1 t-secondary">
         Prices are for {request.travelers === 1 ? "1 person" : `all ${request.travelers} people`}{" "}
-        and were looked up on Kiwi.com just now. The stay in the city is not included.
+        and were looked up on Kiwi.com <Age iso={result.checkedAt} />. The stay in the city is not included.
       </p>
     </>
   );
@@ -667,7 +681,7 @@ function Results({
           origin={request.origin}
           destination={request.destination}
           stops={mapStops}
-          isSearching={!isDone}
+          isSearching={phase === "searching"}
           onSelect={(iata) =>
             document.getElementById(cardId(iata))?.scrollIntoView({
               behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches
@@ -705,63 +719,138 @@ function Results({
 type State =
   | { status: "form" }
   | { status: "loading" }
-  | { status: "ready"; result: LayoverResponse; isDone: boolean; isRevealed: boolean }
+  | { status: "ready"; result: LayoverResponse; phase: Phase; isRevealed: boolean; error?: string }
+  | { status: "interrupted" }
   | { status: "failed"; message: string };
 
+/** How a search stands when somebody comes back to it. Nothing runs until they ask for it. */
+function stateOf(saved: SavedLayover | null): State {
+  if (saved?.result) {
+    return {
+      status: "ready",
+      result: inOrder(saved.result),
+      phase: saved.isDone ? "done" : "interrupted",
+      isRevealed: true,
+    };
+  }
+  const canContinue = saved && !saved.isDone && saved.request.earliest >= isoDateFromToday();
+  return { status: canContinue ? "interrupted" : "form" };
+}
+
+const describeRequest = ({ earliest, latest, maxStopDays, travelers }: LayoverRequest) => {
+  const day = (date: string) =>
+    new Intl.DateTimeFormat("en-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(
+      Date.parse(date)
+    );
+  return [
+    `${day(earliest)} to ${day(latest)}`,
+    `stop of up to ${maxStopDays} ${maxStopDays === 1 ? "day" : "days"}`,
+    travelers === 1 ? "1 person" : `${travelers} people`,
+  ].join(" · ");
+};
+
+/** Stays mounted while other parts of Drift are open, so that a search goes on. */
 export function LayoverView({
   brief,
+  accountEmail,
+  isShown,
   isOffline,
   isRevealOn,
   onRemember,
+  onSave,
 }: {
   brief: TripBrief;
+  accountEmail: string;
+  isShown: boolean;
   isOffline: boolean;
   /** Shows the stops as a reveal before the list. */
   isRevealOn: boolean;
   onRemember: (request: LayoverRequest) => void;
+  /** Returns false if this browser could not store it. */
+  onSave: (layover: SavedLayover) => boolean;
 }) {
-  const [state, setState] = useState<State>({ status: "form" });
-  const [last, setLast] = useState<LayoverRequest | null>(null);
+  const [saved, setSaved] = useState(() => loadLayover(accountEmail));
+  const [state, setState] = useState<State>(() => stateOf(saved));
+  const [isStored, setIsStored] = useState(true);
   const [isReplaying, setIsReplaying] = useState(false);
+  const last = saved?.request ?? null;
   const isWide = useIsWide();
   const lastStops = useMemo(
     () => stopsOnTheWay(last?.origin, last?.destination, last?.wishedStop),
     [last]
   );
   const abortRef = useRef<AbortController | null>(null);
-  useScreenAwake(state.status === "loading" || (state.status === "ready" && !state.isDone));
+  useScreenAwake(
+    state.status === "loading" || (state.status === "ready" && state.phase === "searching")
+  );
 
   useEffect(() => () => abortRef.current?.abort(), []);
+  const isShownRef = useRef(isShown);
   useEffect(() => {
-    window.scrollTo(0, 0);
+    isShownRef.current = isShown;
+  }, [isShown]);
+  useEffect(() => {
+    if (isShownRef.current) window.scrollTo(0, 0);
   }, [state.status]);
 
-  const search = async (request: LayoverRequest, isRevealed = false) => {
-    setLast(request);
+  const keep = (layover: SavedLayover) => {
+    setSaved(layover);
+    setIsStored(onSave(layover));
+  };
+
+  /** What an earlier search for the same request found stays until there is something newer. */
+  const search = async (request: LayoverRequest) => {
+    const isSame = JSON.stringify(saved?.request) === JSON.stringify(request);
+    const earlier = isSame ? (saved?.result ?? null) : null;
+    const isRevealed = earlier !== null;
+    let found = earlier;
     onRemember(request);
-    setState({ status: "loading" });
+    keep({ request, result: earlier, isDone: false });
+    setState(
+      earlier
+        ? { status: "ready", result: inOrder(earlier), phase: "searching", isRevealed }
+        : { status: "loading" }
+    );
     abortRef.current?.abort();
     const abort = new AbortController();
     abortRef.current = abort;
     try {
-      await searchLayovers(request, abort.signal, (result, isDone) =>
-        setState((now) => ({
+      await searchLayovers(request, abort.signal, (news, isDone) => {
+        const result = mergeLayovers(earlier, news, isDone);
+        found = result;
+        keep({ request, result, isDone });
+        setState({
           status: "ready",
           result: inOrder(result),
-          isDone,
-          isRevealed: isRevealed || (now.status === "ready" && now.isRevealed),
-        }))
-      );
+          phase: isDone ? "done" : "searching",
+          isRevealed,
+        });
+      });
     } catch (error) {
       if (abort.signal.aborted) return;
-      setState({
-        status: "failed",
-        message:
-          error instanceof LayoverSearchError
-            ? error.message
-            : "That did not work. Please try again.",
-      });
+      const message =
+        error instanceof LayoverSearchError
+          ? error.message
+          : "That did not work. Please try again.";
+      setState(
+        found
+          ? {
+              status: "ready",
+              result: inOrder(found),
+              phase: "interrupted",
+              isRevealed: true,
+              error: message,
+            }
+          : { status: "failed", message }
+      );
     }
+  };
+
+  const searchAgain = () => {
+    if (!last) return;
+    // Without other services, or for days that have passed, the form says what is missing.
+    if (isOffline || last.earliest < isoDateFromToday()) setState({ status: "form" });
+    else void search(last);
   };
 
   const backToForm = () => {
@@ -772,6 +861,16 @@ export function LayoverView({
   if (state.status === "form") {
     return (
       <div className="mx-auto w-full max-w-[640px] space-y-4 min-[1080px]:max-w-none">
+        {saved?.result && (
+          <button
+            type="button"
+            onClick={() => setState(stateOf(saved))}
+            className="apple-btn apple-btn--tinted w-full text-[0.9375rem]"
+          >
+            <ArrowRight className="h-4 w-4 rotate-180" strokeWidth={2} aria-hidden="true" />
+            Back to your results
+          </button>
+        )}
         {isOffline && (
           <p className="apple-card p-4 t-footnote">
             You switched other services off. Layovers need real fares, so switch them on again
@@ -786,7 +885,7 @@ export function LayoverView({
   }
 
   const playButton = state.status === "ready" &&
-    state.isDone &&
+    state.phase === "done" &&
     state.result.options.length > 0 && (
       <button
         type="button"
@@ -841,6 +940,14 @@ export function LayoverView({
           </p>
         </div>
       )}
+      {state.status === "interrupted" && last && (
+        <SearchStart
+          isInterrupted
+          inputs={describeRequest(last)}
+          onSearch={searchAgain}
+          onEdit={backToForm}
+        />
+      )}
       {state.status === "failed" && (
         <div className="apple-card p-5 space-y-3">
           <p role="alert" className="t-subhead">
@@ -848,7 +955,7 @@ export function LayoverView({
           </p>
           <button
             type="button"
-            onClick={() => last && void search(last)}
+            onClick={searchAgain}
             className="apple-btn apple-btn--prominent"
           >
             Try Again
@@ -857,16 +964,27 @@ export function LayoverView({
       )}
       {state.status === "ready" && (
         <>
+          {state.phase !== "searching" && last && (
+            <SearchStatus
+              inputs={describeRequest(last)}
+              searchedAt={state.result.checkedAt}
+              notes={[
+                state.error ??
+                  (state.phase === "interrupted" &&
+                    "This search was interrupted. What it found is still here."),
+                !isStored && NOT_STORED_NOTE,
+              ]}
+              actionLabel={state.phase === "interrupted" ? "Continue Search" : "Search Again"}
+              onSearch={searchAgain}
+            />
+          )}
           {!isWide && playButton}
-          <Results
-            result={state.result}
-            isDone={state.isDone}
-            onTryAgain={() => last && void search(last, true)}
-          />
+          <Results result={state.result} phase={state.phase} onTryAgain={searchAgain} />
         </>
       )}
-      {state.status === "ready" &&
-        state.isDone &&
+      {isShown &&
+        state.status === "ready" &&
+        state.phase === "done" &&
         state.result.options.length > 0 &&
         (isReplaying || (isRevealOn && !state.isRevealed)) && (
           <Reveal

@@ -38,10 +38,7 @@ export interface KeyVaultViewProps {
   diagnostics: ItineraryDiagnostics | null;
   hasAnyAiKey: boolean;
   hasLiveTravelEngine: boolean;
-  onSelectProvider: (
-    choice: AIProviderChoice,
-    options?: { refresh?: boolean; overrideKeys?: UserApiKeys }
-  ) => void;
+  onSelectProvider: (choice: AIProviderChoice) => void;
   onSaveApiKeys: (next: UserApiKeys) => void;
   onClearApiKeys: () => void;
   onTestApiKey: (
@@ -284,7 +281,7 @@ export function KeyVaultView({
       (selectedProvider === "deepseek" &&
         !cleaned.deepseekApiKey &&
         !hasServerDeepSeek);
-    if (lostSelectedBrain) onSelectProvider("auto", { refresh: false });
+    if (lostSelectedBrain) onSelectProvider("auto");
   };
 
   /** Saves a whole key, after putting it into the field it belongs to. */
@@ -321,9 +318,8 @@ export function KeyVaultView({
   const handleSelectAiBrain = (choice: AIProviderChoice) => {
     const cleaned = sanitizeKeysDraft(draft);
     onSaveApiKeys(cleaned);
-    onSelectProvider(choice, { refresh: true, overrideKeys: cleaned });
+    onSelectProvider(choice);
     setSavedToast(true);
-    setRefreshedToast(true);
     window.setTimeout(() => setSavedToast(false), 2400);
   };
 
@@ -813,7 +809,7 @@ export function KeyVaultView({
                   type="button"
                   onClick={() => {
                     onClearApiKeys();
-                    onSelectProvider("auto", { refresh: false });
+                    onSelectProvider("auto");
                     setDraft({
                       geminiModel:
                         providerStatus?.defaultGeminiModel ||

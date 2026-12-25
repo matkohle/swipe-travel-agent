@@ -26,8 +26,9 @@ export default function PrivacyPage() {
 
       <Part title="In your browser">
         <p className="t-body">
-          Your search, swipes, saved trips, countries, colour mode, the shared results you sent
-          and any keys you add are stored in this browser. The feed and the quick look without
+          Your last searches with what they found, checked prices, swipes, saved trips,
+          countries, colour mode, the shared results you sent and any keys you add are stored in
+          this browser. After you sign out they stay here, hidden until you sign in again. The feed and the quick look without
           signing in are put together here too, so they are not sent anywhere.
         </p>
         <p className="t-body">

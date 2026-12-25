@@ -1,7 +1,7 @@
 "use client";
 
 import React, { useMemo, useState } from "react";
-import { SlidersHorizontal } from "lucide-react";
+import { ArrowLeft, SlidersHorizontal } from "lucide-react";
 import { ItineraryCard, TripBrief } from "@/types/travel";
 import { useTravelApp } from "@/lib/preferences/useTravelApp";
 import { DriftLogo } from "@/components/DriftLogo";
@@ -14,7 +14,13 @@ import { SwipeDeck } from "@/components/SwipeDeck";
 import { ItineraryDetailSheet } from "@/components/ItineraryDetailSheet";
 import { LayoverView } from "@/components/LayoverView";
 import { RevealSwitch } from "@/components/RevealSwitch";
-import { SearchSummary, TripPreview, TripPreviewSkeleton } from "@/components/SearchDesk";
+import {
+  SearchSummary,
+  TripPreview,
+  TripPreviewSkeleton,
+  describeSearch,
+} from "@/components/SearchDesk";
+import { NOT_STORED_NOTE, SearchStart, SearchStatus } from "@/components/SearchStatus";
 import { useIsWide } from "@/lib/browser/useIsWide";
 import { useRevealChoice } from "@/lib/preferences/revealChoice";
 import { VisitorDataOffer } from "@/components/VisitorDataOffer";
@@ -92,6 +98,15 @@ export default function HomePage() {
     lastPassPrompt,
     submitBrief,
     rememberLayover,
+    searchMode,
+    setSearchMode,
+    searchInfo,
+    isSearchOutdated,
+    isSearchStored,
+    searchAgain,
+    updateDeckTrip,
+    markRevealed,
+    keepLayover,
     swipeRight,
     swipeLeft,
     attachDislikeReason,
@@ -105,9 +120,6 @@ export default function HomePage() {
 
   const [isBriefModalOpen, setIsBriefModalOpen] = useState(false);
   const [isEditingSearch, setIsEditingSearch] = useState(false);
-  const [searchMode, setSearchMode] = useState<"discover" | "stopover">(
-    "discover"
-  );
   const [isSwipingTogether, setIsSwipingTogether] = useState(false);
   const [isOfferHidden, setIsOfferHidden] = useState(false);
   // Dates from a shared round are offered in the search form.
@@ -129,8 +141,10 @@ export default function HomePage() {
     withReveal?: boolean;
   } | null>(null);
   const [isRevealOn, setIsRevealOn] = useRevealChoice();
-  /** Suggestions whose reveal was already played or skipped. */
-  const [revealedIds, setRevealedIds] = useState<ReadonlySet<string>>(new Set());
+  const isLayoverShown = activeTab === "search" && searchMode === "stopover";
+  // Once opened it stays, so that its search goes on behind the other tabs.
+  const [isLayoverOpen, setIsLayoverOpen] = useState(false);
+  if (isLayoverShown && !isLayoverOpen) setIsLayoverOpen(true);
 
   // With the switch on, each suggestion in the search opens by itself: reveal, then details.
   const suggestion = deck[0];
@@ -146,7 +160,7 @@ export default function HomePage() {
     !isEditorOpen &&
     !isSwipingTogether &&
     suggestion !== undefined &&
-    !revealedIds.has(suggestion.id);
+    !searchInfo?.revealed.includes(suggestion.id);
   const detailTarget =
     openedTrip ??
     (isWaitingForReveal
@@ -154,7 +168,7 @@ export default function HomePage() {
       : null);
   const endReveal = () => {
     if (!detailTarget) return;
-    setRevealedIds((ids) => new Set([...ids, detailTarget.card.id]));
+    markRevealed(detailTarget.card.id);
     setDetailTarget({ ...detailTarget, withReveal: false });
   };
 
@@ -183,7 +197,7 @@ export default function HomePage() {
     setIsSwipingTogether(false);
     setIsOfferHidden(false);
     clearSuggestedBrief();
-    setSearchMode("discover");
+    setIsLayoverOpen(false);
     setIsEditingSearch(false);
     setIsBriefModalOpen(false);
     setDetailTarget(null);
@@ -352,14 +366,19 @@ export default function HomePage() {
               <RevealSwitch isOn={isRevealOn} onChange={setIsRevealOn} />
             </div>
 
-            {searchMode === "stopover" ? (
-              <LayoverView
-                brief={brief}
-                isOffline={offlineDemo}
-                isRevealOn={isRevealOn}
-                onRemember={rememberLayover}
-              />
-            ) : !hasCompletedOnboarding || isEditingSearch ? (
+            {searchMode === "stopover" ? null : !hasCompletedOnboarding || isEditingSearch ? (
+            <>
+            {isEditingSearch && (
+              <button
+                type="button"
+                onClick={() => setIsEditingSearch(false)}
+                className="apple-btn apple-btn--tinted mx-auto w-full max-w-[640px] text-[0.9375rem]"
+                style={{ display: "flex" }}
+              >
+                <ArrowLeft className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+                Back without a new search
+              </button>
+            )}
             <TripBriefForm
               mode="onboarding"
               embedded
@@ -367,9 +386,12 @@ export default function HomePage() {
               isSubmitting={isLoading}
               onSubmit={async (nextBrief) => {
                 setIsEditingSearch(false);
+                // The button is at the end of the form, what comes next is at the top.
+                window.scrollTo(0, 0);
                 await submitBrief(nextBrief);
               }}
             />
+            </>
           ) : (
             <div className="space-y-4">
               <header className="px-1 flex flex-wrap items-end justify-between gap-3">
@@ -408,7 +430,30 @@ export default function HomePage() {
                 </div>
               )}
               {/* Above its neighbours, as the card is dragged over them. */}
-              <div className="relative z-10 min-[1080px]:sticky min-[1080px]:top-[88px]">
+              <div className="relative z-10 space-y-4 min-[1080px]:sticky min-[1080px]:top-[88px]">
+              {searchInfo?.searchedAt && (deck.length > 0 || !isLoading) && (
+                <div className="mx-auto max-w-[540px]">
+                  <SearchStatus
+                    inputs={describeSearch(searchInfo.brief)}
+                    searchedAt={searchInfo.searchedAt}
+                    isSearching={isLoading}
+                    notes={[
+                      searchInfo.isInterrupted && "The last search for new trips did not finish.",
+                      isSearchOutdated && "Your settings have changed since this search.",
+                      !isSearchStored && NOT_STORED_NOTE,
+                    ]}
+                    onSearch={() => void searchAgain()}
+                  />
+                </div>
+              )}
+              {deck.length === 0 && !isLoading && !error && !searchInfo?.searchedAt ? (
+                <SearchStart
+                  isInterrupted={searchInfo?.isInterrupted ?? false}
+                  inputs={describeSearch(brief)}
+                  onSearch={() => void searchAgain()}
+                  onEdit={() => setIsEditingSearch(true)}
+                />
+              ) : (
               <SwipeDeck
                 hasDetailsBeside={isWide}
                 deck={deck}
@@ -430,8 +475,12 @@ export default function HomePage() {
                 onClearError={clearError}
                 onOpenBriefEditor={() => setIsEditingSearch(true)}
                 onOpenKeys={openKeys}
-                onEnableOfflineDemo={() => setOfflineDemo(true)}
+                onEnableOfflineDemo={() => {
+                  setOfflineDemo(true);
+                  void searchAgain();
+                }}
               />
+              )}
               </div>
               {isWide && isLoading && !suggestion && <TripPreviewSkeleton />}
               {isWide && suggestion && (
@@ -445,6 +494,21 @@ export default function HomePage() {
               </div>
             </div>
           )}
+          </div>
+        )}
+
+        {isLayoverOpen && (
+          <div hidden={!isLayoverShown} className="mt-5">
+            <LayoverView
+              key={user.email}
+              brief={brief}
+              accountEmail={user.email}
+              isShown={isLayoverShown}
+              isOffline={offlineDemo}
+              isRevealOn={isRevealOn}
+              onRemember={rememberLayover}
+              onSave={keepLayover}
+            />
           </div>
         )}
 
@@ -535,9 +599,11 @@ export default function HomePage() {
         provider={selectedProvider}
         hasAiKey={hasAnyAiKey}
         canCheckPrices={hasSession && !offlineDemo}
+        accountEmail={user.email}
         onUpdate={(card) => {
           if (detailTarget) setDetailTarget({ ...detailTarget, card });
           if (detailTarget?.source === "saved") keepTrip(card);
+          if (detailTarget?.source === "search") updateDeckTrip(card);
         }}
         onOpenKeys={openKeys}
         startsWithChat={detailTarget?.withChat}

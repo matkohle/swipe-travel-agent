@@ -39,6 +39,17 @@ const describeWhen = (brief: TripBrief): string =>
     ? formatDateRange(brief.startDate, brief.endDate)
     : `${brief.flexibleDays} days, ${brief.flexibleWindow.replace(/^Next/, "next")}`;
 
+/** All in one line: "From Munich · 4 days, next 3 months · 2 people". */
+export const describeSearch = (brief: TripBrief): string =>
+  [
+    `From ${brief.originCity}`,
+    describeWhen(brief),
+    ...(brief.totalBudget === undefined
+      ? []
+      : [`about ${formatMoney(brief.totalBudget, brief.currency)}`]),
+    brief.travelers === 1 ? "1 person" : `${brief.travelers} people`,
+  ].join(" · ");
+
 /** Left of the swipe deck on wide screens: what was asked for, and what comes next. */
 export function SearchSummary({
   brief,
