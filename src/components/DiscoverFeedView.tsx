@@ -1,269 +1,175 @@
 "use client";
 
 import React from "react";
-import {
-  Bookmark,
-  Check,
-  Compass,
-  Eye,
-  RefreshCw,
-  Search,
-  Sparkles,
-  X,
-} from "lucide-react";
-import { ItineraryCard, LearnedTasteProfile } from "@/types/travel";
+import { Compass, Image as ImageIcon, Map as MapIcon, RefreshCw, Search } from "lucide-react";
+import { DiscoverMap } from "@/components/discover/DiscoverMap";
+import { DiscoverPhoto } from "@/components/discover/DiscoverPhoto";
+import { DiscoverTiles } from "@/components/discover/DiscoverTiles";
+import type { DiscoverLook, FeedInputs, TripActions } from "@/components/discover/shared";
 import type { DiscoverFilter } from "@/lib/demo/offlineData";
-import { ItineraryCardView } from "@/components/ItineraryCardView";
+import type { ItineraryCard } from "@/types/travel";
 
 interface DiscoverFeedViewProps {
+  look: DiscoverLook;
+  onChangeLook: (look: DiscoverLook) => void;
+  isWide: boolean;
   cards: ItineraryCard[];
+  inputs: FeedInputs;
+  /** The trip as somebody has changed it since, e.g. in the chat. */
+  withChanges: (card: ItineraryCard) => ItineraryCard;
   activeFilter: DiscoverFilter;
   hasMore: boolean;
-  savedTrips: ItineraryCard[];
-  tasteProfile: LearnedTasteProfile;
+  actions: TripActions;
+  isSearchInterrupted: boolean;
+  onContinueSearch: () => void;
   onSelectFilter: (filter: DiscoverFilter) => void;
   onShuffle: () => void;
   onLoadMore: () => void;
   onResetDismissed: () => void;
-  onOpenDetails: (card: ItineraryCard) => void;
-  onSaveTrip: (card: ItineraryCard) => void;
-  onDismissTrip: (card: ItineraryCard) => void;
+  onOpenBriefEditor: () => void;
   onGoToSearch: () => void;
+  renderChat: (card: ItineraryCard) => React.ReactNode;
 }
 
-const DISCOVER_FILTERS: Array<{ id: DiscoverFilter; label: string }> = [
-  { id: "for-you", label: "For You" },
-  { id: "weekend", label: "Weekend" },
-  { id: "under-budget", label: "Under Budget" },
-  { id: "city", label: "City" },
-  { id: "beach", label: "Beach & Sun" },
-  { id: "culture", label: "Culture" },
-  { id: "food", label: "Food" },
-  { id: "nature", label: "Nature" },
-  { id: "party", label: "Nightlife" },
-  { id: "relaxing", label: "Relaxing" },
-  { id: "hidden-gems", label: "Hidden Gems" },
-];
-
-/**
- * On wide screens a page of eight fills three rows of three, as one card takes two places:
- * first on the left, on the next page on the right.
- */
-const isLead = (index: number) => index % 16 === 0 || index % 16 === 9;
+/** "Photos | Map" in the bar at the top of wide screens. */
+export function LookSwitch({
+  look,
+  onChange,
+}: {
+  look: DiscoverLook;
+  onChange: (look: DiscoverLook) => void;
+}) {
+  return (
+    <div
+      role="group"
+      aria-label="Show trips as"
+      className="flex rounded-full bg-white p-[3px] text-[#15181f]"
+    >
+      {(
+        [
+          { id: "photos", label: "Photos", icon: ImageIcon },
+          { id: "map", label: "Map", icon: MapIcon },
+        ] as const
+      ).map(({ id, label, icon: Icon }) => (
+        <button
+          key={id}
+          type="button"
+          aria-pressed={look === id}
+          onClick={() => onChange(id)}
+          className="flex h-[38px] items-center gap-2 rounded-full px-4 text-[0.9375rem] font-bold cursor-pointer"
+          style={{
+            fontFamily: "var(--font-head)",
+            ...(look === id ? { background: "#15181f", color: "#ffffff" } : {}),
+          }}
+        >
+          <Icon className="h-4 w-4" strokeWidth={2.1} aria-hidden="true" />
+          {label}
+        </button>
+      ))}
+    </div>
+  );
+}
 
 export function DiscoverFeedView({
+  look,
+  onChangeLook,
+  isWide,
   cards,
+  inputs,
+  withChanges,
   activeFilter,
   hasMore,
-  savedTrips,
-  tasteProfile,
+  actions,
+  isSearchInterrupted,
+  onContinueSearch,
   onSelectFilter,
   onShuffle,
   onLoadMore,
   onResetDismissed,
-  onOpenDetails,
-  onSaveTrip,
-  onDismissTrip,
+  onOpenBriefEditor,
   onGoToSearch,
+  renderChat,
 }: DiscoverFeedViewProps) {
-  const savedCityKeys = new Set(
-    savedTrips.map((trip) => trip.destinationCity.trim().toLowerCase())
-  );
-
-  const subtitle =
-    tasteProfile.totalSwipes >= 2
-      ? `Adapted to your ${tasteProfile.totalSwipes} swipes. Open a trip to check its real prices.`
-      : "Trip ideas for your budget and dates. Open one to check its real prices.";
-
-  return (
-    <section aria-label="Discover trips" className="space-y-4">
-      <header className="px-1 flex flex-wrap items-end justify-between gap-3">
-        <div className="min-w-[240px] flex-1">
-          <h1 className="t-large-title tracking-tight">Discover</h1>
-          <p className="t-subhead t-secondary mt-0.5">{subtitle}</p>
-        </div>
-
-        <div className="flex items-center gap-2 shrink-0">
+  if (cards.length === 0) {
+    return (
+      <section
+        aria-label="Discover trips"
+        className="mx-auto max-w-[540px] space-y-4 px-4 py-24 text-center min-[900px]:pt-44"
+      >
+        <Compass
+          className="mx-auto h-10 w-10"
+          style={{ color: "var(--accent-text)" }}
+          strokeWidth={1.8}
+          aria-hidden="true"
+        />
+        <h1 className="t-title-1">No trips to show here</h1>
+        <p className="t-body t-secondary">
+          Bring back the places you have hidden, or search with other dates or another budget.
+        </p>
+        <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
           <button
             type="button"
-            onClick={onShuffle}
-            className="apple-btn apple-btn--tinted text-[0.9375rem]"
-            style={{ padding: "0 14px" }}
+            onClick={() => {
+              onSelectFilter("for-you");
+              onResetDismissed();
+            }}
+            className="apple-btn apple-btn--prominent"
           >
             <RefreshCw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            <span>Shuffle</span>
+            Bring them back
           </button>
-
-          <button
-            type="button"
-            onClick={onGoToSearch}
-            className="apple-btn apple-btn--prominent text-[0.9375rem]"
-            style={{ padding: "0 14px" }}
-          >
-            <Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-            <span>Search</span>
+          <button type="button" onClick={onGoToSearch} className="apple-btn apple-btn--outline">
+            <Search className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
+            Search
           </button>
         </div>
-      </header>
+      </section>
+    );
+  }
 
-      {/* Quick Filter Chips */}
-      <div
-        className="flex gap-2 overflow-x-auto pb-1 -mx-1 px-1 min-[1080px]:flex-wrap"
-        role="tablist"
-        aria-label="Filter discover feed"
-      >
-        {DISCOVER_FILTERS.map((item) => {
-          const isActive = activeFilter === item.id;
-          return (
-            <button
-              key={item.id}
-              type="button"
-              role="tab"
-              aria-selected={isActive}
-              onClick={() => onSelectFilter(item.id)}
-              className="inline-flex min-h-[44px] shrink-0 items-center rounded-full px-4 t-footnote font-semibold transition-colors cursor-pointer"
-              style={{
-                background: isActive ? "var(--accent-fill)" : "var(--bg-cell)",
-                color: isActive ? "#ffffff" : "var(--label)",
-                border: isActive ? "none" : "0.5px solid var(--separator)",
-              }}
-            >
-              {item.label}
-            </button>
-          );
-        })}
-      </div>
-
-      {cards.length === 0 ? (
-        <div className="apple-card p-8 text-center space-y-4">
-          <div
-            className="mx-auto flex h-14 w-14 items-center justify-center rounded-full"
-            style={{
-              background: "var(--fill-2)",
-              color: "var(--accent-text)",
-            }}
-          >
-            <Compass className="h-7 w-7" strokeWidth={1.85} aria-hidden="true" />
-          </div>
-          <div className="space-y-1.5">
-            <h2 className="t-title-3">No matching Discover trips</h2>
-            <p className="t-subhead t-secondary max-w-[40ch] mx-auto">
-              Switch filters, reset dismissed picks, or ask AI Search for a
-              custom brief with live fares.
-            </p>
-          </div>
-          <div className="flex flex-wrap items-center justify-center gap-2.5 pt-1">
-            <button
-              type="button"
-              onClick={() => {
-                onSelectFilter("for-you");
-                onResetDismissed();
-              }}
-              className="apple-btn apple-btn--tinted"
-            >
-              <RefreshCw className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Reset Feed</span>
-            </button>
-            <button
-              type="button"
-              onClick={onGoToSearch}
-              className="apple-btn apple-btn--prominent"
-            >
-              <Search className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-              <span>Open Search</span>
-            </button>
-          </div>
-        </div>
-      ) : (
-        <div className="space-y-4">
-          <div className="grid grid-cols-1 gap-4 min-[760px]:grid-cols-2 min-[1080px]:grid-cols-3 min-[1080px]:gap-5">
-          {cards.map((card, index) => {
-            const isSaved = savedCityKeys.has(
-              card.destinationCity.trim().toLowerCase()
-            );
-
-            return (
-              <div key={card.id} className={isLead(index) ? "min-[1080px]:col-span-2" : ""}>
-              <ItineraryCardView
-                card={card}
-                layout={isLead(index) ? "lead" : "tile"}
-                onOpenDetails={() => onOpenDetails(card)}
-                showTapHint={false}
-                footerSlot={
-                  <div className="flex flex-wrap items-center gap-2 pt-1">
-                    <button
-                      type="button"
-                      onClick={() => onOpenDetails(card)}
-                      className="apple-btn apple-btn--prominent flex-1 min-w-[140px] text-[0.9375rem]"
-                      style={{ padding: "0 14px" }}
-                    >
-                      <Eye
-                        className="h-4 w-4"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      <span>View &amp; Book</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      disabled={isSaved}
-                      onClick={() => onSaveTrip(card)}
-                      className="apple-btn apple-btn--tinted text-[0.9375rem] disabled:opacity-75"
-                      style={{
-                        padding: "0 14px",
-                        color: isSaved ? "var(--green-text)" : "var(--label)",
-                      }}
-                    >
-                      {isSaved ? (
-                        <Check
-                          className="h-4 w-4"
-                          strokeWidth={2.2}
-                          aria-hidden="true"
-                        />
-                      ) : (
-                        <Bookmark
-                          className="h-4 w-4"
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                      )}
-                      <span>{isSaved ? "Saved" : "Save"}</span>
-                    </button>
-
-                    <button
-                      type="button"
-                      onClick={() => onDismissTrip(card)}
-                      aria-label={`Hide ${card.destinationCity} from Discover feed`}
-                      className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-[12px] cursor-pointer transition-colors"
-                      style={{
-                        background: "var(--fill-2)",
-                        color: "var(--label-2)",
-                      }}
-                    >
-                      <X className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-                    </button>
-                  </div>
-                }
-              />
-              </div>
-            );
-          })}
-          </div>
-
-          {hasMore && (
-            <div className="pt-1 flex justify-center">
-              <button
-                type="button"
-                onClick={onLoadMore}
-                className="apple-btn apple-btn--tinted"
-              >
-                <span>Show More Trips</span>
-              </button>
-            </div>
-          )}
-        </div>
-      )}
-    </section>
+  if (look === "map") {
+    return (
+      <DiscoverMap
+        isWide={isWide}
+        activeFilter={activeFilter}
+        inputs={inputs}
+        withChanges={withChanges}
+        actions={actions}
+        isSearchInterrupted={isSearchInterrupted}
+        onContinueSearch={onContinueSearch}
+        onSelectFilter={onSelectFilter}
+        onShowPhotos={() => onChangeLook("photos")}
+        onOpenBriefEditor={onOpenBriefEditor}
+      />
+    );
+  }
+  if (isWide) {
+    return (
+      <DiscoverPhoto
+        cards={cards}
+        activeFilter={activeFilter}
+        hasMore={hasMore}
+        actions={actions}
+        onSelectFilter={onSelectFilter}
+        onShuffle={onShuffle}
+        onLoadMore={onLoadMore}
+        renderChat={renderChat}
+      />
+    );
+  }
+  return (
+    <DiscoverTiles
+      cards={cards}
+      activeFilter={activeFilter}
+      hasMore={hasMore}
+      inputs={inputs}
+      withChanges={withChanges}
+      actions={actions}
+      onSelectFilter={onSelectFilter}
+      onShuffle={onShuffle}
+      onLoadMore={onLoadMore}
+      onOpenMap={() => onChangeLook("map")}
+      onOpenBriefEditor={onOpenBriefEditor}
+    />
   );
 }

@@ -1,56 +1,53 @@
 "use client";
 
-import React, { useEffect, useId, useMemo, useState } from "react";
+import React, { useEffect, useId, useMemo, useRef, useState } from "react";
 import {
-  AlertCircle,
-  Award,
+  ArrowLeft,
+  ArrowUp,
   BedDouble,
-  Calendar,
+  CalendarDays,
   CalendarPlus,
   Check,
-  CheckCircle2,
   Copy,
   ExternalLink,
   Heart,
-  MapPin,
-  MessageCircle,
   Loader2,
+  MessageCircle,
   Plane,
   Play,
-  Radio,
-  Scale,
-  ShieldAlert,
-  Sparkles,
+  Route,
   Star,
-  Ticket,
   Trash2,
+  Users,
   X,
 } from "lucide-react";
 import {
-  CLIMATE_LABELS,
   ItineraryCard,
-  PACE_LABELS,
   formatMoney,
   type AIProviderChoice,
+  type StaySummary,
   type UserApiKeys,
 } from "@/types/travel";
 import { FlightBookingActions } from "@/components/FlightBookingActions";
 import {
-  formatDateRange,
-  formatDayLabel,
+  describeNights,
+  describePeople,
   formatFlightStopsLabel,
   formatItinerarySummaryText,
+  formatPlanDate,
+  formatPriceSource,
+  formatTripDates,
   getActivitiesTotal,
   getBudgetStatus,
-  getLiveGroundingBadge,
-  getPriceRanges,
-  formatPriceSource,
   getStayOptions,
+  getTripPrice,
+  hasEstimates,
   showPrice,
   showUsualRange,
 } from "@/components/cardHelpers";
+import { WorldMap } from "@/components/map/WorldMap";
 import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
-import { TripChat } from "@/components/TripChat";
+import { NEW_CONVERSATION, TripChat, type Conversation } from "@/components/TripChat";
 import { TripReveal } from "@/components/TripReveal";
 import { Age } from "@/components/SearchStatus";
 import { useBackToClose } from "@/components/useBackToClose";
@@ -58,10 +55,88 @@ import { useSheetFocus } from "@/components/useSheetFocus";
 import { buildStaySearchLinks } from "@/lib/booking/links";
 import { downloadFile } from "@/lib/browser/downloadFile";
 import { useIsWide } from "@/lib/browser/useIsWide";
+import { AIRPORT_COORDINATES } from "@/lib/constants/airportCoordinates";
+import { AIRPORTS } from "@/lib/constants/airports";
 import { roomsFor } from "@/lib/pricing/stay";
 import { calendarFileName, tripCalendar } from "@/lib/trip/calendar";
 import { withPickedHotel } from "@/lib/trip/pickHotel";
 import { useLivePrices } from "@/lib/trip/useLivePrices";
+
+const RULE = { borderTop: "1px solid var(--separator)" };
+const ROUND_ON_PHOTO =
+  "flex h-12 w-12 items-center justify-center rounded-full bg-white text-[#15181f] shadow-md cursor-pointer disabled:cursor-default";
+const PILL_ON_PHOTO =
+  "inline-flex min-h-11 items-center gap-2 rounded-full border-[1.5px] border-white/60 bg-black/25 px-4 t-subhead font-semibold cursor-pointer disabled:cursor-default";
+const LINK = "inline-flex min-h-[44px] items-center gap-1 t-subhead font-semibold no-underline";
+
+/** "4 nights, Príncipe Real" for a hotel, what to expect for a price level. */
+const describeOption = (stay: StaySummary) =>
+  [describeNights(stay.nights), stay.comfortLevel ? stay.highlights[0] : stay.neighborhood]
+    .filter(Boolean)
+    .join(", ");
+
+function StayRow({
+  stay,
+  isChosen,
+  isOnly,
+  onPick,
+}: {
+  stay: StaySummary;
+  isChosen: boolean;
+  isOnly: boolean;
+  onPick: () => void;
+}) {
+  const content = (
+    <>
+      {isOnly ? (
+        <BedDouble className="h-6 w-6 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+      ) : (
+        <span
+          aria-hidden="true"
+          className="h-[22px] w-[22px] shrink-0 rounded-full"
+          style={
+            isChosen
+              ? { border: "7px solid var(--accent-fill)", background: "#ffffff" }
+              : { border: "2px solid var(--label-3)" }
+          }
+        />
+      )}
+      <span className="min-w-0 flex-1">
+        <span className="block t-headline !font-semibold line-clamp-2">{stay.name}</span>
+        <span className="flex flex-wrap items-center gap-x-2 t-subhead t-secondary">
+          <span>{describeOption(stay)}</span>
+          {typeof stay.rating === "number" && stay.rating > 0 && (
+            <span className="inline-flex items-center gap-1 tabular-nums">
+              <Star
+                className="h-3.5 w-3.5 fill-current"
+                style={{ color: "var(--orange-text)" }}
+                aria-hidden="true"
+              />
+              {stay.rating.toFixed(1)}
+              {stay.ratingOutOf ? "/10" : ""}
+            </span>
+          )}
+          {stay.seller && <span>{stay.seller}</span>}
+        </span>
+      </span>
+      <span className="shrink-0 text-right t-headline tabular-nums">{showPrice(stay.price)}</span>
+    </>
+  );
+  const look = "flex w-full items-center gap-4 px-4 py-3.5 text-left";
+  if (isOnly) return <div className={look}>{content}</div>;
+  return (
+    <button
+      type="button"
+      role="radio"
+      aria-checked={isChosen}
+      onClick={onPick}
+      className={`${look} rounded-[18px] cursor-pointer`}
+      style={isChosen ? { background: "var(--chosen)" } : undefined}
+    >
+      {content}
+    </button>
+  );
+}
 
 interface ItineraryDetailSheetProps {
   card: ItineraryCard | null;
@@ -81,6 +156,13 @@ interface ItineraryDetailSheetProps {
   startsWithReveal?: boolean;
   onRevealEnd?: () => void;
   startsWithChat?: boolean;
+  conversation?: Conversation;
+  onConversation?: (update: (now: Conversation) => Conversation) => void;
+  /** Opens the search for a stop on the way to this place. */
+  onFindStop?: (card: ItineraryCard) => void;
+  /** The bar of the app, on wide screens and over the photo. */
+  topBar?: React.ReactNode;
+  isSaved?: boolean;
   /** Hidden while it is not known where the person departs. */
   hideFlight?: boolean;
   footer?: (card: ItineraryCard) => React.ReactNode;
@@ -103,6 +185,11 @@ export function ItineraryDetailSheet({
   startsWithReveal = false,
   onRevealEnd,
   startsWithChat = false,
+  conversation = NEW_CONVERSATION,
+  onConversation,
+  onFindStop,
+  topBar,
+  isSaved = false,
   hideFlight = false,
   footer,
   onClose,
@@ -118,7 +205,7 @@ export function ItineraryDetailSheet({
     if (startsWithReveal) onRevealEnd?.();
   };
   const isWide = useIsWide();
-  const hasChat = onOpenKeys !== undefined;
+  const hasChat = onOpenKeys !== undefined && onConversation !== undefined;
   /** What was chosen for this trip, else how it was opened. */
   const [chatChoice, setChatChoice] = useState<{ cardId: string; isOpen: boolean } | null>(null);
   const isChatOpen =
@@ -156,6 +243,26 @@ export function ItineraryDetailSheet({
     return () => window.removeEventListener("keydown", handleKey);
   }, [card, onClose]);
 
+  const isOpen = card !== null;
+  useEffect(() => {
+    if (!isOpen) return;
+    // The trip fills the window, so the page below must not scroll with it.
+    const { style } = document.documentElement;
+    const before = style.overflow;
+    style.overflow = "hidden";
+    return () => {
+      style.overflow = before;
+    };
+  }, [isOpen]);
+
+  const bookRef = useRef<HTMLElement>(null);
+  const originIata = card?.flight.originIata;
+  const destinationIata = card?.destinationIata;
+  const mapWay = useMemo(() => {
+    const way = [originIata, destinationIata].map((iata) => iata && AIRPORT_COORDINATES[iata]);
+    return way[0] && way[1] ? [way[0], way[1]] : null;
+  }, [originIata, destinationIata]);
+  const mapRoutes = useMemo(() => (mapWay ? [{ way: mapWay }] : []), [mapWay]);
   const stayOptions = useMemo(() => (card ? getStayOptions(card) : []), [card]);
 
   if (!card) return null;
@@ -163,19 +270,14 @@ export function ItineraryDetailSheet({
   const selectedStay = card.stay;
   const activeStayIndex = stayOptions.findIndex((option) => option.name === selectedStay.name);
 
-  const ranges = getPriceRanges(card);
-  const activitiesTotal = getActivitiesTotal(card);
-  const hasActivities = card.activities.length > 0;
-  const selectedExclTotal = Math.round(
-    card.flight.price.amount + selectedStay.price.amount
-  );
-  const selectedInclTotal = Math.round(selectedExclTotal + activitiesTotal);
-  const budgetStatus = getBudgetStatus(card, selectedInclTotal);
-  const groundingBadge = getLiveGroundingBadge(card);
+  const price = getTripPrice(card);
+  const activitiesTotal = Math.round(getActivitiesTotal(card));
+  const budgetStatus = getBudgetStatus(card, Math.round(price.amount + activitiesTotal));
   const isCopied = copiedId === card.id;
-  const guestLabel =
-    card.travelers === 1 ? "1 guest" : `${card.travelers} guests`;
-  const stopsLabel = formatFlightStopsLabel(card.flight.stops);
+  const originCity =
+    AIRPORTS.find(({ iata }) => iata === card.flight.originIata)?.city ?? card.flight.originIata;
+  const canSave = source === "discover" || source === "search";
+  const isKept = isSaved || source === "saved";
 
   const visibleStayPhotos = (selectedStay.photos ?? []).filter(
     (url) => !failedStayPhotos[url]
@@ -207,6 +309,21 @@ export function ItineraryDetailSheet({
     currency: card.currency,
   });
 
+  const showBooking = () => {
+    if (priceCheck.status === "failed") priceCheck.checkAgain();
+    bookRef.current?.scrollIntoView({
+      behavior: window.matchMedia("(prefers-reduced-motion: reduce)").matches ? "auto" : "smooth",
+      block: "start",
+    });
+    bookRef.current?.focus({ preventScroll: true });
+  };
+
+  const save = () => {
+    // In the search, saving a trip brings the next one.
+    if (source === "search") onClose();
+    onSave?.(card);
+  };
+
   const addToCalendar = () => {
     try {
       downloadFile(
@@ -232,994 +349,685 @@ export function ItineraryDetailSheet({
     }
   };
 
+  const heading = "t-title-2 pb-3";
+  const flightAndHotel = (
+    <section aria-labelledby={`${titleId}-costs`}>
+      <h3 id={`${titleId}-costs`} className={heading}>
+        {hideFlight ? "Where to stay" : "Flight and hotel"}
+      </h3>
+      {!hideFlight && (
+        <div className="flex items-center gap-4 px-4 py-3.5" style={RULE}>
+          {card.flight.airlineLogoUrl && failedLogoUrl !== card.flight.airlineLogoUrl ? (
+            // eslint-disable-next-line @next/next/no-img-element -- airline logo with fallback
+            <img
+              src={card.flight.airlineLogoUrl}
+              alt=""
+              onError={() => setFailedLogoUrl(card.flight.airlineLogoUrl ?? null)}
+              className="h-6 w-6 shrink-0 rounded-[6px] bg-white object-contain"
+            />
+          ) : (
+            <Plane className="h-6 w-6 shrink-0" strokeWidth={1.9} aria-hidden="true" />
+          )}
+          <div className="min-w-0 flex-1">
+            <p className="t-headline !font-semibold">
+              {card.flight.stops === undefined
+                ? "Flight"
+                : formatFlightStopsLabel(card.flight.stops)}{" "}
+              from {originCity}
+            </p>
+            <p className="t-subhead t-secondary">
+              Return,{" "}
+              {[
+                ...(card.flight.price.basis === "estimate"
+                  ? []
+                  : [
+                      card.flight.airline,
+                      card.flight.departureTime && card.flight.arrivalTime
+                        ? `${card.flight.departureTime} → ${card.flight.arrivalTime}`
+                        : null,
+                    ]),
+                card.flight.departureTime && card.flight.arrivalTime
+                  ? null
+                  : card.flight.durationText.replace(/^A/, "a"),
+                card.flight.flightNumber,
+              ]
+                .filter(Boolean)
+                .join(" · ")}
+            </p>
+          </div>
+          <p className="shrink-0 t-headline tabular-nums">{showPrice(card.flight.price)}</p>
+        </div>
+      )}
+      <div
+        style={RULE}
+        className="space-y-1 pt-1"
+        {...(stayOptions.length > 1
+          ? { role: "radiogroup", "aria-label": "Where to stay" }
+          : {})}
+      >
+        {stayOptions.map((stay, index) => (
+          <StayRow
+            key={`${stay.name}-${index}`}
+            stay={stay}
+            isChosen={index === activeStayIndex}
+            isOnly={stayOptions.length === 1}
+            onPick={() => onUpdate(withPickedHotel(card, stay))}
+          />
+        ))}
+      </div>
+
+      {visibleStayPhotos.length > 0 && (
+        <div
+          className="scroll-row mt-3 flex gap-2.5"
+          role="group"
+          aria-label={`Photos of ${selectedStay.name}`}
+        >
+          {visibleStayPhotos.map((photoUrl, index) => (
+            // eslint-disable-next-line @next/next/no-img-element -- photo from the booking site
+            <img
+              key={photoUrl}
+              src={photoUrl}
+              alt={`${selectedStay.name}, photo ${index + 1}`}
+              onError={() => setFailedStayPhotos((prev) => ({ ...prev, [photoUrl]: true }))}
+              className="h-32 w-48 shrink-0 snap-start rounded-[16px] object-cover"
+              style={{ background: "var(--fill-2)" }}
+            />
+          ))}
+        </div>
+      )}
+      <p className="mt-3 t-footnote t-secondary">
+        {selectedStay.comfortLevel
+          ? "Drift suggests a level and an area here, not a certain hotel."
+          : [...(selectedStay.badges ?? []), ...selectedStay.highlights].join(" · ")}
+      </p>
+
+      <div className="mt-5 flex flex-wrap items-center justify-between gap-x-4 gap-y-3" style={RULE}>
+        <div className="pt-4">
+          <p className="flex items-baseline gap-2 tabular-nums">
+            <span className="t-title-1">
+              {hideFlight ? showPrice(selectedStay.price) : price.label}
+            </span>
+            <span className="t-subhead t-secondary">for {describePeople(card.travelers)}</span>
+          </p>
+          {!hideFlight && (
+            <p className="t-footnote tabular-nums">
+              {activitiesTotal > 0 && (
+                <span className="t-secondary">
+                  {hasEstimates(card) ? "~" : ""}
+                  {formatMoney(price.amount + activitiesTotal, card.currency)} with things to do
+                </span>
+              )}
+              {activitiesTotal > 0 && budgetStatus && <span className="t-secondary"> · </span>}
+              {budgetStatus && (
+                <span
+                  className="font-semibold"
+                  style={{ color: budgetStatus.isOver ? "var(--orange-text)" : "var(--green-text)" }}
+                >
+                  {budgetStatus.label}
+                </span>
+              )}
+            </p>
+          )}
+        </div>
+        {isWide && (
+          <button
+            type="button"
+            onClick={showBooking}
+            className="apple-btn apple-btn--prominent mt-4 min-h-[52px] px-7"
+          >
+            Check prices and book
+          </button>
+        )}
+      </div>
+      <p role="status" className="mt-2 flex flex-wrap items-center gap-x-2 t-footnote t-secondary">
+        {priceCheck.status === "checking" && (
+          <>
+            <Loader2
+              className="h-3.5 w-3.5 animate-spin motion-reduce:animate-none"
+              aria-hidden="true"
+            />
+            Checking real prices on Kiwi.com and trivago…
+          </>
+        )}
+        {priceCheck.status === "failed" &&
+          (priceCheck.checkedAt
+            ? "No answer from the price search right now. You see the earlier prices."
+            : "No answer from the price search right now, so these are estimates.")}
+        {priceCheck.status !== "checking" && priceCheck.checkedAt && (
+          <span>
+            Prices checked <Age iso={priceCheck.checkedAt} />.
+          </span>
+        )}
+        {canCheckPrices &&
+          (priceCheck.status === "failed" ||
+            (priceCheck.status === "idle" && priceCheck.checkedAt)) && (
+            <button
+              type="button"
+              onClick={priceCheck.checkAgain}
+              className="min-h-[44px] font-semibold cursor-pointer"
+              style={{ color: "var(--accent-text)" }}
+            >
+              Check again
+            </button>
+          )}
+      </p>
+      <p className="mt-3 t-subhead">
+        <b>Good to know:</b> <span className="t-secondary">{card.honestTradeOff}</span>
+      </p>
+      <p className="mt-2 t-subhead">
+        <b>Why this one:</b> <span className="t-secondary">{card.whyThisFits}</span>
+      </p>
+      {card.isWildcard && (
+        <p className="mt-2 t-subhead">
+          <b>A surprise:</b>{" "}
+          <span className="t-secondary">
+            {card.wildcardReason ?? "This is not what you usually pick."}
+          </span>
+        </p>
+      )}
+    </section>
+  );
+
+  const booking = (
+    <section
+      ref={bookRef}
+      tabIndex={-1}
+      aria-labelledby={`${titleId}-book`}
+      className="scroll-mt-6 rounded-[24px] p-5 outline-none"
+      style={{ background: "var(--bg-grouped)" }}
+    >
+      <h3 id={`${titleId}-book`} className="t-title-3">
+        Book it
+      </h3>
+      <p className="mt-1 t-footnote t-secondary">
+        Nothing is reserved yet. You book with the seller and see the final price there.
+      </p>
+      {!hideFlight && (
+        <div className="mt-4">
+          <h4 className="t-subhead font-semibold">
+            Flight, {showPrice(card.flight.price)}
+          </h4>
+          <p className="t-footnote t-secondary">
+            {formatPriceSource(card.flight.price)}
+            {showUsualRange(card.flight.price) ? `, ${showUsualRange(card.flight.price)}` : ""}
+          </p>
+          <FlightBookingActions
+            key={card.id}
+            apiKeys={apiKeys}
+            currency={card.flight.price.currency}
+            lookup={card.flight.bookingLookup}
+            searchLink={singleFlightLink}
+          />
+        </div>
+      )}
+      <div className="mt-4">
+        <h4 className="t-subhead font-semibold">
+          {selectedStay.name}, {showPrice(selectedStay.price)}
+        </h4>
+        <p className="t-footnote t-secondary">
+          {formatPriceSource(selectedStay.price)}
+          {showUsualRange(selectedStay.price) ? `, ${showUsualRange(selectedStay.price)}` : ""}
+        </p>
+        {singleStayLink && (
+          <div className="flex flex-wrap gap-2 pt-2">
+            <a
+              href={singleStayLink.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
+              style={{ padding: "0 16px" }}
+            >
+              <span>{singleStayLink.label || "Book Stay"}</span>
+              <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+            </a>
+            {staySearchLinks.map((link) => (
+              <a
+                key={link.provider}
+                href={link.url}
+                target="_blank"
+                rel="noopener noreferrer"
+                className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
+                style={{ padding: "0 14px" }}
+              >
+                <span>{link.label}</span>
+                <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
+              </a>
+            ))}
+          </div>
+        )}
+      </div>
+    </section>
+  );
+
+  const days = (
+    <section aria-labelledby={`${titleId}-plan`}>
+      <h3 id={`${titleId}-plan`} className={heading}>
+        Your days
+      </h3>
+      <ol>
+        {card.dayByDay.map((day) => {
+          const things = card.activities.filter(({ id }) => day.activityIds.includes(id));
+          return (
+            <li
+              key={day.day}
+              className="grid grid-cols-[86px_minmax(0,1fr)] gap-x-3 py-3.5"
+              style={RULE}
+            >
+              <p
+                className="t-headline"
+                style={{ color: "var(--accent-text)" }}
+              >
+                {formatPlanDate(card, day)}
+              </p>
+              <div className="min-w-0">
+                <h4 className="t-headline !font-semibold">{day.title}</h4>
+                <p className="t-subhead t-secondary">{day.summary}</p>
+                {day.neighborhoods.length > 0 && (
+                  <p className="t-footnote t-secondary">{day.neighborhoods.join(" · ")}</p>
+                )}
+                {things.map((thing) => (
+                  <div key={thing.id} className="mt-2.5">
+                    <p className="flex items-baseline justify-between gap-3 t-subhead">
+                      <span className="font-semibold">{thing.title}</span>
+                      <span className="shrink-0 font-semibold tabular-nums">
+                        {showPrice(thing.price)}
+                      </span>
+                    </p>
+                    <p className="t-footnote t-secondary">
+                      {thing.timeOfDay}, {thing.durationText}. {thing.description}
+                    </p>
+                    <p className="flex flex-wrap items-center gap-x-3 t-footnote t-secondary">
+                      {thing.bookingLinks.slice(0, 1).map((link) => (
+                        <a
+                          key={link.url}
+                          href={link.url}
+                          target="_blank"
+                          rel="noopener noreferrer"
+                          className={LINK}
+                          style={{ color: "var(--accent-text)" }}
+                        >
+                          Look up tickets
+                          <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+                        </a>
+                      ))}
+                      <span>{formatPriceSource(thing.price)}</span>
+                    </p>
+                  </div>
+                ))}
+              </div>
+            </li>
+          );
+        })}
+      </ol>
+      {card.activities.length === 0 && (
+        <p className="pb-3 t-footnote t-secondary">
+          Things with a ticket are left out, as you chose in your search.
+        </p>
+      )}
+
+      {!hideFlight && mapWay && (
+        <div className="relative mt-2 overflow-hidden rounded-[24px]">
+          <WorldMap
+            label={`The way from ${originCity} to ${card.destinationCity}`}
+            ends={[
+              { at: mapWay[0], name: originCity },
+              { at: mapWay[1], name: card.destinationCity },
+            ]}
+            pins={[]}
+            routes={mapRoutes}
+            inset={{ top: 34, right: 110, bottom: onFindStop ? 66 : 34, left: 40 }}
+            className="relative h-[220px]"
+          />
+          {onFindStop && (
+            <button
+              type="button"
+              onClick={() => onFindStop(card)}
+              className="absolute bottom-3 right-3 inline-flex min-h-11 items-center gap-2 rounded-[14px] px-4 t-subhead font-bold shadow-md cursor-pointer"
+              style={{ background: "var(--bg-cell)", color: "var(--label)" }}
+            >
+              <Route className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+              Stop somewhere on the way?
+            </button>
+          )}
+        </div>
+      )}
+      <div className="mt-4 flex flex-wrap items-center gap-x-3 gap-y-1">
+        <button
+          type="button"
+          onClick={addToCalendar}
+          className="apple-btn apple-btn--outline text-[0.9375rem]"
+        >
+          <CalendarPlus className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+          Add to calendar
+        </button>
+        {source === "saved" && (
+          <button
+            type="button"
+            onClick={handleCopySummary}
+            className="apple-btn apple-btn--outline text-[0.9375rem]"
+          >
+            {isCopied ? (
+              <Check className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
+            ) : (
+              <Copy className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+            )}
+            {isCopied ? "Copied" : "Copy summary"}
+          </button>
+        )}
+        {canSave && !isKept && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onPass?.(card);
+            }}
+            className="apple-btn apple-btn--outline text-[0.9375rem]"
+          >
+            <X className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
+            Not for me
+          </button>
+        )}
+        {source === "saved" && (
+          <button
+            type="button"
+            onClick={() => {
+              onClose();
+              onRemove?.(card);
+            }}
+            className="apple-btn apple-btn--outline text-[0.9375rem]"
+            style={{ color: "var(--red-text)" }}
+          >
+            <Trash2 className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
+            Remove
+          </button>
+        )}
+      </div>
+      <p role="status" className="mt-1.5 t-footnote t-secondary">
+        {calendarNote || "The calendar gets all-day entries, marked as ideas."}
+      </p>
+    </section>
+  );
+
+  const smallPrint = (
+    <section className="pt-4" style={RULE}>
+      {card.sources.length > 0 && (
+        <p className="flex flex-wrap items-center gap-x-5 t-footnote">
+          <span className="t-secondary">Read more:</span>
+          {card.sources.map((source) => (
+            <a
+              key={source.url}
+              href={source.url}
+              target="_blank"
+              rel="noopener noreferrer"
+              className="inline-flex min-h-[44px] items-center gap-1 font-semibold no-underline"
+              style={{ color: "var(--accent-text)" }}
+            >
+              {source.title || source.url}
+              <ExternalLink className="h-3.5 w-3.5" strokeWidth={2} aria-hidden="true" />
+            </a>
+          ))}
+        </p>
+      )}
+      <p className="t-footnote t-secondary">
+        Prices with “~” are estimates. The others were looked up at the time shown and can change.
+        Meals and getting around are not included.
+      </p>
+      <PhotoCredit card={card} />
+    </section>
+  );
+
+  const heart = (
+    <Heart
+      className={`h-5.5 w-5.5 ${isKept ? "fill-current" : ""}`}
+      style={isKept && !isWide ? { color: "var(--accent-fill)" } : undefined}
+      strokeWidth={2}
+      aria-hidden="true"
+    />
+  );
+  const heartLabel = isKept ? `${card.destinationCity} is saved` : `Save ${card.destinationCity}`;
+
   return (
     <div
-      className="fixed inset-0 z-50 flex items-end sm:items-center justify-center"
+      className="fixed inset-0 z-50 flex flex-col"
       role="dialog"
       aria-modal="true"
       aria-labelledby={titleId}
+      style={{ background: "var(--bg)", color: "var(--label)" }}
     >
-      {/* Backdrop */}
-      <div
-        className="fixed inset-0 bg-black/50 transition-opacity"
-        onClick={onClose}
-        aria-hidden="true"
-      />
-
-      {/* Slide-up Sheet */}
-      <div
-        className={`relative z-10 flex w-full ${
-          hasChat ? "max-w-[700px] min-[1080px]:max-w-[1100px]" : "max-w-[700px]"
-        } h-[92dvh] flex-col rounded-t-[24px] sm:rounded-[24px] overflow-clip shadow-2xl`}
-        style={{
-          background: "var(--bg-grouped)",
-          color: "var(--label)",
-          transition: "transform 0.35s var(--ease-sheet)",
-        }}
-      >
-        {/* Top Bar with Grabber & Close */}
+      <div className="min-h-0 flex-1 overflow-y-auto overscroll-contain">
         <div
-          className="shrink-0 px-4 pt-2.5 pb-3"
-          style={{
-            background: "var(--bg-cell)",
-            borderBottom: "0.5px solid var(--separator)",
-          }}
+          className="relative h-[44dvh] min-h-[300px] max-h-[430px] overflow-hidden min-[1080px]:h-[46dvh] min-[1080px]:min-h-[400px] min-[1080px]:max-h-[540px]"
+          style={{ background: card.heroAccentColor }}
         >
-          <div className="sheet-grabber sm:hidden" aria-hidden="true" />
-          <div className="flex items-center justify-between gap-2">
-            <div className="min-w-0 flex-1">
-              <h2 id={titleId} className="t-headline truncate">
-                {card.destinationCity}, {card.destinationCountry}
-              </h2>
-              <p className="t-caption-1 t-secondary truncate">
-                {formatDateRange(card.resolvedStartDate, card.resolvedEndDate)} ·{" "}
-                {card.durationDays}d · {guestLabel}
-              </p>
-            </div>
-            <button
-              ref={closeRef}
-              type="button"
-              onClick={onClose}
-              aria-label="Close itinerary details"
-              className="flex h-[44px] w-[44px] shrink-0 items-center justify-center rounded-full cursor-pointer"
-              style={{ background: "var(--fill-2)", color: "var(--label)" }}
-            >
-              <X className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-            </button>
-          </div>
-        </div>
-
-        <div className="flex min-h-0 flex-1">
-        <div className="flex min-w-0 flex-1 flex-col">
-        {/* Scrollable Content Layer */}
-        <div className="min-h-0 flex-1 overflow-y-auto px-4 py-4 space-y-5">
-          {/* Hero Header & Total Cost Card */}
-          <div className="apple-card overflow-hidden">
+          <PlacePhoto card={card} width={isWide ? 1920 : 1280} className="h-full w-full" />
+          {isWide ? (
+            <>
+              <div
+                aria-hidden="true"
+                className="pointer-events-none absolute inset-0"
+                style={{
+                  background:
+                    "linear-gradient(to bottom, rgba(10,13,20,0.62) 0, rgba(10,13,20,0) 180px), linear-gradient(to top, rgba(10,13,20,0.86) 0, rgba(10,13,20,0.42) 44%, rgba(10,13,20,0) 84%)",
+                }}
+              />
+              {topBar && <div className="absolute inset-x-0 top-0 z-10">{topBar}</div>}
+              <div
+                className={`@container absolute bottom-8 left-10 text-white ${
+                  hasChat ? "right-[476px]" : "right-10"
+                }`}
+              >
+                <button
+                  ref={closeRef}
+                  type="button"
+                  onClick={onClose}
+                  className="-ml-1 mb-2 inline-flex min-h-11 items-center gap-2 px-1 t-subhead font-semibold cursor-pointer"
+                >
+                  <ArrowLeft className="h-5 w-5" strokeWidth={2.1} aria-hidden="true" />
+                  Back
+                </button>
+                <h2
+                  id={titleId}
+                  className="t-place whitespace-nowrap pb-[0.08em]"
+                  style={{
+                    fontSize: `min(6.75rem, 15dvh, ${(175 / Math.max(5, card.destinationCity.length)).toFixed(1)}cqw)`,
+                  }}
+                >
+                  {card.destinationCity}
+                </h2>
+                <div className="mt-4 flex flex-wrap items-center gap-x-6 gap-y-2 t-body">
+                  <span className="flex items-center gap-2">
+                    <CalendarDays className="h-4.5 w-4.5" strokeWidth={1.9} aria-hidden="true" />
+                    {formatTripDates(card.resolvedStartDate, card.resolvedEndDate)}
+                  </span>
+                  <span className="flex items-center gap-2">
+                    <Users className="h-4.5 w-4.5" strokeWidth={1.9} aria-hidden="true" />
+                    {describePeople(card.travelers)}
+                  </span>
+                  {(canSave || isKept) && (
+                    <button
+                      type="button"
+                      disabled={isKept}
+                      onClick={save}
+                      aria-label={heartLabel}
+                      className={PILL_ON_PHOTO}
+                    >
+                      {heart}
+                      {isKept ? "Saved" : "Save"}
+                    </button>
+                  )}
+                  {!hideFlight && (
+                    <button type="button" onClick={() => setIsReplaying(true)} className={PILL_ON_PHOTO}>
+                      <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
+                      Play reveal
+                    </button>
+                  )}
+                </div>
+              </div>
+            </>
+          ) : (
             <div
-              className="relative aspect-[16/9] w-full overflow-hidden"
-              style={{ background: card.heroAccentColor || "#1c1c1e" }}
+              className="absolute inset-x-4 flex items-center gap-2.5"
+              style={{ top: "calc(env(safe-area-inset-top) + 14px)" }}
             >
-              <PlacePhoto card={card} width={1280} className="h-full w-full" />
+              <button
+                ref={closeRef}
+                type="button"
+                onClick={onClose}
+                aria-label="Back"
+                className={`${ROUND_ON_PHOTO} mr-auto`}
+              >
+                <ArrowLeft className="h-5.5 w-5.5" strokeWidth={2} aria-hidden="true" />
+              </button>
               {!hideFlight && (
                 <button
                   type="button"
                   onClick={() => setIsReplaying(true)}
-                  className="glass--clear absolute right-3 top-3 z-10 inline-flex min-h-[44px] items-center gap-2 rounded-full px-4 t-subhead font-semibold cursor-pointer"
+                  aria-label="Play reveal"
+                  className={ROUND_ON_PHOTO}
                 >
-                  <Play className="h-4 w-4 fill-current" strokeWidth={2} aria-hidden="true" />
-                  Play reveal
+                  <Play className="h-5 w-5 fill-current" strokeWidth={2} aria-hidden="true" />
                 </button>
               )}
-              <div
-                className="pointer-events-none absolute inset-x-0 bottom-0 h-32"
-                style={{
-                  background:
-                    "linear-gradient(to top, rgba(0,0,0,0.84) 0%, rgba(0,0,0,0.44) 56%, transparent 100%)",
-                }}
-                aria-hidden="true"
-              />
-              <div className="absolute inset-x-4 bottom-3.5 text-white">
-                <div className="flex flex-wrap items-center gap-2 mb-1">
-                  <span className="glass--clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold">
-                    <Radio
-                      className="h-3.5 w-3.5"
-                      style={{
-                        color: groundingBadge.isLive ? "#5CE686" : "#FFFFFF",
-                      }}
-                      strokeWidth={2.2}
-                      aria-hidden="true"
-                    />
-                    {groundingBadge.label}
-                  </span>
-                  {card.isWildcard && (
-                    <span className="glass--clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold">
-                      <Sparkles
-                        className="h-3.5 w-3.5"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                      Wildcard Pick
-                    </span>
-                  )}
-                  <span className="glass--clear inline-flex items-center gap-1 rounded-full px-2.5 py-0.5 t-caption-1 font-semibold">
-                    {CLIMATE_LABELS[card.climate]} · {PACE_LABELS[card.pace]}
-                  </span>
-                </div>
-                <p className="t-subhead text-white/95 font-medium">
-                  {card.tagline}
-                </p>
-              </div>
-            </div>
-
-            <div className="p-4 flex flex-wrap items-start justify-between gap-3">
-              <div className="min-w-0">
-                <div className="flex items-center gap-1.5 t-caption-1 t-secondary">
-                  <Calendar
-                    className="h-3.5 w-3.5"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                  <span>
-                    {formatDateRange(
-                      card.resolvedStartDate,
-                      card.resolvedEndDate
-                    )}
-                  </span>
-                </div>
-                <div className="mt-1 flex flex-wrap items-baseline gap-2">
-                  <span className="t-title-2 tabular-nums font-bold">
-                    {hideFlight ? ranges.stayRangeLabel : ranges.exclRangeLabel}
-                  </span>
-                  <span className="t-footnote t-secondary">
-                    {hideFlight ? "for the stay" : "excl. activities"}
-                  </span>
-                </div>
-                {hasActivities && !hideFlight && (
-                  <div className="mt-0.5 t-caption-1 t-secondary tabular-nums font-medium">
-                    {ranges.inclRangeLabel} incl. activities
-                  </div>
-                )}
-                {stayOptions.length > 1 && !hideFlight && (
-                  <div className="mt-1 t-caption-1 t-secondary tabular-nums">
-                    With the chosen stay: {formatMoney(selectedExclTotal, card.currency)}
-                    {hasActivities
-                      ? ` excl. · ${formatMoney(selectedInclTotal, card.currency)} incl. activities`
-                      : ""}
-                  </div>
-                )}
-              </div>
-
-              {budgetStatus && !hideFlight && (
-              <span
-                className="inline-flex items-center gap-1.5 rounded-full px-3 py-1.5 t-footnote font-semibold tabular-nums"
-                style={{
-                  background: "var(--fill-2)",
-                  color: budgetStatus.isOver
-                    ? "var(--orange-text)"
-                    : "var(--green-text)",
-                }}
-              >
-                {budgetStatus.isOver ? (
-                  <AlertCircle
-                    className="h-4 w-4"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                ) : (
-                  <CheckCircle2
-                    className="h-4 w-4"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                )}
-                {budgetStatus.label}
-              </span>
-              )}
-              <div className="basis-full space-y-1">
-                <p role="status" className="flex flex-wrap items-center gap-x-2 t-caption-1 t-secondary">
-                  {priceCheck.status === "checking" && (
-                    <>
-                      <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
-                      Checking real prices on Kiwi.com and trivago…
-                    </>
-                  )}
-                  {priceCheck.status === "failed" &&
-                    (priceCheck.checkedAt
-                      ? "No answer from the price search right now. You see the earlier prices."
-                      : "No answer from the price search right now, so these are estimates.")}
-                  {priceCheck.status !== "checking" && priceCheck.checkedAt && (
-                    <span>
-                      Prices checked <Age iso={priceCheck.checkedAt} />.
-                    </span>
-                  )}
-                  {canCheckPrices &&
-                    (priceCheck.status === "failed" ||
-                      (priceCheck.status === "idle" && priceCheck.checkedAt)) && (
-                      <button
-                        type="button"
-                        onClick={priceCheck.checkAgain}
-                        className="min-h-[44px] font-semibold cursor-pointer"
-                        style={{ color: "var(--accent-text)" }}
-                      >
-                        Check again
-                      </button>
-                    )}
-                </p>
-                <PhotoCredit card={card} />
-              </div>
-            </div>
-          </div>
-
-          {hasChat && !isWide && (
-            <button
-              type="button"
-              onClick={() => openChat(true)}
-              className="apple-card flex min-h-[56px] w-full items-center gap-3 px-4 text-left cursor-pointer"
-            >
-              <MessageCircle
-                className="h-5 w-5 shrink-0"
-                style={{ color: "var(--accent-text)" }}
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              <span className="min-w-0 flex-1 t-subhead">
-                <span className="block font-semibold">Ask or change something</span>
-                <span className="block t-caption-1 t-secondary">
-                  More hotels, other dates, questions about {card.destinationCity}
-                </span>
-              </span>
-            </button>
-          )}
-
-          {/* Why This Fits & Honest Trade-Off */}
-          <div className="grid grid-cols-1 sm:grid-cols-2 gap-3">
-            <div className="apple-card p-4 space-y-1.5">
-              <div className="flex items-center gap-2 t-caption-1 font-semibold uppercase tracking-wide t-accent">
-                <Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                <span>Why this fits you</span>
-              </div>
-              <p className="t-subhead leading-relaxed">{card.whyThisFits}</p>
-              {card.isWildcard && (
-                <p
-                  className="t-footnote pt-1.5 mt-1.5"
-                  style={{
-                    borderTop: "0.5px solid var(--separator)",
-                    color: "var(--label-2)",
-                  }}
+              {(canSave || isKept) && (
+                <button
+                  type="button"
+                  disabled={isKept}
+                  onClick={save}
+                  aria-label={heartLabel}
+                  className={ROUND_ON_PHOTO}
                 >
-                  <strong style={{ color: "var(--label)" }}>Wildcard:</strong>{" "}
-                  {card.wildcardReason ||
-                    "Curated outside your usual pattern to test fresh destination value."}
-                </p>
+                  {heart}
+                </button>
               )}
             </div>
-
-            <div className="apple-card p-4 space-y-1.5">
-              <div className="flex items-center gap-2 t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                <Scale className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-                <span>Honest Trade-Off</span>
-              </div>
-              <p className="t-subhead leading-relaxed">{card.honestTradeOff}</p>
-            </div>
-          </div>
-
-          {/* Bookable Flight Card */}
-          {!hideFlight && (
-          <section
-            aria-labelledby={`${titleId}-flight`}
-            className="apple-card p-4 space-y-3"
-          >
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                {card.flight.airlineLogoUrl &&
-                failedLogoUrl !== card.flight.airlineLogoUrl ? (
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center overflow-hidden rounded-[10px] p-1"
-                    style={{
-                      background: "#ffffff",
-                      border: "0.5px solid var(--separator)",
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- airline logo with fallback */}
-                    <img
-                      src={card.flight.airlineLogoUrl}
-                      alt={card.flight.airline}
-                      onError={() =>
-                        setFailedLogoUrl(card.flight.airlineLogoUrl ?? null)
-                      }
-                      className="h-full w-full object-contain"
-                    />
-                  </span>
-                ) : (
-                  <span
-                    className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
-                    style={{
-                      background: "var(--fill-2)",
-                      color: "var(--accent-text)",
-                    }}
-                  >
-                    <Plane
-                      className="h-4.5 w-4.5"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                  </span>
-                )}
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 id={`${titleId}-flight`} className="t-headline truncate">
-                      {card.flight.airline}
-                      {card.flight.flightNumber
-                        ? ` · ${card.flight.flightNumber}`
-                        : ""}
-                    </h3>
-                    {card.flight.isLivePrice && (
-                      <span
-                        className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
-                        style={{
-                          background: "var(--fill-2)",
-                          color: "var(--green-text)",
-                        }}
-                      >
-                        Live fare
-                      </span>
-                    )}
-                  </div>
-                  <p className="t-footnote t-secondary">
-                    {card.flight.originIata} → {card.flight.destinationIata}
-                    {card.flight.stops !== undefined ? ` · ${stopsLabel}` : ""} ·{" "}
-                    {card.flight.durationText}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="t-headline tabular-nums">
-                  {showPrice(card.flight.price)}
-                </div>
-                <div className="t-caption-2 t-secondary">
-                  {showUsualRange(card.flight.price) ?? "round trip, everyone"}
-                </div>
-              </div>
-            </div>
-
-            {(card.flight.departureTime || card.flight.arrivalTime) && (
-              <div
-                className="rounded-[12px] px-3 py-2 flex flex-wrap items-center justify-between gap-2 t-subhead font-semibold tabular-nums"
-                style={{ background: "var(--bg-grouped)" }}
-              >
-                <span>
-                  {card.flight.departureTime || "—"}{" "}
-                  {card.flight.originIata} → {card.flight.arrivalTime || "—"}{" "}
-                  {card.flight.destinationIata}
-                </span>
-              </div>
-            )}
-
-            <div className="t-caption-1 t-secondary">
-              {formatDateRange(card.flight.departureDate, card.flight.returnDate)} ·{" "}
-              {formatPriceSource(card.flight.price)}
-            </div>
-
-            <FlightBookingActions
-              key={card.id}
-              apiKeys={apiKeys}
-              currency={card.flight.price.currency}
-              lookup={card.flight.bookingLookup}
-              searchLink={singleFlightLink}
-            />
-          </section>
           )}
-
-          {/* Bookable Stay Picker (3 Options) & Single Booking Link */}
-          <section
-            aria-labelledby={`${titleId}-stay`}
-            className="apple-card p-4 space-y-3.5"
-          >
-            {stayOptions.length > 1 && (
-              <div className="space-y-2">
-                <div className="flex items-center justify-between gap-2">
-                  <span className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                    Choose Your Stay ({stayOptions.length} options)
-                  </span>
-                  <span className="t-caption-1 t-secondary tabular-nums">
-                    {ranges.stayRangeLabel}
-                  </span>
-                </div>
-                <div
-                  className="grid grid-cols-1 gap-2"
-                  role="radiogroup"
-                  aria-label="Accommodation options"
-                >
-                  {stayOptions.map((option, idx) => {
-                    const isSelected = idx === activeStayIndex;
-                    const tierLabel =
-                      option.seller ??
-                      (option.price.basis === "estimate" ? "Price level" : "Hotel");
-
-                    return (
-                      <button
-                        key={`${option.name}-${idx}`}
-                        type="button"
-                        role="radio"
-                        aria-checked={isSelected}
-                        onClick={() => onUpdate(withPickedHotel(card, option))}
-                        className="flex min-h-[44px] w-full items-center justify-between gap-3 rounded-[14px] px-3 py-2.5 text-left transition-colors cursor-pointer"
-                        style={{
-                          background: "var(--bg-grouped)",
-                          border: isSelected
-                            ? "1.5px solid var(--accent-fill)"
-                            : "0.5px solid var(--separator)",
-                        }}
-                      >
-                        <div className="min-w-0 flex-1">
-                          <div className="flex flex-wrap items-center gap-1.5">
-                            <span
-                              className="t-caption-2 font-semibold uppercase tracking-wide"
-                              style={{
-                                color: isSelected
-                                  ? "var(--accent-text)"
-                                  : "var(--label-2)",
-                              }}
-                            >
-                              {tierLabel}
-                            </span>
-                            {typeof option.rating === "number" &&
-                              option.rating > 0 && (
-                                <span className="inline-flex items-center gap-0.5 t-caption-2 font-semibold t-secondary tabular-nums">
-                                  <Star
-                                    className="h-3 w-3 fill-current"
-                                    style={{ color: "var(--orange-text)" }}
-                                    aria-hidden="true"
-                                  />
-                                  {option.rating.toFixed(1)}
-                                  {option.ratingOutOf ? "/10" : ""}
-                                </span>
-                              )}
-                          </div>
-                          <div className="t-subhead font-semibold truncate">
-                            {option.name}
-                          </div>
-                          <div className="t-caption-2 t-secondary truncate">
-                            {option.comfortLevel
-                              ? option.highlights[0]
-                              : option.neighborhood}
-                          </div>
-                        </div>
-
-                        <div className="flex items-center gap-2.5 shrink-0">
-                          <div className="text-right tabular-nums">
-                            <div className="t-subhead font-bold">
-                              {showPrice(option.price)}
-                            </div>
-                            <div className="t-caption-2 t-secondary">
-                              {formatMoney(
-                                option.nightlyRate,
-                                option.price.currency
-                              )}
-                              /n
-                            </div>
-                          </div>
-                          <span
-                            className="flex h-5 w-5 items-center justify-center rounded-full"
-                            style={{
-                              background: isSelected
-                                ? "var(--accent-fill)"
-                                : "var(--fill-2)",
-                              color: isSelected ? "#ffffff" : "transparent",
-                            }}
-                            aria-hidden="true"
-                          >
-                            <Check className="h-3 w-3" strokeWidth={2.5} />
-                          </span>
-                        </div>
-                      </button>
-                    );
-                  })}
-                </div>
-              </div>
-            )}
-
-            <div className="flex items-start justify-between gap-3">
-              <div className="flex items-center gap-2.5 min-w-0">
-                <span
-                  className="flex h-10 w-10 shrink-0 items-center justify-center rounded-[10px]"
-                  style={{
-                    background: "var(--fill-2)",
-                    color: "var(--accent-text)",
-                  }}
-                >
-                  <BedDouble
-                    className="h-4.5 w-4.5"
-                    strokeWidth={2}
-                    aria-hidden="true"
-                  />
-                </span>
-                <div className="min-w-0">
-                  <div className="flex flex-wrap items-center gap-2">
-                    <h3 id={`${titleId}-stay`} className="t-headline">
-                      {selectedStay.name}
-                    </h3>
-                    {selectedStay.isLivePrice && (
-                      <span
-                        className="rounded-full px-2 py-0.5 t-caption-2 font-semibold"
-                        style={{
-                          background: "var(--fill-2)",
-                          color: "var(--green-text)",
-                        }}
-                      >
-                        Live rate
-                      </span>
-                    )}
-                  </div>
-                  <p className="t-footnote t-secondary">
-                    {selectedStay.comfortLevel
-                      ? "Drift suggests a level and an area here, not a certain hotel."
-                      : [selectedStay.neighborhood, selectedStay.seller && `sold by ${selectedStay.seller}`]
-                          .filter(Boolean)
-                          .join(" · ")}
-                  </p>
-                </div>
-              </div>
-              <div className="text-right shrink-0">
-                <div className="t-headline tabular-nums">
-                  {showPrice(selectedStay.price)}
-                </div>
-                <div className="t-caption-2 tabular-nums t-secondary">
-                  {selectedStay.nights}n ·{" "}
-                  {formatMoney(
-                    selectedStay.nightlyRate,
-                    selectedStay.price.currency
-                  )}
-                  /night
-                </div>
-              </div>
-            </div>
-
-            {/* Stay Rating & Badges */}
-            {(typeof selectedStay.rating === "number" ||
-              (selectedStay.badges && selectedStay.badges.length > 0)) && (
-              <div className="flex flex-wrap items-center gap-2">
-                {typeof selectedStay.rating === "number" &&
-                  selectedStay.rating > 0 && (
-                  <span
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 t-caption-1 font-semibold tabular-nums"
-                    style={{
-                      background: "var(--bg-grouped)",
-                      border: "0.5px solid var(--separator)",
-                    }}
-                  >
-                    <Star
-                      className="h-3.5 w-3.5 fill-current"
-                      style={{ color: "var(--orange-text)" }}
-                      aria-hidden="true"
-                    />
-                    <span>
-                      {selectedStay.rating.toFixed(1)}
-                      {selectedStay.ratingOutOf ? "/10" : ""}
-                    </span>
-                    {typeof selectedStay.reviewCount === "number" &&
-                      selectedStay.reviewCount > 0 && (
-                        <span className="t-secondary font-normal">
-                          ({selectedStay.reviewCount.toLocaleString("en-US")}{" "}
-                          reviews)
-                        </span>
-                      )}
-                  </span>
-                )}
-
-                {selectedStay.badges?.map((badge) => (
-                  <span
-                    key={badge}
-                    className="inline-flex items-center gap-1 rounded-full px-2.5 py-1 t-caption-1 font-semibold"
-                    style={{
-                      background: "var(--fill-2)",
-                      color: "var(--accent-text)",
-                    }}
-                  >
-                    <Award
-                      className="h-3.5 w-3.5"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                    <span>{badge}</span>
-                  </span>
-                ))}
-              </div>
-            )}
-
-            {/* Horizontal Scrollable Stay Photo Gallery */}
-            {visibleStayPhotos.length > 0 && (
-              <div
-                className="flex gap-2.5 overflow-x-auto pb-1 snap-x snap-mandatory"
-                aria-label={`${selectedStay.name} photos`}
-              >
-                {visibleStayPhotos.map((photoUrl, index) => (
-                  <div
-                    key={photoUrl}
-                    className="relative h-36 w-52 shrink-0 snap-start overflow-hidden rounded-[14px]"
-                    style={{
-                      background: "var(--fill-2)",
-                      border: "0.5px solid var(--separator)",
-                    }}
-                  >
-                    {/* eslint-disable-next-line @next/next/no-img-element -- external stay gallery photo */}
-                    <img
-                      src={photoUrl}
-                      alt={`${selectedStay.name} photo ${index + 1}`}
-                      onError={() =>
-                        setFailedStayPhotos((prev) => ({
-                          ...prev,
-                          [photoUrl]: true,
-                        }))
-                      }
-                      className="h-full w-full object-cover"
-                    />
-                  </div>
-                ))}
-              </div>
-            )}
-
-            {selectedStay.highlights.length > 0 && (
-              <div className="flex flex-wrap gap-1.5">
-                {selectedStay.highlights.map((highlight) => (
-                  <span
-                    key={highlight}
-                    className="rounded-full px-2.5 py-1 t-caption-1 font-medium"
-                    style={{
-                      background: "var(--bg-grouped)",
-                      color: "var(--label-2)",
-                      border: "0.5px solid var(--separator)",
-                    }}
-                  >
-                    {highlight}
-                  </span>
-                ))}
-              </div>
-            )}
-
-            <div className="t-caption-1 t-secondary">
-              {formatDateRange(selectedStay.checkIn, selectedStay.checkOut)} · {formatPriceSource(selectedStay.price)}
-              {showUsualRange(selectedStay.price)
-                ? `, ${showUsualRange(selectedStay.price)}`
-                : ""}
-            </div>
-
-            {singleStayLink && (
-              <div className="flex flex-wrap gap-2 pt-1">
-                <a
-                  href={singleStayLink.url}
-                  target="_blank"
-                  rel="noopener noreferrer"
-                  className="apple-btn apple-btn--prominent text-[0.9375rem] no-underline"
-                  style={{ padding: "0 16px" }}
-                >
-                  <span>{singleStayLink.label || "Book Stay"}</span>
-                  <ExternalLink
-                    className="h-3.5 w-3.5"
-                    strokeWidth={2.2}
-                    aria-hidden="true"
-                  />
-                </a>
-                {staySearchLinks.map((link) => (
-                  <a
-                    key={link.provider}
-                    href={link.url}
-                    target="_blank"
-                    rel="noopener noreferrer"
-                    className="apple-btn apple-btn--tinted text-[0.9375rem] no-underline"
-                    style={{ padding: "0 14px" }}
-                  >
-                    <span>{link.label}</span>
-                    <ExternalLink className="h-3.5 w-3.5" strokeWidth={2.2} aria-hidden="true" />
-                  </a>
-                ))}
-              </div>
-            )}
-          </section>
-
-          {/* Day-by-Day Plan & Activities */}
-          <section aria-labelledby={`${titleId}-plan`} className="space-y-2.5">
-            <div className="px-2 flex items-center justify-between">
-              <h3
-                id={`${titleId}-plan`}
-                className="t-footnote font-semibold uppercase tracking-wide t-secondary"
-              >
-                Day-by-Day Plan &amp; Activities
-              </h3>
-              <span className="t-caption-1 t-secondary">
-                {card.durationDays} {card.durationDays === 1 ? "night" : "nights"}
-              </span>
-            </div>
-
-            {card.activities.length === 0 && (
-              <div
-                className="rounded-[18px] px-4 py-3 flex items-center gap-2.5"
-                style={{
-                  background: "var(--bg-cell)",
-                  border: "0.5px solid var(--separator)",
-                }}
-              >
-                <Ticket
-                  className="h-4 w-4 shrink-0 t-secondary"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span className="t-footnote t-secondary">
-                  Bookable activities were excluded per your trip brief.
-                </span>
-              </div>
-            )}
-
-            <div className="space-y-3">
-              {card.dayByDay.map((day) => {
-                const dayActivities = card.activities.filter(
-                  (act) =>
-                    day.activityIds.includes(act.id)
-                );
-
-                return (
-                  <div key={day.day} className="apple-card p-4 space-y-2.5">
-                    <div className="flex items-start justify-between gap-2">
-                      <div>
-                        <span className="t-caption-1 font-semibold uppercase tracking-wide t-accent">
-                          {formatDayLabel(day)}
-                        </span>
-                        <h4 className="t-headline">{day.title}</h4>
-                      </div>
-                    </div>
-
-                    {day.neighborhoods.length > 0 && (
-                      <div className="flex flex-wrap items-center gap-1.5 t-caption-1 t-secondary">
-                        <MapPin
-                          className="h-3.5 w-3.5 shrink-0"
-                          strokeWidth={2}
-                          aria-hidden="true"
-                        />
-                        <span>{day.neighborhoods.join(" · ")}</span>
-                      </div>
-                    )}
-
-                    <p className="t-subhead leading-relaxed t-secondary">
-                      {day.summary}
-                    </p>
-
-                    {dayActivities.length > 0 && (
-                      <div
-                        className="pt-2.5 space-y-2.5"
-                        style={{ borderTop: "0.5px solid var(--separator)" }}
-                      >
-                        {dayActivities.map((act) => (
-                          <div
-                            key={act.id}
-                            className="rounded-[14px] p-3 space-y-2"
-                            style={{ background: "var(--bg-grouped)" }}
-                          >
-                            <div className="flex items-start justify-between gap-2">
-                              <div>
-                                <div className="t-caption-1 font-semibold t-secondary">
-                                  {act.timeOfDay} · {act.durationText}
-                                </div>
-                                <div className="t-subhead font-semibold">
-                                  {act.title}
-                                </div>
-                              </div>
-                              <div className="text-right shrink-0">
-                                <div className="t-subhead font-semibold tabular-nums">
-                                  {showPrice(act.price)}
-                                </div>
-                              </div>
-                            </div>
-
-                            <p className="t-footnote t-secondary">
-                              {act.description}
-                            </p>
-
-                            <div className="t-caption-2 t-secondary">
-                              {formatPriceSource(act.price)}
-                            </div>
-
-                            <div className="flex flex-wrap gap-2">
-                              {act.bookingLinks.slice(0, 1).map((link) => (
-                                <a
-                                  key={`${act.id}-${link.provider}-${link.url}`}
-                                  href={link.url}
-                                  target="_blank"
-                                  rel="noopener noreferrer"
-                                  className="apple-btn apple-btn--tinted text-[0.875rem] no-underline"
-                                  style={{ padding: "0 12px" }}
-                                >
-                                  <span>Look up tickets</span>
-                                  <ExternalLink
-                                    className="h-3.5 w-3.5"
-                                    strokeWidth={2}
-                                    aria-hidden="true"
-                                  />
-                                </a>
-                              ))}
-                            </div>
-                          </div>
-                        ))}
-                      </div>
-                    )}
-                  </div>
-                );
-              })}
-            </div>
-            <div className="space-y-1.5 px-2">
-              <button
-                type="button"
-                onClick={addToCalendar}
-                className="apple-btn apple-btn--tinted w-full"
-              >
-                <CalendarPlus className="h-4.5 w-4.5" strokeWidth={2} aria-hidden="true" />
-                Add to calendar
-              </button>
-              <p role="status" className="t-caption-1 t-secondary text-center">
-                {calendarNote || "All-day entries, marked as ideas. Nothing is booked."}
-              </p>
-            </div>
-          </section>
-
-          {/* Grounded Sources & Honesty Footer */}
-          <section className="apple-card p-4 space-y-3">
-            {card.sources.length > 0 && (
-              <div className="space-y-1.5">
-                <h3 className="t-caption-1 font-semibold uppercase tracking-wide t-secondary">
-                  Read more
-                </h3>
-                <div className="divide-y divide-[var(--separator)]">
-                  {card.sources.map((src) => (
-                    <a
-                      key={src.url}
-                      href={src.url}
-                      target="_blank"
-                      rel="noopener noreferrer"
-                      className="flex min-h-[44px] items-center justify-between gap-2 py-2 t-footnote font-medium no-underline"
-                      style={{ color: "var(--accent-text)" }}
-                    >
-                      <span className="truncate">{src.title || src.url}</span>
-                      <ExternalLink
-                        className="h-3.5 w-3.5 shrink-0"
-                        strokeWidth={2}
-                        aria-hidden="true"
-                      />
-                    </a>
-                  ))}
-                </div>
-              </div>
-            )}
-
-            <div
-              className="rounded-[12px] p-3 flex items-start gap-2.5"
-              style={{ background: "var(--fill-2)" }}
-            >
-              <ShieldAlert
-                className="h-4 w-4 shrink-0 mt-0.5 t-secondary"
-                strokeWidth={2}
-                aria-hidden="true"
-              />
-              <p className="t-caption-1 t-secondary leading-relaxed">
-                Nothing is reserved. Prices with “~” are estimates; the others were
-                looked up at the time shown and can change. Meals and getting around are
-                not included.
-              </p>
-            </div>
-          </section>
         </div>
 
-        {/* Sticky Footer */}
+        {isWide ? (
+          <div className={`px-10 pb-10 pt-8 ${hasChat ? "pr-[476px]" : ""}`}>
+            <div className="mx-auto grid max-w-[1240px] grid-cols-[minmax(0,1.1fr)_minmax(0,1fr)] items-start gap-12">
+              <div className="space-y-7">
+                {flightAndHotel}
+                {booking}
+              </div>
+              {days}
+            </div>
+            <div className="mx-auto mt-9 max-w-[1240px]">{smallPrint}</div>
+          </div>
+        ) : (
+          <div
+            className="relative -mt-7 space-y-8 rounded-t-[30px] px-5 pb-8 pt-6"
+            style={{ background: "var(--bg)" }}
+          >
+            <div className="mx-auto max-w-[640px] space-y-8">
+              <header>
+                <div className="flex items-end justify-between gap-3">
+                  <h2
+                    id={titleId}
+                    className="t-place min-w-0 pb-1"
+                    style={{
+                      fontSize: card.destinationCity.length > 11 ? "1.875rem" : "2.375rem",
+                    }}
+                  >
+                    {card.destinationCity}
+                  </h2>
+                  <p className="shrink-0 t-title-1 tabular-nums">
+                    {hideFlight ? showPrice(selectedStay.price) : price.label}
+                  </p>
+                </div>
+                <p className="mt-1.5 t-subhead t-secondary">
+                  {formatTripDates(card.resolvedStartDate, card.resolvedEndDate)},{" "}
+                  {hideFlight ? "the stay" : "price"} for {describePeople(card.travelers)}
+                </p>
+                <p className="mt-2 t-subhead">{card.tagline}</p>
+              </header>
+              {flightAndHotel}
+              {booking}
+              {days}
+              {smallPrint}
+            </div>
+          </div>
+        )}
+      </div>
+
+      {(footer || !isWide) && (
         <footer
-          className="shrink-0 px-4 py-3 flex items-center gap-3"
+          className="shrink-0 px-5 pt-3"
           style={{
             background: "var(--bg-cell)",
-            borderTop: "0.5px solid var(--separator)",
+            borderTop: "1px solid var(--separator)",
             paddingBottom: "calc(env(safe-area-inset-bottom) + 12px)",
           }}
         >
-          {footer ? (
-            footer(card)
-          ) : source !== "saved" ? (
-            <>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onPass?.(card);
-                }}
-                className="apple-btn apple-btn--tinted flex-1"
-                style={{ color: "var(--red-text)" }}
-              >
-                <X className="h-4.5 w-4.5" strokeWidth={2.2} aria-hidden="true" />
-                <span>Pass</span>
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onSave?.(card);
-                }}
-                className="apple-btn apple-btn--prominent flex-1"
-              >
-                <Heart
-                  className="h-4.5 w-4.5"
-                  strokeWidth={2.2}
-                  aria-hidden="true"
-                />
-                <span>Save Trip</span>
-              </button>
-            </>
-          ) : (
-            <>
-              <button
-                type="button"
-                onClick={handleCopySummary}
-                className="apple-btn apple-btn--tinted flex-1"
-              >
-                {isCopied ? (
-                  <>
-                    <Check
-                      className="h-4.5 w-4.5"
-                      strokeWidth={2.2}
+          <div className="mx-auto max-w-[640px]">
+            {footer ? (
+              <div className="flex items-center gap-3">{footer(card)}</div>
+            ) : (
+              <div className="space-y-2.5">
+                {hasChat && (
+                  <button
+                    type="button"
+                    onClick={() => openChat(true)}
+                    className="flex h-[52px] w-full items-center gap-3 rounded-full pl-5 pr-[5px] text-left cursor-pointer"
+                    style={{ background: "var(--fill-2)", color: "var(--label-2)" }}
+                  >
+                    <MessageCircle className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
+                    <span className="flex-1 t-body">Change this trip</span>
+                    <span
                       aria-hidden="true"
-                    />
-                    <span>Copied</span>
-                  </>
-                ) : (
-                  <>
-                    <Copy
-                      className="h-4.5 w-4.5"
-                      strokeWidth={2}
-                      aria-hidden="true"
-                    />
-                    <span>Copy Summary</span>
-                  </>
+                      className="flex h-[42px] w-[42px] items-center justify-center rounded-full text-white"
+                      style={{ background: "var(--accent-fill)" }}
+                    >
+                      <ArrowUp className="h-5 w-5" strokeWidth={2.4} />
+                    </span>
+                  </button>
                 )}
-              </button>
-              <button
-                type="button"
-                onClick={() => {
-                  onClose();
-                  onRemove?.(card);
-                }}
-                className="apple-btn apple-btn--tinted flex-1"
-                style={{ color: "var(--red-text)" }}
-              >
-                <Trash2
-                  className="h-4.5 w-4.5"
-                  strokeWidth={2}
-                  aria-hidden="true"
-                />
-                <span>Remove</span>
-              </button>
-            </>
-          )}
-        </footer>
-        </div>
-        {onOpenKeys && (
-          <div
-            className={
-              isWide
-                ? "w-[390px] shrink-0"
-                : `absolute inset-0 z-20 ${isChatOpen ? "" : "pointer-events-none"}`
-            }
-            style={isWide ? { borderLeft: "0.5px solid var(--separator)" } : undefined}
-          >
-            <TripChat
-              key={`${card.destinationIata}-chat`}
-              card={card}
-              apiKeys={apiKeys}
-              provider={provider}
-              hasAiKey={hasAiKey}
-              isHidden={!isWide && !isChatOpen}
-              onClose={isWide ? undefined : () => openChat(false)}
-              onChangeTrip={onUpdate}
-              onPickHotel={(hotel) => onUpdate(withPickedHotel(card, hotel))}
-              onOpenKeys={onOpenKeys}
-            />
+                <button
+                  type="button"
+                  onClick={showBooking}
+                  className="apple-btn apple-btn--prominent min-h-[52px] w-full"
+                >
+                  Check prices and book
+                </button>
+              </div>
+            )}
           </div>
-        )}
+        </footer>
+      )}
+
+      {hasChat && (
+        <div
+          className={
+            isWide
+              ? "night absolute bottom-7 right-10 top-[100px] z-10 w-[396px] overflow-hidden rounded-[28px] shadow-2xl"
+              : `absolute inset-0 z-20 ${isChatOpen ? "" : "pointer-events-none"}`
+          }
+          style={
+            isWide
+              ? undefined
+              : {
+                  paddingTop: "env(safe-area-inset-top)",
+                  paddingBottom: "env(safe-area-inset-bottom)",
+                  background: isChatOpen ? "var(--bg-cell)" : undefined,
+                }
+          }
+        >
+          <TripChat
+            key={card.id}
+            card={card}
+            conversation={conversation}
+            onConversation={onConversation}
+            apiKeys={apiKeys}
+            provider={provider}
+            hasAiKey={hasAiKey}
+            isHidden={!isWide && !isChatOpen}
+            onClose={isWide ? undefined : () => openChat(false)}
+            onChangeTrip={onUpdate}
+            onFindStop={onFindStop && !hideFlight ? () => onFindStop(card) : undefined}
+            onOpenKeys={onOpenKeys}
+          />
         </div>
-      </div>
+      )}
       {isRevealing && <TripReveal key={card.id} card={card} onClose={endReveal} />}
     </div>
   );

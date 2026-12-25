@@ -219,7 +219,7 @@ export function ProfileView({
 
       {/* Section Switcher: Taste | API Keys | Settings */}
       <div
-        className="apple-segmented w-full min-[1080px]:flex-col min-[1080px]:p-1.5"
+        className="apple-segmented w-full min-[1080px]:flex-col min-[1080px]:rounded-[var(--radius-xl)] min-[1080px]:p-1.5"
         role="tablist"
         aria-orientation={isWide ? "vertical" : "horizontal"}
         aria-label="Profile sections"

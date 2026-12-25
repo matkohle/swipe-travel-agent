@@ -11,9 +11,9 @@ import {
 } from "framer-motion";
 import {
   Compass,
-  Eye,
   Heart,
   KeyRound,
+  MessageCircle,
   RefreshCw,
   SlidersHorizontal,
   Sparkles,
@@ -80,7 +80,6 @@ interface DraggableTopCardProps {
   onSwipeRight: (card: ItineraryCard) => void;
   onSwipeLeft: (card: ItineraryCard) => void;
   onOpenDetails: (card: ItineraryCard) => void;
-  onAsk: (card: ItineraryCard) => void;
   onPrepareExit: (dir: "left" | "right") => void;
 }
 
@@ -117,7 +116,6 @@ function DraggableTopCard({
   onSwipeRight,
   onSwipeLeft,
   onOpenDetails,
-  onAsk,
   onPrepareExit,
 }: DraggableTopCardProps) {
   const x = useMotionValue(0);
@@ -210,20 +208,12 @@ function DraggableTopCard({
 
       <ItineraryCardView
         card={card}
-        layout={hasDetailsBeside ? "beside" : "stack"}
-        showTapHint={!hasDetailsBeside}
+        hasDetailsBeside={hasDetailsBeside}
         onOpenDetails={() => {
           if (!isDraggingRef.current) {
             onOpenDetails(card);
           }
         }}
-        onAsk={
-          hasDetailsBeside
-            ? undefined
-            : () => {
-                if (!isDraggingRef.current) onAsk(card);
-              }
-        }
       />
     </motion.div>
   );
@@ -322,24 +312,12 @@ export function SwipeDeck({
         aria-label="Loading curated trips"
         className="mx-auto max-w-[540px]"
       >
-        <div className="apple-card overflow-hidden">
+        <div>
           <div
-            className="aspect-[16/10] w-full animate-pulse relative flex flex-col justify-end p-5"
-            style={{ background: "var(--fill-2)" }}
-          >
-            <div className="space-y-2">
-              <div
-                className="h-7 w-44 rounded-lg"
-                style={{ background: "var(--fill)" }}
-              />
-              <div
-                className="h-4 w-64 rounded-lg"
-                style={{ background: "var(--fill)" }}
-              />
-            </div>
-          </div>
-
-          <div className="p-5 space-y-4">
+            className="h-[calc(100dvh-442px)] min-h-[260px] max-h-[560px] w-full animate-pulse rounded-[30px] motion-reduce:animate-none"
+            style={{ background: "var(--fill)" }}
+          />
+          <div className="pt-4">
             <div
               className="rounded-[16px] p-4 space-y-3"
               style={{ background: "var(--bg-grouped)" }}
@@ -378,25 +356,6 @@ export function SwipeDeck({
               </div>
             </div>
 
-            <div className="flex gap-2">
-              <div
-                className="h-8 w-24 rounded-[10px] animate-pulse"
-                style={{ background: "var(--fill-2)" }}
-              />
-              <div
-                className="h-8 w-24 rounded-[10px] animate-pulse"
-                style={{ background: "var(--fill-2)" }}
-              />
-              <div
-                className="h-8 w-28 rounded-[10px] animate-pulse"
-                style={{ background: "var(--fill-2)" }}
-              />
-            </div>
-
-            <div
-              className="h-14 w-full rounded-[14px] animate-pulse"
-              style={{ background: "var(--fill-2)" }}
-            />
           </div>
         </div>
       </section>
@@ -529,9 +488,8 @@ export function SwipeDeck({
           >
             <ItineraryCardView
               card={nextCard}
-              layout={hasDetailsBeside ? "beside" : "stack"}
+              hasDetailsBeside={hasDetailsBeside}
               onOpenDetails={() => {}}
-              showTapHint={false}
             />
           </div>
         )}
@@ -549,46 +507,44 @@ export function SwipeDeck({
             onSwipeRight={onSwipeRight}
             onSwipeLeft={onSwipeLeft}
             onOpenDetails={onOpenDetails}
-            onAsk={onAsk}
             onPrepareExit={setExitDirection}
           />
         </AnimatePresence>
       </div>
 
-      {/* Tactile Liquid Glass Action Dock (Floating Control Layer) */}
       <div
-        className="flex items-center justify-center gap-5 pt-2"
+        className="flex items-center justify-center gap-6"
         role="group"
-        aria-label="Itinerary swipe actions"
+        aria-label="Decide about this trip"
       >
         <button
           type="button"
           onClick={handleActionPass}
           aria-label={`Pass on ${topCard.destinationCity}`}
-          className="glass flex h-[56px] w-[56px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-          style={{ color: "var(--red-text)" }}
+          className="flex h-16 w-16 items-center justify-center rounded-full shadow-[0_6px_18px_rgba(21,24,31,0.14)] transition-transform active:scale-95 cursor-pointer"
+          style={{ background: "var(--bg-cell)", border: "1px solid var(--separator)" }}
         >
-          <X className="h-6 w-6" strokeWidth={2.4} aria-hidden="true" />
+          <X className="h-7 w-7" strokeWidth={2.2} aria-hidden="true" />
         </button>
-
-        <button
-          type="button"
-          onClick={() => onOpenDetails(topCard)}
-          aria-label={`View full details for ${topCard.destinationCity}`}
-          className="glass flex h-[48px] w-[48px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-          style={{ color: "var(--accent-text)" }}
-        >
-          <Eye className="h-5 w-5" strokeWidth={2} aria-hidden="true" />
-        </button>
-
+        {!hasDetailsBeside && (
+          <button
+            type="button"
+            onClick={() => onAsk(topCard)}
+            aria-label={`Ask about ${topCard.destinationCity} or change the trip`}
+            className="flex h-12 w-12 items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
+            style={{ background: "var(--fill-2)" }}
+          >
+            <MessageCircle className="h-5.5 w-5.5" strokeWidth={2} aria-hidden="true" />
+          </button>
+        )}
         <button
           type="button"
           onClick={handleActionSave}
           aria-label={`Save ${topCard.destinationCity}`}
-          className="glass flex h-[56px] w-[56px] items-center justify-center rounded-full transition-transform active:scale-95 cursor-pointer"
-          style={{ color: "var(--green-text)" }}
+          className="flex h-16 w-16 items-center justify-center rounded-full text-white shadow-[0_6px_18px_rgba(0,113,236,0.35)] transition-transform active:scale-95 cursor-pointer"
+          style={{ background: "var(--accent-fill)" }}
         >
-          <Heart className="h-6 w-6" strokeWidth={2.2} aria-hidden="true" />
+          <Heart className="h-7 w-7 fill-current" strokeWidth={2} aria-hidden="true" />
         </button>
       </div>
 

@@ -6,9 +6,12 @@ import { Sparkles } from "lucide-react";
 /** A small pill that turns on a reveal before each suggestion. */
 export function RevealSwitch({
   isOn,
+  isShort = false,
   onChange,
 }: {
   isOn: boolean;
+  /** Leaves out the word on phones, where the row has little room. */
+  isShort?: boolean;
   onChange: (isOn: boolean) => void;
 }) {
   return (
@@ -26,7 +29,7 @@ export function RevealSwitch({
       }}
     >
       <Sparkles className="h-4 w-4" strokeWidth={2} aria-hidden="true" />
-      Reveal
+      <span className={isShort ? "max-[639px]:hidden" : ""}>Reveal</span>
       <span
         aria-hidden="true"
         className="relative ml-0.5 h-[22px] w-[38px] rounded-full transition-colors"
