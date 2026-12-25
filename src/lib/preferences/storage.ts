@@ -43,7 +43,8 @@ export type UserStorageSlot =
   | "layover"
   | "prices"
   | "feed"
-  | "view";
+  | "view"
+  | "keySync";
 
 const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   brief: "brief:v1",
@@ -59,6 +60,7 @@ const SLOT_SUFFIXES: Record<UserStorageSlot, string> = {
   prices: "prices:v1",
   feed: "feed:v1",
   view: "view:v1",
+  keySync: "key-sync:v1",
 };
 
 export const DEFAULT_TRIP_BRIEF: TripBrief = {

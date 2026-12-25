@@ -13,6 +13,7 @@ import {
   Smartphone,
   WifiOff,
 } from "lucide-react";
+import type { KeySync } from "@/components/KeySyncSwitch";
 import {
   AIProviderChoice,
   GoogleUserSession,
@@ -62,6 +63,7 @@ interface ProfileViewProps {
   onSelectProvider: (choice: AIProviderChoice) => void;
   onSaveApiKeys: (next: UserApiKeys) => void;
   onClearApiKeys: () => void;
+  keySync: KeySync;
   onTestApiKey: (
     provider: KeyTestProvider,
     apiKey: string,
@@ -106,6 +108,7 @@ export function ProfileView({
   onSelectProvider,
   onSaveApiKeys,
   onClearApiKeys,
+  keySync,
   onTestApiKey,
   onRefreshTrips,
   onGoToSearch,
@@ -295,6 +298,7 @@ export function ProfileView({
           onSelectProvider={onSelectProvider}
           onSaveApiKeys={onSaveApiKeys}
           onClearApiKeys={onClearApiKeys}
+          keySync={keySync}
           onTestApiKey={onTestApiKey}
           onRefreshTrips={onRefreshTrips}
           onGoToDeck={onGoToSearch}
