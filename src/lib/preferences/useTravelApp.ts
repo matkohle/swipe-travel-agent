@@ -71,6 +71,14 @@ import {
   saveTripBrief,
 } from "@/lib/preferences/storage";
 import type { LayoverRequest } from "@/lib/layover/types";
+import {
+  deleteAccountKeys,
+  fetchAccountKeys,
+  loadSyncMark,
+  planSync,
+  saveSyncMark,
+  storeAccountKeys,
+} from "@/lib/vault/keySync";
 import { canSearchLive } from "@/lib/preferences/liveAccess";
 import {
   loadFeed,
@@ -145,6 +153,9 @@ const SESSION_ENDED_NOTICE =
 
 /** Drift opens for a visitor when the session check takes longer than this. */
 const SESSION_CHECK_TIMEOUT_MS = 8000;
+
+/** How often the account is asked for keys when somebody comes back to Drift. */
+const KEY_PULL_PAUSE_MS = 60_000;
 
 const PASS_PROMPT_DURATION_MS = 15_000;
 const PREFETCH_THRESHOLD = 2;
@@ -296,6 +307,11 @@ export function useTravelApp() {
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
   const [apiKeys, setApiKeysState] = useState<UserApiKeys>({});
+  const [isKeySyncAvailable, setIsKeySyncAvailable] = useState<boolean | null>(null);
+  const [isKeySyncOn, setIsKeySyncOn] = useState(false);
+  const [keySyncStatus, setKeySyncStatus] = useState<
+    "idle" | "working" | "failed" | "later" | "changed"
+  >("idle");
   const [providerStatus, setProviderStatus] = useState<ProviderStatus | null>(
     null
   );
@@ -336,6 +352,9 @@ export function useTravelApp() {
   const selectedProviderRef = useRef<AIProviderChoice>("auto");
   const apiKeysRef = useRef<UserApiKeys>({});
   const offlineDemoRef = useRef(false);
+  /** One change of the stored keys after the other. */
+  const keySyncQueueRef = useRef<Promise<unknown>>(Promise.resolve());
+  const lastKeyPullRef = useRef(0);
   const providerStatusRef = useRef<ProviderStatus | null>(null);
   const isSessionEndedRef = useRef(false);
 
@@ -694,6 +713,94 @@ export function useTravelApp() {
     [dismissPassPrompt, loadStoredPreferences, rememberSwipe, showLastSearch]
   );
 
+  /** Puts keys that came from the account into this browser. */
+  const takeKeys = useCallback((keys: UserApiKeys, email: string) => {
+    const next = normalizeUserApiKeys(keys);
+    saveStoredApiKeys(next, email);
+    if (next.geminiApiKey || next.deepseekApiKey) saveKeySetupDone(email);
+    if (userRef.current?.email !== email) return;
+    if (JSON.stringify(next) !== JSON.stringify(apiKeysRef.current)) {
+      apiKeysRef.current = next;
+      setApiKeysState(next);
+    }
+    if (next.geminiApiKey || next.deepseekApiKey) setIsKeySetupPending(false);
+  }, []);
+
+  /** Brings the changed keys of this device into the account. */
+  const pushKeys = useCallback(
+    async (email: string, base: string | null): Promise<void> => {
+      const keys = loadApiKeys(email);
+      const answer = await storeAccountKeys(keys, base);
+      const isHere = userRef.current?.email === email;
+      if (answer?.account.state === "saved") {
+        saveSyncMark({ version: answer.account.version, isDirty: false }, email);
+        if (answer.isRefused) takeKeys(answer.account.keys, email);
+        if (!isHere) return;
+        setIsKeySyncOn(true);
+        setKeySyncStatus(answer.isRefused ? "changed" : "idle");
+      } else if (answer?.isRefused) {
+        // Deleted on another device in the meantime.
+        const plan = planSync(answer.account, keys, loadSyncMark(email));
+        saveSyncMark(plan.mark, email);
+        takeKeys(plan.keys, email);
+        if (!isHere) return;
+        setIsKeySyncOn(false);
+        setKeySyncStatus("changed");
+      } else if (isHere) {
+        setKeySyncStatus(base === null ? "failed" : "later");
+      }
+    },
+    [takeKeys]
+  );
+
+  const inKeyQueue = useCallback(<T,>(task: () => Promise<T>): Promise<T> => {
+    const run = keySyncQueueRef.current.then(task);
+    keySyncQueueRef.current = run.catch(() => undefined);
+    return run;
+  }, []);
+
+  /** Asks the account for keys, e.g. those that were added on another device. */
+  const pullKeys = useCallback(
+    (email: string): Promise<void> =>
+      inKeyQueue(async () => {
+        lastKeyPullRef.current = Date.now();
+        const account = await fetchAccountKeys();
+        // Signed out or deleted while waiting: nothing may be written any more.
+        if (!account || userRef.current?.email !== email) return;
+        const plan = planSync(account, loadApiKeys(email), loadSyncMark(email));
+        saveSyncMark(plan.mark, email);
+        takeKeys(plan.keys, email);
+        setIsKeySyncAvailable(account.state !== "unavailable");
+        setIsKeySyncOn(plan.mark !== null && account.state !== "unavailable");
+        setKeySyncStatus("idle");
+        if (plan.shouldUpload && plan.mark) await pushKeys(email, plan.mark.version);
+      }),
+    [inKeyQueue, pushKeys, takeKeys]
+  );
+
+  /** Before the first screen, only if this device has no key and would ask for one. */
+  const pullMissingKeys = useCallback(
+    async (email: string) => {
+      setIsKeySyncAvailable(null);
+      setIsKeySyncOn(loadSyncMark(email) !== null);
+      setKeySyncStatus("idle");
+      const { geminiApiKey, deepseekApiKey } = loadApiKeys(email);
+      const pull = pullKeys(email);
+      if (!geminiApiKey && !deepseekApiKey) await pull;
+    },
+    [pullKeys]
+  );
+
+  useEffect(() => {
+    const onReturn = () => {
+      const email = userRef.current?.email;
+      const isDue = Date.now() - lastKeyPullRef.current > KEY_PULL_PAUSE_MS;
+      if (document.visibilityState === "visible" && email && isDue) void pullKeys(email);
+    };
+    document.addEventListener("visibilitychange", onReturn);
+    return () => document.removeEventListener("visibilitychange", onReturn);
+  }, [pullKeys]);
+
   // Cycle loading stage copy every 1.6s while loading
   useEffect(() => {
     if (!isLoading) return;
@@ -768,6 +875,8 @@ export function useTravelApp() {
       }
 
       userRef.current = sessionUser;
+      if (sessionUser) await pullMissingKeys(sessionUser.email);
+      if (cancelled) return;
       setUser(sessionUser);
       openWorkspace(sessionUser?.email ?? null);
       const start = takeStart();
@@ -786,7 +895,7 @@ export function useTravelApp() {
       clearPassPromptTimer();
       abortControllerRef.current?.abort();
     };
-  }, [clearPassPromptTimer, openWorkspace]);
+  }, [clearPassPromptTimer, openWorkspace, pullMissingKeys]);
 
   const setCustomGoogleClientId = useCallback((clientId: string) => {
     const trimmed = clientId.trim();
@@ -862,6 +971,8 @@ export function useTravelApp() {
           verifiedUser.data.email.toLowerCase();
         userRef.current = verifiedUser.data;
         isSessionEndedRef.current = false;
+        await pullMissingKeys(verifiedUser.data.email);
+        if (epoch !== authEpochRef.current) return false;
         setUser(verifiedUser.data);
         setIsSessionEnded(false);
         setAuthError(null);
@@ -879,7 +990,7 @@ export function useTravelApp() {
         return false;
       }
     },
-    [openWorkspace]
+    [openWorkspace, pullMissingKeys]
   );
 
   /** Returns false, with the person still signed in, if the server did not end the session. */
@@ -918,17 +1029,22 @@ export function useTravelApp() {
   }, [endSession, showVisitorStart]);
 
   /**
-   * Deletes everything stored for this person in this browser, and signs them out if
-   * they were signed in. Drift keeps no account data on its server. Returns false, with
-   * nothing deleted, if signing out failed.
+   * Deletes everything stored for this person in this browser and the keys in their
+   * account, and signs them out. Returns false if Drift could not be reached. Then
+   * everything in this browser is still there.
    */
   const deleteMyData = useCallback(async (): Promise<boolean> => {
     const email = userRef.current?.email ?? null;
-    if (email && !(await endSession())) return false;
+    if (email) {
+      const isGone = await inKeyQueue(deleteAccountKeys);
+      // Without a session the account cannot be asked, which only matters if it has keys.
+      if (!isGone && loadSyncMark(email)) return false;
+      if (!(await endSession())) return false;
+    }
     deleteUserData(email);
     showVisitorStart();
     return true;
-  }, [endSession, showVisitorStart]);
+  }, [endSession, inKeyQueue, showVisitorStart]);
 
   /** Moves the visitor's trips and taste into the signed-in account. */
   const addVisitorData = useCallback((): boolean => {
@@ -951,15 +1067,50 @@ export function useTravelApp() {
     const normalized = normalizeUserApiKeys(next);
     apiKeysRef.current = normalized;
     setApiKeysState(normalized);
-    saveStoredApiKeys(normalized, userRef.current?.email);
+    const email = userRef.current?.email;
+    saveStoredApiKeys(normalized, email);
+    const mark = email ? loadSyncMark(email) : null;
+    if (email && mark) {
+      // Remembered first, so that it is not lost if there is no connection now.
+      saveSyncMark({ ...mark, isDirty: true }, email);
+      void inKeyQueue(async () => {
+        const known = loadSyncMark(email);
+        if (known?.isDirty) await pushKeys(email, known.version);
+      });
+    }
     return normalized;
-  }, []);
+  }, [inKeyQueue, pushKeys]);
+
+  /** Off deletes the keys in the account and on the other devices, but not on this one. */
+  const setKeySync = useCallback(
+    (isOn: boolean): Promise<void> =>
+      inKeyQueue(async () => {
+        const email = userRef.current?.email;
+        if (!email) return;
+        setKeySyncStatus("working");
+        if (isOn) return pushKeys(email, null);
+        if (!(await deleteAccountKeys())) return setKeySyncStatus("failed");
+        saveSyncMark(null, email);
+        setIsKeySyncOn(false);
+        setKeySyncStatus("idle");
+      }),
+    [inKeyQueue, pushKeys]
+  );
 
   const clearApiKeys = useCallback(() => {
     apiKeysRef.current = {};
     setApiKeysState({});
-    clearStoredApiKeys(userRef.current?.email);
-  }, []);
+    const email = userRef.current?.email;
+    clearStoredApiKeys(email);
+    const mark = email ? loadSyncMark(email) : null;
+    if (!email || !mark) return;
+    // If the account cannot be reached now, the next sync empties it instead of
+    // bringing the keys back.
+    saveSyncMark({ ...mark, isDirty: true }, email);
+    void setKeySync(false).then(() => {
+      if (loadSyncMark(email) && userRef.current?.email === email) setKeySyncStatus("later");
+    });
+  }, [setKeySync]);
 
   const testApiKey = useCallback(
     async (
@@ -1653,6 +1804,12 @@ export function useTravelApp() {
     apiKeys,
     saveApiKeys,
     clearApiKeys,
+    keySync: {
+      isAvailable: isKeySyncAvailable,
+      isOn: isKeySyncOn,
+      status: keySyncStatus,
+      onChange: (isOn: boolean) => void setKeySync(isOn),
+    },
     deleteMyData,
     testApiKey,
     hasAnyAiKey,

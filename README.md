@@ -106,6 +106,14 @@ openssl rand -base64 32
 - **Older deployments without `AUTH_SECRET`**: sessions are still signed with a key derived from `GOOGLE_CLIENT_SECRET` or `GEMINI_API_KEY`, with a warning in the server logs. This is deprecated; set `AUTH_SECRET`.
 - Setting or changing `AUTH_SECRET` signs everyone out once.
 
+### Keys on All Devices (optional)
+People can store their own keys in their account, so that they are there on every device. Without this setup the switch stays hidden and keys stay in the browser.
+
+1. Add **Upstash Redis** from the Vercel Marketplace and connect it to the project for Production. That sets `KV_REST_API_URL` and `KV_REST_API_TOKEN`.
+2. Add `KEY_VAULT_SECRET`, a random value of at least 32 characters, as a **Secret** for Production, and redeploy.
+
+It also needs `GOOGLE_CLIENT_ID`, so that only sign-ins meant for this site count. Keys are encrypted with AES-256-GCM before they are stored (`src/lib/vault/`), under a name that does not show whose they are. Changing `KEY_VAULT_SECRET` makes stored keys unreadable, and people store them again.
+
 ### Adding API Keys (In-App BYOK or Vercel)
 - **Fastest (In-App)**: Sign in, open **Profile → Keys**, paste your **Gemini** or **DeepSeek** key, click **Test**, then **Save Keys & Refresh Trips**.
 - **Server-Wide (Vercel)**: Add `GEMINI_API_KEY`, `SERPAPI_API_KEY`, or `SEARCHAPI_API_KEY` in **Vercel Dashboard → Project → Settings → Environment Variables** and redeploy. Everyone who signs in then shares that key's searches. Leave the travel keys empty if each person should use their own.
