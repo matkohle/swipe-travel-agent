@@ -79,6 +79,7 @@ import {
   saveSyncMark,
   storeAccountKeys,
 } from "@/lib/vault/keySync";
+import { guessStartAirport } from "@/lib/preferences/startAirport";
 import { canSearchLive } from "@/lib/preferences/liveAccess";
 import {
   loadFeed,
@@ -341,6 +342,8 @@ export function useTravelApp() {
   const userRef = useRef<GoogleUserSession | null>(null);
   const customGoogleClientIdRef = useRef("");
   const briefRef = useRef<TripBrief>(DEFAULT_TRIP_BRIEF);
+  /** For people who have not chosen anything yet: leaves from the airport near them. */
+  const firstBriefRef = useRef<TripBrief>(DEFAULT_TRIP_BRIEF);
   const hasCompletedOnboardingRef = useRef(false);
   const tasteProfileRef = useRef<LearnedTasteProfile>(tasteProfile);
   const savedTripsRef = useRef<ItineraryCard[]>([]);
@@ -633,11 +636,11 @@ export function useTravelApp() {
   /** Reads what is stored for this account, or for the visitor if there is no email. */
   const loadStoredPreferences = useCallback((email: string | null) => {
     if (offlineDemoRef.current) {
-      if (!hasStoredTripBrief(email)) saveTripBrief(DEFAULT_TRIP_BRIEF, email);
+      if (!hasStoredTripBrief(email)) saveTripBrief(firstBriefRef.current, email);
       if (!loadOnboarded(email)) saveOnboarded(true, email);
     }
 
-    briefRef.current = loadTripBrief(email);
+    briefRef.current = hasStoredTripBrief(email) ? loadTripBrief(email) : firstBriefRef.current;
     // Unreadable settings start over, instead of a search nobody chose.
     hasCompletedOnboardingRef.current =
       loadOnboarded(email) && hasStoredTripBrief(email);
@@ -857,10 +860,14 @@ export function useTravelApp() {
       setOfflineDemoState(offlineDemoRef.current);
 
       const providersLoaded = loadProviderStatus();
+      const airportGuessed = guessStartAirport().then(({ city, iata }) => {
+        firstBriefRef.current = { ...DEFAULT_TRIP_BRIEF, originCity: city, originIata: iata };
+      });
       const session = await loadSession();
       const sessionUser = session?.authenticated ? session.user : null;
       // A signed-in person's first search depends on which keys the server has.
       if (sessionUser) await providersLoaded;
+      if (!hasStoredTripBrief(sessionUser?.email)) await airportGuessed;
       if (cancelled) return;
 
       if (session) {

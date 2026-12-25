@@ -298,7 +298,7 @@ export function TripChat({
       aria-labelledby={`${id}-title`}
       hidden={isHidden}
       className={`${isHidden ? "hidden" : "flex"} h-full max-h-full min-h-0 w-full flex-col`}
-      style={{ background: "var(--bg-cell)", color: "var(--label)" }}
+      style={{ background: onClose ? "var(--bg-cell)" : undefined, color: "var(--label)" }}
     >
       <header
         className={`flex shrink-0 items-center gap-3 px-5 pt-5 pb-3 ${onClose ? "!px-4 !pt-3" : ""}`}
@@ -376,7 +376,10 @@ export function TripChat({
               {message.text}
             </p>
             {message.tripNow && (
-              <p className="px-1 t-footnote font-semibold" style={{ color: "var(--green-text)" }}>
+              <p
+                className="w-fit rounded-full px-3 py-1 t-footnote font-semibold"
+                style={{ background: "var(--bg-cell)", color: "var(--green-text)" }}
+              >
                 Trip is now {message.tripNow}
               </p>
             )}

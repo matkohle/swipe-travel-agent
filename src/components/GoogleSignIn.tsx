@@ -291,8 +291,8 @@ export function GoogleSignIn({
         Sign in with Google
       </h2>
       <p className="t-footnote t-secondary mt-0.5 mb-4">
-        Drift only reads your name and email address. Your trips and keys stay in
-        this browser.
+        Drift only reads your name and email address. Your trips stay in
+        this browser. So do your keys, unless you choose to use them on all your devices.
       </p>
 
       {authError && (

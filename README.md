@@ -9,6 +9,7 @@
 - **Google sign-in, data in the browser**:
   - Drift opens after signing in with Google (`google-auth-library`, signed `HttpOnly` cookie, 7 days). Trips, taste, settings and keys are stored per account in `localStorage`, never on a server.
   - Without signing in there is a quick look with three ideas, and links from Swipe together.
+  - Until somebody chooses an airport, trips start at the closest one, from the rough place Vercel derives from the IP address, or else from the time zone.
 - **Real prices without a key**:
   - Flights come from [Kiwi.com's public MCP server](https://www.kiwi.com/en/pages/mcp/), hotels and many Airbnb listings from [trivago's](https://mcp.trivago.com/docs). See `src/lib/search/open/`. Booking.com and Airbnb also open as searches with place, dates and guests filled in.
   - What nobody looked up is an estimate and is marked with "~". Both servers can fail or change; Drift then shows the estimate. Their pages state no rules for public apps, so ask both companies before using Drift commercially.
