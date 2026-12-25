@@ -73,6 +73,19 @@ import {
 import type { LayoverRequest } from "@/lib/layover/types";
 import { canSearchLive } from "@/lib/preferences/liveAccess";
 import {
+  loadFeed,
+  loadSearch,
+  loadView,
+  saveFeed,
+  saveLayover,
+  saveSearch,
+  saveView,
+  searchInputsKey,
+  type SavedLayover,
+  type SearchInfo,
+  type SearchMode,
+} from "@/lib/preferences/savedSearches";
+import {
   findVisitorData,
   hasAccountTrips,
   moveVisitorDataToAccount,
@@ -237,11 +250,17 @@ function mapAuthErrorMessage(code: string): string {
 export function useTravelApp() {
   const [isHydrated, setIsHydrated] = useState(false);
   const [activeTab, setActiveTab] = useState<AppTab>("discover");
+  const [searchMode, setSearchMode] = useState<SearchMode>("discover");
   const [profileSection, setProfileSection] = useState<ProfileSection>("taste");
   const [discoverFilter, setDiscoverFilterState] = useState<DiscoverFilter>("for-you");
   const [discoverSeed, setDiscoverSeed] = useState(0);
   const [discoverLimit, setDiscoverLimit] = useState(FEED_PAGE);
   const [hiddenFeedPlaces, setHiddenFeedPlaces] = useState<string[]>([]);
+  /**
+   * The feed keeps its order while someone scrolls or comes back: taste learned from it
+   * counts from the next shuffle, filter or search on.
+   */
+  const [feedTaste, setFeedTaste] = useState(createInitialTasteProfile);
   const [isKeySetupPending, setIsKeySetupPending] = useState(false);
 
   // Google Auth session state
@@ -271,6 +290,9 @@ export function useTravelApp() {
   const [savedTrips, setSavedTrips] = useState<ItineraryCard[]>([]);
   const [beenThere, setBeenThere] = useState<BeenThere>(NOT_BEEN_ANYWHERE);
   const [deck, setDeck] = useState<ItineraryCard[]>([]);
+  /** What the deck was searched with, and when. Null before the first search. */
+  const [searchInfo, setSearchInfo] = useState<SearchInfo | null>(null);
+  const [isSearchStored, setIsSearchStored] = useState(true);
   const [selectedProvider, setSelectedProviderState] =
     useState<AIProviderChoice>("auto");
   const [apiKeys, setApiKeysState] = useState<UserApiKeys>({});
@@ -308,8 +330,9 @@ export function useTravelApp() {
   const savedTripsRef = useRef<ItineraryCard[]>([]);
   const deckRef = useRef<ItineraryCard[]>([]);
   const beenThereRef = useRef<BeenThere>(NOT_BEEN_ANYWHERE);
-  /** The countries the deck on hand was searched without. */
-  const searchedSkipKeyRef = useRef("");
+  const searchInfoRef = useRef<SearchInfo | null>(null);
+  /** Only a search the person started may load more trips while they swipe. */
+  const isSearchActiveRef = useRef(false);
   const selectedProviderRef = useRef<AIProviderChoice>("auto");
   const apiKeysRef = useRef<UserApiKeys>({});
   const offlineDemoRef = useRef(false);
@@ -342,6 +365,40 @@ export function useTravelApp() {
   const rememberSwipe = useCallback((swipe: LastSwipe | null) => {
     lastSwipeRef.current = swipe;
     setLastSwipe(swipe);
+  }, []);
+
+  /** What a search started now would ask for. */
+  const currentInputs = useCallback(
+    () =>
+      searchInputsKey({
+        brief: briefRef.current,
+        skippedCountries: countriesToSkip(beenThereRef.current),
+        provider: selectedProviderRef.current,
+        apiKeys: apiKeysRef.current,
+        isBuiltIn: offlineDemoRef.current || isSessionEndedRef.current,
+      }),
+    []
+  );
+
+  /** Stores the deck on hand together with what is known about its search. */
+  const keepSearch = useCallback((change: Partial<SearchInfo> = {}) => {
+    const next: SearchInfo = {
+      brief: briefRef.current,
+      inputs: "",
+      searchedAt: null,
+      isInterrupted: false,
+      batchIndex: batchIndexRef.current,
+      revealed: [],
+      notice: null,
+      diagnostics: null,
+      ...searchInfoRef.current,
+      ...change,
+    };
+    searchInfoRef.current = next;
+    setSearchInfo(next);
+    setIsSearchStored(
+      saveSearch({ ...next, deck: deckRef.current }, userRef.current?.email)
+    );
   }, []);
 
   const executeFetch = useCallback(
@@ -388,8 +445,17 @@ export function useTravelApp() {
         setLoadingStageIndex(0);
         setError(null);
         rememberSwipe(null);
-        searchedSkipKeyRef.current = skipKey(beenThereRef.current);
+        isSearchActiveRef.current = true;
+        // Until there is an answer, the trips on hand still belong to the earlier inputs.
+        if (deckRef.current.length === 0) searchInfoRef.current = null;
+        keepSearch({
+          isInterrupted: true,
+          ...(deckRef.current.length === 0
+            ? { brief: targetBrief, inputs: currentInputs() }
+            : {}),
+        });
       }
+      const inputs = currentInputs();
 
       const epoch = requestEpochRef.current;
       const signal =
@@ -483,6 +549,24 @@ export function useTravelApp() {
           setNotice(parsedResponse.notice ?? null);
         }
         batchIndexRef.current += 1;
+        keepSearch({
+          batchIndex: batchIndexRef.current,
+          diagnostics: parsedResponse.diagnostics ?? null,
+          ...(mode === "replace"
+            ? {
+                brief: targetBrief,
+                inputs,
+                searchedAt: new Date().toISOString(),
+                isInterrupted: false,
+                revealed: [],
+              }
+            : {}),
+          ...(mode === "replace" || isSessionEndedRef.current
+            ? { notice: parsedResponse.notice ?? null }
+            : {}),
+          // Without a session the search goes on with the built-in trips.
+          ...(isSessionEndedRef.current ? { inputs: currentInputs() } : {}),
+        });
       } catch (err) {
         if (err instanceof DOMException && err.name === "AbortError") {
           return;
@@ -491,8 +575,9 @@ export function useTravelApp() {
           return;
         }
         if (mode === "replace") {
+          // Browsers word a lost connection in their own way, e.g. "Load failed".
           const message =
-            err instanceof Error
+            err instanceof Error && !(err instanceof TypeError)
               ? err.message
               : "Could not reach Drift. Check your connection or use the built-in trips.";
           setError(message);
@@ -508,7 +593,7 @@ export function useTravelApp() {
         }
       }
     },
-    [rememberSwipe]
+    [currentInputs, keepSearch, rememberSwipe]
   );
 
   const searchAgain = useCallback(
@@ -555,12 +640,32 @@ export function useTravelApp() {
     setIsKeySetupPending(
       email !== null && !hasCompletedOnboardingRef.current && !loadKeySetupDone(email)
     );
-    setDiscoverFilterState("for-you");
-    setDiscoverSeed(0);
-    setDiscoverLimit(FEED_PAGE);
-    setHiddenFeedPlaces([]);
+    const feed = loadFeed(email);
+    setDiscoverFilterState(feed?.filter ?? "for-you");
+    setDiscoverSeed(feed?.seed ?? 0);
+    setDiscoverLimit(feed?.limit ?? FEED_PAGE);
+    setHiddenFeedPlaces(feed?.hidden ?? []);
+    setFeedTaste(feed?.taste ?? tasteProfileRef.current);
     setVisitorData(email ? findVisitorData(email) : null);
     setHasHiddenAccountTrips(!email && hasAccountTrips());
+  }, []);
+
+  /** Brings back the last search. A new one only starts when the person asks for it. */
+  const showLastSearch = useCallback((email: string | null) => {
+    const last = loadSearch(email);
+    isSearchActiveRef.current = false;
+    deckRef.current = last?.deck ?? [];
+    batchIndexRef.current = last?.batchIndex ?? 0;
+    // The trip on top was seen already, so it does not open by itself.
+    searchInfoRef.current = last && {
+      ...last,
+      revealed: [...last.revealed, ...last.deck.slice(0, 1).map(({ id }) => id)],
+    };
+    setDeck(deckRef.current);
+    setSearchInfo(searchInfoRef.current);
+    setIsSearchStored(true);
+    setNotice(last?.notice ?? null);
+    setDiagnostics(last?.diagnostics ?? null);
   }, []);
 
   /** Switches to one person's data. Nothing of the previous person stays in memory. */
@@ -571,24 +676,22 @@ export function useTravelApp() {
       abortControllerRef.current = null;
       prefetchInFlightRef.current = false;
       isLoadingRef.current = false;
-      batchIndexRef.current = 0;
-      deckRef.current = [];
 
       dismissPassPrompt();
       setIsLoading(false);
       setIsPrefetching(false);
       rememberSwipe(null);
-      setDeck([]);
       setError(null);
-      setNotice(null);
-      setDiagnostics(null);
       setLastProviderUsed(null);
       setLastGroundingMode(null);
 
       loadStoredPreferences(email);
-      if (hasCompletedOnboardingRef.current) void searchAgain();
+      showLastSearch(email);
+      const view = loadView(email);
+      setActiveTab(view.tab);
+      setSearchMode(view.searchMode);
     },
-    [dismissPassPrompt, loadStoredPreferences, rememberSwipe, searchAgain]
+    [dismissPassPrompt, loadStoredPreferences, rememberSwipe, showLastSearch]
   );
 
   // Cycle loading stage copy every 1.6s while loading
@@ -763,7 +866,6 @@ export function useTravelApp() {
         setIsSessionEnded(false);
         setAuthError(null);
         if (!isSamePerson) openWorkspace(verifiedUser.data.email);
-        else if (hasCompletedOnboardingRef.current) void searchAgain();
 
         return true;
       } catch (err) {
@@ -777,7 +879,7 @@ export function useTravelApp() {
         return false;
       }
     },
-    [openWorkspace, searchAgain]
+    [openWorkspace]
   );
 
   /** Returns false, with the person still signed in, if the server did not end the session. */
@@ -798,7 +900,6 @@ export function useTravelApp() {
   }, []);
 
   const showVisitorStart = useCallback(() => {
-    setActiveTab("discover");
     setProfileSection("taste");
     openWorkspace(null);
   }, [openWorkspace]);
@@ -833,53 +934,18 @@ export function useTravelApp() {
   const addVisitorData = useCallback((): boolean => {
     const email = userRef.current?.email;
     if (!email || !moveVisitorDataToAccount(email)) return false;
-    const isFirstSearch = !hasCompletedOnboardingRef.current;
     loadStoredPreferences(email);
-    if (isFirstSearch && hasCompletedOnboardingRef.current) void searchAgain();
     return true;
-  }, [loadStoredPreferences, searchAgain]);
+  }, [loadStoredPreferences]);
 
-  const setSelectedProvider = useCallback(
-    (
-      provider: AIProviderChoice,
-      options: { refresh?: boolean; overrideKeys?: UserApiKeys } = {}
-    ) => {
-      const parsed = AIProviderChoiceSchema.safeParse(provider);
-      if (!parsed.success) return;
-      const changed = selectedProviderRef.current !== parsed.data;
-      selectedProviderRef.current = parsed.data;
-      setSelectedProviderState(parsed.data);
-      savePreferredProvider(parsed.data, userRef.current?.email);
-
-      const shouldRefresh = options.refresh !== false;
-      if (
-        shouldRefresh &&
-        userRef.current &&
-        hasCompletedOnboardingRef.current &&
-        (changed || deckRef.current.length === 0)
-      ) {
-        if (offlineDemoRef.current) {
-          offlineDemoRef.current = false;
-          setOfflineDemoState(false);
-          syncOfflineQueryParam(false);
-        }
-        setError(null);
-        setNotice(null);
-        batchIndexRef.current = 0;
-        void executeFetch({
-          targetBrief: briefRef.current,
-          targetTaste: tasteProfileRef.current,
-          targetSaved: savedTripsRef.current,
-          targetDeck: [],
-          targetProvider: parsed.data,
-          targetApiKeys: options.overrideKeys ?? apiKeysRef.current,
-          useOfflineDemo: false,
-          mode: "replace",
-        });
-      }
-    },
-    [executeFetch]
-  );
+  /** Counts from the next search on. */
+  const setSelectedProvider = useCallback((provider: AIProviderChoice) => {
+    const parsed = AIProviderChoiceSchema.safeParse(provider);
+    if (!parsed.success) return;
+    selectedProviderRef.current = parsed.data;
+    setSelectedProviderState(parsed.data);
+    savePreferredProvider(parsed.data, userRef.current?.email);
+  }, []);
 
   const saveApiKeys = useCallback((next: UserApiKeys): UserApiKeys => {
     const normalized = normalizeUserApiKeys(next);
@@ -1000,47 +1066,12 @@ export function useTravelApp() {
     [executeFetch]
   );
 
-  const setOfflineDemo = useCallback(
-    (enabled: boolean) => {
-      const changed = offlineDemoRef.current !== enabled;
-      offlineDemoRef.current = enabled;
-      setOfflineDemoState(enabled);
-      syncOfflineQueryParam(enabled);
-
-      if (!hasCompletedOnboardingRef.current) {
-        return;
-      }
-
-      if (enabled && (changed || deckRef.current.length === 0)) {
-        setError(null);
-        batchIndexRef.current = 0;
-        void executeFetch({
-          targetBrief: briefRef.current,
-          targetTaste: tasteProfileRef.current,
-          targetSaved: savedTripsRef.current,
-          targetDeck: [],
-          targetProvider: selectedProviderRef.current,
-          targetApiKeys: apiKeysRef.current,
-          useOfflineDemo: true,
-          mode: "replace",
-        });
-      } else if (!enabled && changed) {
-        setError(null);
-        batchIndexRef.current = 0;
-        void executeFetch({
-          targetBrief: briefRef.current,
-          targetTaste: tasteProfileRef.current,
-          targetSaved: savedTripsRef.current,
-          targetDeck: [],
-          targetProvider: selectedProviderRef.current,
-          targetApiKeys: apiKeysRef.current,
-          useOfflineDemo: false,
-          mode: "replace",
-        });
-      }
-    },
-    [executeFetch]
-  );
+  /** Counts from the next search on. */
+  const setOfflineDemo = useCallback((enabled: boolean) => {
+    offlineDemoRef.current = enabled;
+    setOfflineDemoState(enabled);
+    syncOfflineQueryParam(enabled);
+  }, []);
 
   /** Stores the list and the switch. The deck hides marked places at once. */
   const changeBeenThere = useCallback(
@@ -1055,28 +1086,6 @@ export function useTravelApp() {
       saveBeenThere(next, userRef.current?.email);
     },
     [dismissPassPrompt, rememberSwipe]
-  );
-
-  /** One new search after the countries changed, so that the deck is full again. */
-  const refreshStaleDeck = useCallback(() => {
-    if (
-      !hasCompletedOnboardingRef.current ||
-      searchedSkipKeyRef.current === skipKey(beenThereRef.current)
-    ) {
-      return;
-    }
-    deckRef.current = [];
-    setDeck([]);
-    batchIndexRef.current = 0;
-    void searchAgain();
-  }, [searchAgain]);
-
-  const showTab = useCallback(
-    (tab: AppTab) => {
-      setActiveTab(tab);
-      if (tab === "search") refreshStaleDeck();
-    },
-    [refreshStaleDeck]
   );
 
   const toggleCountry = useCallback(
@@ -1095,9 +1104,8 @@ export function useTravelApp() {
   const setOnlyNew = useCallback(
     (onlyNew: boolean) => {
       changeBeenThere({ ...beenThereRef.current, onlyNew });
-      if (activeTab === "search") refreshStaleDeck();
     },
-    [activeTab, changeBeenThere, refreshStaleDeck]
+    [changeBeenThere]
   );
 
   const submitBrief = useCallback(
@@ -1130,6 +1138,8 @@ export function useTravelApp() {
       tasteProfileRef.current = taste;
       setTasteProfile(taste);
       saveTasteProfile(taste, email);
+      setFeedTaste(taste);
+      setHiddenFeedPlaces([]);
 
       await executeFetch({
         targetBrief: validBrief,
@@ -1162,6 +1172,13 @@ export function useTravelApp() {
       nextTaste: LearnedTasteProfile,
       nextSaved: ItineraryCard[]
     ) => {
+      // More of an older search, or of one with other inputs, waits until it is asked for.
+      if (
+        !isSearchActiveRef.current ||
+        searchInfoRef.current?.inputs !== currentInputs()
+      ) {
+        return;
+      }
       const skipped = countriesToSkip(beenThereRef.current);
       if (leaveOutCountries(nextDeck, skipped).length <= PREFETCH_THRESHOLD) {
         void executeFetch({
@@ -1176,7 +1193,7 @@ export function useTravelApp() {
         });
       }
     },
-    [executeFetch]
+    [currentInputs, executeFetch]
   );
 
   const swipeRight = useCallback(
@@ -1217,10 +1234,11 @@ export function useTravelApp() {
         saveSavedTrips(nextSaved, email);
       }
       rememberSwipe({ card, tasteBefore, isNewlySaved: !alreadySaved });
+      keepSearch();
 
       maybePrefetch(nextDeck, nextTaste, nextSaved);
     },
-    [dismissPassPrompt, maybePrefetch, rememberSwipe]
+    [dismissPassPrompt, keepSearch, maybePrefetch, rememberSwipe]
   );
 
   const swipeLeft = useCallback(
@@ -1243,6 +1261,7 @@ export function useTravelApp() {
       saveTasteProfile(nextTaste, email);
 
       rememberSwipe({ card, tasteBefore, isNewlySaved: false });
+      keepSearch();
 
       const expiresAt = Date.now() + PASS_PROMPT_DURATION_MS;
       const promptState: PassPromptState = { card, expiresAt };
@@ -1258,7 +1277,7 @@ export function useTravelApp() {
 
       maybePrefetch(nextDeck, nextTaste, savedTripsRef.current);
     },
-    [clearPassPromptTimer, maybePrefetch, rememberSwipe]
+    [clearPassPromptTimer, keepSearch, maybePrefetch, rememberSwipe]
   );
 
   /** Puts the last card back, with taste and saved trips as they were before it. */
@@ -1275,6 +1294,7 @@ export function useTravelApp() {
       ...deckRef.current.filter((item) => item.id !== card.id),
     ];
     setDeck(deckRef.current);
+    keepSearch();
     tasteProfileRef.current = tasteBefore;
     setTasteProfile(tasteBefore);
     saveTasteProfile(tasteBefore, email);
@@ -1285,7 +1305,31 @@ export function useTravelApp() {
       setSavedTrips(savedTripsRef.current);
       saveSavedTrips(savedTripsRef.current, email);
     }
-  }, [dismissPassPrompt, rememberSwipe]);
+  }, [dismissPassPrompt, keepSearch, rememberSwipe]);
+
+  /** Puts looked-up prices or a changed plan into the deck, so that they stay. */
+  const updateDeckTrip = useCallback(
+    (card: ItineraryCard) => {
+      if (!deckRef.current.some((item) => item.id === card.id)) return;
+      deckRef.current = deckRef.current.map((item) => (item.id === card.id ? card : item));
+      setDeck(deckRef.current);
+      keepSearch();
+    },
+    [keepSearch]
+  );
+
+  const markRevealed = useCallback(
+    (id: string) =>
+      keepSearch({ revealed: [...(searchInfoRef.current?.revealed ?? []), id] }),
+    [keepSearch]
+  );
+
+  /** Not for somebody who has just signed out or deleted their data. */
+  const keepLayover = useCallback(
+    (layover: SavedLayover): boolean =>
+      userRef.current !== null && saveLayover(layover, userRef.current.email),
+    []
+  );
 
   /** Brings passed trips back, except places the person has been to. Keeps the taste. */
   const restartDeck = useCallback(() => {
@@ -1346,21 +1390,8 @@ export function useTravelApp() {
     tasteProfileRef.current = fresh;
     setTasteProfile(fresh);
     saveTasteProfile(fresh, email);
-    batchIndexRef.current = 0;
-
-    if (hasCompletedOnboardingRef.current && deckRef.current.length === 0) {
-      void executeFetch({
-        targetBrief: briefRef.current,
-        targetTaste: fresh,
-        targetSaved: savedTripsRef.current,
-        targetDeck: [],
-        targetProvider: selectedProviderRef.current,
-        targetApiKeys: apiKeysRef.current,
-        useOfflineDemo: offlineDemoRef.current,
-        mode: "replace",
-      });
-    }
-  }, [dismissPassPrompt, executeFetch, rememberSwipe]);
+    setFeedTaste(fresh);
+  }, [dismissPassPrompt, rememberSwipe]);
 
   const retryFetch = useCallback(async () => {
     setError(null);
@@ -1383,7 +1414,13 @@ export function useTravelApp() {
   const clearNotice = useCallback(() => {
     setNotice(null);
     setDiagnostics((prev) => prev && { ...prev, warningDetail: undefined });
-  }, []);
+    const shown = searchInfoRef.current;
+    if (!shown) return;
+    keepSearch({
+      notice: null,
+      diagnostics: shown.diagnostics && { ...shown.diagnostics, warningDetail: undefined },
+    });
+  }, [keepSearch]);
 
   const updateOnboardingStatus = useCallback((completed: boolean) => {
     hasCompletedOnboardingRef.current = completed;
@@ -1409,10 +1446,12 @@ export function useTravelApp() {
   const setDiscoverFilter = useCallback((filter: DiscoverFilter) => {
     setDiscoverFilterState(filter);
     setDiscoverLimit(FEED_PAGE);
+    setFeedTaste(tasteProfileRef.current);
   }, []);
   const shuffleDiscoverFeed = useCallback(() => {
     setDiscoverSeed((seed) => seed + 1);
     setDiscoverLimit(FEED_PAGE);
+    setFeedTaste(tasteProfileRef.current);
   }, []);
   const loadMoreDiscoverFeed = useCallback(
     () => setDiscoverLimit((limit) => limit + FEED_PAGE),
@@ -1459,17 +1498,6 @@ export function useTravelApp() {
     [learnFromFeed]
   );
 
-  /*
-   * The feed keeps its order while someone scrolls: taste learned from it counts
-   * from the next shuffle, filter or search on.
-   */
-  const [feedTaste, setFeedTaste] = useState(tasteProfile);
-  const feedKey = `${discoverFilter}|${discoverSeed}|${user?.email ?? ""}|${activeTab === "discover"}`;
-  const [lastFeedKey, setLastFeedKey] = useState(feedKey);
-  if (feedKey !== lastFeedKey) {
-    setLastFeedKey(feedKey);
-    setFeedTaste(tasteProfile);
-  }
   const wholeFeed = useMemo(
     () =>
       isHydrated && user && activeTab === "discover"
@@ -1505,6 +1533,39 @@ export function useTravelApp() {
     [deck, beenThere]
   );
 
+  const isSearchOutdated = useMemo(
+    () =>
+      searchInfo !== null &&
+      searchInfo.inputs !==
+        searchInputsKey({
+          brief,
+          skippedCountries: countriesToSkip(beenThere),
+          provider: selectedProvider,
+          apiKeys,
+          isBuiltIn: offlineDemo || isSessionEnded,
+        }),
+    [apiKeys, beenThere, brief, isSessionEnded, offlineDemo, searchInfo, selectedProvider]
+  );
+
+  // Coming back leads to the same place, with the same feed.
+  const email = user?.email;
+  useEffect(() => {
+    if (isHydrated && email) saveView({ tab: activeTab, searchMode }, email);
+  }, [activeTab, email, isHydrated, searchMode]);
+  useEffect(() => {
+    if (!isHydrated || !email) return;
+    saveFeed(
+      {
+        filter: discoverFilter,
+        seed: discoverSeed,
+        limit: discoverLimit,
+        hidden: hiddenFeedPlaces,
+        taste: feedTaste,
+      },
+      email
+    );
+  }, [discoverFilter, discoverLimit, discoverSeed, email, feedTaste, hiddenFeedPlaces, isHydrated]);
+
   // The server only uses its own keys for people who are signed in.
   const hasSession = user !== null && !isSessionEnded;
   const hasAnyAiKey =
@@ -1530,7 +1591,9 @@ export function useTravelApp() {
     suggestedBrief,
     clearSuggestedBrief: useCallback(() => setSuggestedBrief(null), []),
     activeTab,
-    setActiveTab: showTab,
+    setActiveTab,
+    searchMode,
+    setSearchMode,
     profileSection,
     setProfileSection,
     openProfileSection,
@@ -1574,6 +1637,13 @@ export function useTravelApp() {
     tasteInsights,
     savedTrips,
     deck: shownDeck,
+    searchInfo,
+    isSearchOutdated,
+    isSearchStored,
+    searchAgain,
+    updateDeckTrip,
+    markRevealed,
+    keepLayover,
     beenThere,
     toggleCountry,
     setOnlyNew,

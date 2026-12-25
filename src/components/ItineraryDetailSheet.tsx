@@ -52,6 +52,7 @@ import {
 import { PhotoCredit, PlacePhoto } from "@/components/PlacePhoto";
 import { TripChat } from "@/components/TripChat";
 import { TripReveal } from "@/components/TripReveal";
+import { Age } from "@/components/SearchStatus";
 import { useBackToClose } from "@/components/useBackToClose";
 import { useSheetFocus } from "@/components/useSheetFocus";
 import { buildStaySearchLinks } from "@/lib/booking/links";
@@ -71,6 +72,8 @@ interface ItineraryDetailSheetProps {
   hasAiKey?: boolean;
   /** Prices are only looked up for people who are signed in and online. */
   canCheckPrices: boolean;
+  /** Whose checked prices are remembered in this browser. */
+  accountEmail?: string;
   /** Called with real prices, another hotel or a changed plan. */
   onUpdate: (card: ItineraryCard) => void;
   onOpenKeys?: () => void;
@@ -94,6 +97,7 @@ export function ItineraryDetailSheet({
   provider = "auto",
   hasAiKey = false,
   canCheckPrices,
+  accountEmail,
   onUpdate,
   onOpenKeys,
   startsWithReveal = false,
@@ -127,7 +131,13 @@ export function ItineraryDetailSheet({
     Record<string, boolean>
   >({});
   const [copiedId, setCopiedId] = useState<string | null>(null);
-  const priceCheck = useLivePrices(card, apiKeys, canCheckPrices, onUpdate);
+  const priceCheck = useLivePrices({
+    card,
+    apiKeys,
+    isAllowed: canCheckPrices,
+    accountEmail,
+    onChecked: onUpdate,
+  });
   const closeRef = useSheetFocus<HTMLButtonElement>(card !== null);
   useBackToClose(card !== null, onClose);
   useBackToClose(card !== null && isChatOpen && !isWide, () => openChat(false));
@@ -406,15 +416,34 @@ export function ItineraryDetailSheet({
               </span>
               )}
               <div className="basis-full space-y-1">
-                <p role="status" className="flex items-center gap-2 t-caption-1 t-secondary">
-                  {priceCheck === "checking" && (
+                <p role="status" className="flex flex-wrap items-center gap-x-2 t-caption-1 t-secondary">
+                  {priceCheck.status === "checking" && (
                     <>
                       <Loader2 className="h-3.5 w-3.5 animate-spin" aria-hidden="true" />
                       Checking real prices on Kiwi.com and trivago…
                     </>
                   )}
-                  {priceCheck === "failed" &&
-                    "No answer from the price search right now, so these are estimates."}
+                  {priceCheck.status === "failed" &&
+                    (priceCheck.checkedAt
+                      ? "No answer from the price search right now. You see the earlier prices."
+                      : "No answer from the price search right now, so these are estimates.")}
+                  {priceCheck.status !== "checking" && priceCheck.checkedAt && (
+                    <span>
+                      Prices checked <Age iso={priceCheck.checkedAt} />.
+                    </span>
+                  )}
+                  {canCheckPrices &&
+                    (priceCheck.status === "failed" ||
+                      (priceCheck.status === "idle" && priceCheck.checkedAt)) && (
+                      <button
+                        type="button"
+                        onClick={priceCheck.checkAgain}
+                        className="min-h-[44px] font-semibold cursor-pointer"
+                        style={{ color: "var(--accent-text)" }}
+                      >
+                        Check again
+                      </button>
+                    )}
                 </p>
                 <PhotoCredit card={card} />
               </div>

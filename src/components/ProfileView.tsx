@@ -59,10 +59,7 @@ interface ProfileViewProps {
   diagnostics: ItineraryDiagnostics | null;
   hasAnyAiKey: boolean;
   hasLiveTravelEngine: boolean;
-  onSelectProvider: (
-    choice: AIProviderChoice,
-    options?: { refresh?: boolean; overrideKeys?: UserApiKeys }
-  ) => void;
+  onSelectProvider: (choice: AIProviderChoice) => void;
   onSaveApiKeys: (next: UserApiKeys) => void;
   onClearApiKeys: () => void;
   onTestApiKey: (
@@ -338,7 +335,7 @@ export function ProfileView({
                       role="radio"
                       aria-checked={activeProviderChoice === opt.value}
                       onClick={() =>
-                        onSelectProvider(opt.value, { refresh: true })
+                        onSelectProvider(opt.value)
                       }
                       className="apple-segmented-btn flex-1"
                     >
