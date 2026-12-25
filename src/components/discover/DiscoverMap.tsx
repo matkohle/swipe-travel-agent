@@ -276,7 +276,7 @@ export function DiscoverMap({
       </div>
 
       <div className="absolute bottom-7 right-10 top-[92px] z-10 flex w-[360px] flex-col justify-between gap-5">
-        <div className="night shrink-0 rounded-[28px] px-[22px] pb-5 pt-4 shadow-xl">
+        <div className="glass-panel shrink-0 rounded-[28px] px-[22px] pb-5 pt-4 shadow-xl">
           <p className="flex items-baseline gap-2.5 tabular-nums">
             <span className="t-large-title">{budgetText}</span>
             <span className="t-subhead t-secondary">
@@ -311,7 +311,7 @@ export function DiscoverMap({
         {active && (
           <article
             aria-label={active.destinationCity}
-            className="night flex min-h-0 flex-col overflow-hidden rounded-[28px] shadow-xl"
+            className="glass-panel flex min-h-0 flex-col overflow-hidden rounded-[28px] shadow-xl"
           >
             <div className="min-h-[90px] max-h-[270px] flex-1 basis-[270px] overflow-hidden">
               <PlacePhoto card={active} width={1280} className="h-full w-full" />

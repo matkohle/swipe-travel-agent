@@ -2,6 +2,17 @@ import { AIRPORTS, type AirportOption } from "@/lib/constants/airports";
 import { AIRPORT_COORDINATES } from "@/lib/constants/airportCoordinates";
 import { greatCircleKm } from "@/lib/search/geo";
 
+/** The closest airport in Drift's list. Null for anything that is not a place on earth. */
+export function nearestAirport(point: { lat: number; lon: number }): AirportOption | null {
+  const isPlace = Math.abs(point.lat) <= 90 && Math.abs(point.lon) <= 180;
+  if (!isPlace) return null;
+  const distance = ({ iata }: AirportOption) => {
+    const airport = AIRPORT_COORDINATES[iata];
+    return airport ? greatCircleKm(point, airport) : Infinity;
+  };
+  return AIRPORTS.reduce((best, next) => (distance(next) < distance(best) ? next : best));
+}
+
 /** Used when the time zone names a city that is not in the airport list. */
 const COUNTRY_HUBS: Record<string, string> = {
   Kiev: "WAW",

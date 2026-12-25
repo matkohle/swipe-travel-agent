@@ -1,8 +1,8 @@
 "use client";
 
 import React, { useState } from "react";
-import { AnimatePresence, motion, useReducedMotion } from "framer-motion";
 import { BedDouble, CalendarDays, Heart, Plane, Shuffle, Users, X } from "lucide-react";
+import { PhotoStage } from "@/components/PhotoStage";
 import { PlacePhoto } from "@/components/PlacePhoto";
 import { describePeople, formatTripDates, getTripPrice } from "@/components/cardHelpers";
 import {
@@ -11,7 +11,6 @@ import {
   describeStayFare,
   type TripActions,
 } from "@/components/discover/shared";
-import { cardPhoto, photoAtWidth } from "@/lib/constants/images";
 import type { DiscoverFilter } from "@/lib/demo/offlineData";
 import type { ItineraryCard } from "@/types/travel";
 
@@ -46,13 +45,11 @@ export function DiscoverPhoto({
   onLoadMore: () => void;
   renderChat: (card: ItineraryCard) => React.ReactNode;
 }) {
-  const isStill = Boolean(useReducedMotion());
   const [activeId, setActiveId] = useState<string | null>(null);
   const card = cards.find(({ id }) => id === activeId) ?? cards[0];
   const others = cards.filter(({ id }) => id !== card.id);
   const price = getTripPrice(card);
   const isSaved = actions.isSaved(card);
-  const photo = cardPhoto(card);
 
   const dismiss = () => {
     const next = cards[cards.indexOf(card) + 1] ?? cards[0];
@@ -63,36 +60,12 @@ export function DiscoverPhoto({
   return (
     <section
       aria-label="Discover trips"
-      className="night relative h-dvh min-h-[660px] overflow-hidden"
+      className="relative h-dvh min-h-[660px] overflow-hidden"
     >
-      <AnimatePresence initial={false}>
-        <motion.div
-          key={card.destinationIata}
-          className="absolute inset-0 bg-cover bg-center"
-          style={{
-            backgroundColor: card.heroAccentColor,
-            // The small photo is there at once, the large one follows.
-            backgroundImage: `url("${photoAtWidth(photo.url, 500)}")`,
-          }}
-          initial={isStill ? false : { opacity: 0 }}
-          animate={{ opacity: 1 }}
-          exit={{ opacity: isStill ? 0 : 0.999, transition: { duration: isStill ? 0 : 0.6 } }}
-          transition={{ duration: 0.6 }}
-        >
-          <PlacePhoto card={card} width={1920} className="h-full w-full" />
-        </motion.div>
-      </AnimatePresence>
-      <div
-        aria-hidden="true"
-        className="pointer-events-none absolute inset-0"
-        style={{
-          background:
-            "linear-gradient(to bottom, rgba(10,13,20,0.62) 0, rgba(10,13,20,0) 190px), linear-gradient(to top, rgba(10,13,20,0.93) 0, rgba(10,13,20,0.66) 34%, rgba(10,13,20,0) 74%), linear-gradient(to right, rgba(10,13,20,0.5) 0, rgba(10,13,20,0) 58%)",
-        }}
-      />
+      <PhotoStage card={card} />
 
       <div className="absolute inset-x-10 bottom-7 top-[96px] flex items-end gap-9">
-        <div className="@container flex min-w-0 flex-1 flex-col justify-end">
+        <div className="on-photo @container flex min-w-0 flex-1 flex-col justify-end">
           <h1
             className="t-place whitespace-nowrap pb-[0.08em]"
             style={{ fontSize: nameSize(card.destinationCity) }}
@@ -241,7 +214,7 @@ export function DiscoverPhoto({
 
         <aside
           aria-label={`Chat about ${card.destinationCity}`}
-          className="flex max-h-full w-[396px] shrink-0 flex-col overflow-hidden rounded-[28px] shadow-2xl"
+          className="flex max-h-full w-[396px] shrink-0 flex-col overflow-hidden rounded-[28px] glass-panel shadow-2xl"
         >
           {renderChat(card)}
         </aside>

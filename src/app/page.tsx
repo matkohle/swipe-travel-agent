@@ -339,6 +339,7 @@ export default function HomePage() {
   if (!user) {
     return (
       <LandingPage
+        brief={brief}
         googleOAuthServerReady={googleOAuthServerReady}
         serverGoogleClientId={serverGoogleClientId}
         callbackUrl={callbackUrl}

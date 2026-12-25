@@ -311,10 +311,17 @@
     box-shadow: inset 0 1px 0 rgba(255, 255, 255, 0.22);
   }
 
-  /* Dark panels over photos and maps, in both modes. Everything inside follows. */
-  .night {
+  /* Panels over photos and maps. They let a little of it through. */
+  .glass-panel {
+    background: color-mix(in srgb, var(--bg-cell) 90%, transparent);
+    color: var(--label);
+    -webkit-backdrop-filter: blur(26px) saturate(170%);
+    backdrop-filter: blur(26px) saturate(170%);
+  }
+
+  /* White text directly on a photo, in both modes. Everything inside follows. */
+  .on-photo {
     color-scheme: dark;
-    --bg: #11141d;
     --bg-cell: #11141d;
     --bg-grouped: #1f2533;
     --label: #ffffff;
@@ -333,7 +340,6 @@
     --red-text: #ff9b94;
     --green-text: #7fe0a4;
     --orange-text: #ffc266;
-    background: var(--bg);
     color: var(--label);
   }
 
@@ -584,7 +590,7 @@
 }
 
 @media (prefers-reduced-transparency: reduce) {
-  .glass, .glass-bar, .glass--clear {
+  .glass, .glass-bar, .glass-panel, .glass--clear {
     background: var(--bg-elevated);
     color: var(--label);
     -webkit-backdrop-filter: none;
