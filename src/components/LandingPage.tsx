@@ -220,6 +220,9 @@ export function LandingPage({
           <a className="underline" href="/privacy">
             Privacy
           </a>
+          <a className="underline" href="/terms">
+            Terms
+          </a>
           <a className="underline" href="/photos">
             Photo credits
           </a>
